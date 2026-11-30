@@ -138,10 +138,8 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
             markers.append(dict(time=times[i], position="belowBar", shape="circle", color=rgba(pal["UP"], 45), size=0.6))
         if inp.mid and inp.mid_marks and s["midDn"][i]:
             markers.append(dict(time=times[i], position="aboveBar", shape="circle", color=rgba(pal["DN"], 45), size=0.6))
-        if inp.marks and s["provenUp"][i]:
+        if inp.marks and s["pullUp"][i]:                # v2.8: a pull-back in a strong trend
             markers.append(dict(time=times[i], position="belowBar", shape="arrowUp", color=rgba(pal["UP"], 45), size=0.6))
-        if inp.marks and s["provenDn"][i]:
-            markers.append(dict(time=times[i], position="aboveBar", shape="arrowDown", color=rgba(pal["DN"], 45), size=0.6))
 
     # the forward cone, the stops, the scale anchors
     t = n - 1

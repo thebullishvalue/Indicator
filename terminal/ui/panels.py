@@ -30,11 +30,12 @@ ALERT_TEXT = {
     "Midline · close above": "closed above the midline. Not a signal.",
     "Midline · close below": "closed below the midline. Not a signal.",
     "Exposure · changed": "exposure moved one step. See the table's EXPOSURE row.",
+    "Trend · pull-back in a strong trend": "the trend tape is 1 or more and the surprise crossed below zero: a pull-back in a strong trend. Measured on NSE stocks: about +1% over the market in the next month - context, not a trade.",
     "Ledger · proven state, positive": "entered a state this chart's history has proven positive. This chart's own record only.",
     "Ledger · proven state, negative": "entered a state this chart's history has proven negative. This chart's own record only.",
 }
 CATEGORY = {"Landing band": "Misses", "Stretch ladder": "Ladder", "Risk": "Risk", "Midline": "Midline", "Exposure": "Exposure",
-            "Ledger": "Ledger"}
+            "Trend": "Trend", "Ledger": "Ledger"}
 
 
 # Every panel's height is arithmetic, so side-by-side panels can be made equal: a panel is 2px of border and a 42px header,

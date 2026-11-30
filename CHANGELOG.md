@@ -12,6 +12,30 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.4.0] — 2026-11-30 — *The pull-back mark*
+### Changed
+- **The chart's triangle is the pull-back mark** (script 2.8): an arrow under a bar where the trend tape is 1 or more
+  and the surprise column crosses below zero. The proven-state arrows are gone from the chart; the ledger still scores
+  every state in its panel and keeps its alerts.
+### Added
+- **Alert: Trend · pull-back in a strong trend**, with its measured record in the alert's text.
+
+---
+
+## [Script 2.8] — 2026-11-30 — *The triangle, replaced*
+### Changed
+- **The proven-state triangles are replaced by one mark: a pull-back in a strong trend** - the trend tape at 1 or
+  more while the surprise column crosses below zero. Measured on the NSE's 500 most liquid stocks, daily bars
+  (Sanket's studies v20 and v23): the next 21 sessions beat the equal-weight market by +1.4% (2007–16, t 3.8) and
+  +0.9% (2017–26, t 3.7), and the stock itself rose about 2% on average; three or four marks a stock a year. About one
+  round trip's cost: context, not a trade. On the same stocks the proven-state triangles fired 36 times up and 116
+  down in twenty years, none before 2017 - too rare to judge. The setting is renamed **Pull-back marks**; the ledger,
+  its table row and its alerts are unchanged. No engine number changed.
+### Added
+- **Alert: Trend · pull-back in a strong trend.**
+
+---
+
 ## [Terminal 1.3.1] — 2026-11-25 — *Text keeps its size on an iPhone*
 ### Fixed
 - **Text keeps its size on an iPhone.** iOS Safari enlarges the text of a block it judges too wide to read

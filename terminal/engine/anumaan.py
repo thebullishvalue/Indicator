@@ -353,6 +353,8 @@ def run(d: pd.DataFrame, inp: Inputs | None = None) -> dict:
     stEnter = (st >= 0) & (st != lag(st.astype(float), 1))
     provenUp = stEnter & (proven == 1)
     provenDn = stEnter & (proven == -1)
+    with np.errstate(invalid="ignore"):
+        pullUp = (T >= 1.0) & (u < 0.0) & (lag(u, 1) >= 0.0)      # v2.8: a pull-back in a strong trend
 
     miss = np.where(settled_s, (mU | mD).astype(float), NAN)
     covRecent = 1.0 - _sma_skip_na(miss, 250)
@@ -459,6 +461,7 @@ def run(d: pd.DataFrame, inp: Inputs | None = None) -> dict:
         "Midline · close above": midUp,
         "Midline · close below": midDn,
         "Exposure · changed": (E != E_prev) & ~np.isnan(E_prev) & ~np.isnan(E),
+        "Trend · pull-back in a strong trend": pullUp,
         "Ledger · proven state, positive": provenUp,
         "Ledger · proven state, negative": provenDn,
     }
@@ -467,7 +470,7 @@ def run(d: pd.DataFrame, inp: Inputs | None = None) -> dict:
         lc=lc, sig=sig, sH=sH, prk=prk, regOk=regOk, regRaw=regRaw, reg=reg, rMom=rMom, rmS=rmS, T=T, trRaw=trRaw, trs=trs,
         u=u, bU=bU, bD=bD, mU=mU, mD=mD, settled=settled_s, qU=QU[1], qD=QD[1], qS=qS, qR=qR, mS=mS, mR=mR,
         ladOk=ladOk, ladUp=ladUp, ladDn=ladDn, ladX=ladX, ladN=ladN, st=st, lNe=lNe, lMu=lMu, lEdge=lEdge, lPost=lPost, lZ=lZ,
-        proven=proven, provenUp=provenUp, provenDn=provenDn, covRecent=covRecent, upper=upper, lower=lower, stopL=stopL,
+        proven=proven, provenUp=provenUp, provenDn=provenDn, pullUp=pullUp, covRecent=covRecent, upper=upper, lower=lower, stopL=stopL,
         stopS=stopS, coneOk=coneOk, sigStar=sigStar, dialR=dialR, dialT=dialT, dial=dial, E=E, pF=pF, pH=pH, eqF=eqF, eqH=eqH,
         midL=midL, midSide=midSide, midUp=midUp, midDn=midDn, pM=pM, nF=nF_s, gM=gM_s, yOut=yOut,
     )

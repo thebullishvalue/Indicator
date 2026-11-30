@@ -149,6 +149,30 @@ None of the 28 conditions works:
 
 So no flip signal is added to the script.
 
+## The pull-back mark (v2.8)
+
+The chart's one triangle marks **a pull-back in a strong trend**: the trend tape is 1 or more (the 3-, 6- and 12-month
+move is well above its risk) and the surprise column has just crossed below zero (the last 10 bars fell short of the
+forecast).
+
+It replaced the proven-state triangles after a study on the NSE's 500 most liquid stocks, 2006–2026, daily bars
+(Sanket, studies v20 and v23). Of about 86,000 combinations of the script's daily, weekly and market readings searched
+on 2007–16, the strong trend on a short dip was among the most reliable, and it held on 2017–26:
+
+| | Next 21 sessions against the equal-weight market | The stock itself | Marks a stock a year |
+|---|---|---|---|
+| 2007–16 | +1.4% (t 3.8) | +2.4% | 3.4 |
+| 2017–26 | +0.9% (t 3.7) | +1.9% | 3.7 |
+
+The proven-state triangles fired 36 times up and 116 down on the same stocks in twenty years, none before 2017 (the
+ledger needs years of a chart's own history), and their record could not be told from zero.
+
+What it is not: a trade on its own. Its edge is about one round trip's cost over a month, and it is relative - it says
+the stock tended to do better than the market, not that it rose every time. Tested beside it and not drawn: the
+surprise crossing **up** with a green tape (no edge in either decade), and the bottom-like washout - the daily surprise
+back inside the band from below while the weekly is stretched - which finds bottoms nearly half the time but earns
+nothing after them.
+
 ## What it does not do
 
 - **It does not call direction.** After 2013 the dial does not beat buy and hold on Sharpe. It is risk control: about the same return per unit of risk, with a drawdown roughly a quarter shallower.
@@ -208,6 +232,7 @@ Gold always means risk, never up or down.
 
 ## Status
 
+- **v2.8** replaces the proven-state triangles with the pull-back mark (above); no engine number changed. `pragyam.pine` stays at v2.7. v2.8 has not yet been loaded in TradingView: the change is one condition, one mark and one alert.
 - **v2.7** renames the script to Anumaan (`pragyam.pine` stays, identical apart from the name), turns the forward cone off by default, and repairs and bounds the volume profile; no engine number changed. Its row search halved with `(lo + hi) / 2`, which Pine v6 makes fractional: rows went in out of order and POC, VAH and VAL stood at an older session's values while the histogram showed this one. For TradingView's execution-time limit, the profile is now built only over the stretch it draws from (two naked-POC ages and three sessions), with about sixteen intrabars per chart bar, read only inside that stretch, and its value area is walked only where it is read. The script now runs on the last 5,000 bars: daily charts load a symbol's whole history (13,000+ bars for DXY, or gold and silver on TVC and ICE), which ran past the time limit.
 - **v2.6** is the interface above, after the second audit round; **v2.5** was the first round; **v2.4** renamed the script to Pragyam and first set the palette by meaning; **v2.3** closed the presentation (status line, line weights, column colours, compact table) and tests two more observations; **v2.2** added the midline and its record; **v2.1** added the volume profile. No engine number changed from v2.0. The preview image does not show the profile.
 - A later experiment ("Maryada": touch probabilities on profile levels, unified tapes, Pragati's palette) was set aside; it remains in the git history at commit `7c5340a`.
