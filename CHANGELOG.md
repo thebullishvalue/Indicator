@@ -30,7 +30,8 @@ a chart or a number looks.
   +0.9% (2017–26, t 3.7), and the stock itself rose about 2% on average; three or four marks a stock a year. About one
   round trip's cost: context, not a trade. On the same stocks the proven-state triangles fired 36 times up and 116
   down in twenty years, none before 2017 - too rare to judge. The setting is renamed **Pull-back marks**; the ledger,
-  its table row and its alerts are unchanged. No engine number changed.
+  its table row and its alerts are unchanged. No engine number changed. `pragyam.pine` carries the same change and
+  stays identical apart from the name.
 ### Added
 - **Alert: Trend · pull-back in a strong trend.**
 
