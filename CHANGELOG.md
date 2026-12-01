@@ -12,6 +12,16 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.4.1] — 2026-12-01 — *A panel title keeps its words*
+### Fixed
+- **A panel title keeps its words.** A short title beside a long context shrank with it, so on a phone and an
+  iPad the title broke mid-phrase (Sanket's *Sell · 3* read *Sell* above *· 3*; here and in Samhita, Swing and
+  Arthagati too) while the context took the row. The title keeps its natural width; the context fills the rest of
+  the row, or drops under the title when too little room is left. An empty right-hand slot no longer wraps onto a
+  row of its own, which added 16px of empty band under the header. The shared fidelity block, in every member.
+
+---
+
 ## [Terminal 1.4.0] — 2026-11-30 — *The pull-back mark*
 ### Changed
 - **The chart's triangle is the pull-back mark** (script 2.8): an arrow under a bar where the trend tape is 1 or more
