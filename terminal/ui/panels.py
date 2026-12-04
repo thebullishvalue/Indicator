@@ -254,16 +254,18 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
                 x = np.arange(1, hz[-1] + 1)
                 fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.74, 0.26], vertical_spacing=0.06)
                 acc = "rgba(76,125,240,{a})"
+                # R values as finished strings: Plotly's own %{y:.2f} signs a loss with a hyphen.
+                _r = lambda a: [f"{v:.2f}".replace("-", "\u2212") for v in np.asarray(a, dtype=float)]
                 fig.add_trace(go.Scatter(x=x, y=q[4], line=dict(width=0), hoverinfo="skip", showlegend=False), 1, 1)
                 fig.add_trace(go.Scatter(x=x, y=q[0], line=dict(width=0), fill="tonexty", fillcolor=acc.format(a=0.10),
-                                         name="80% of paths", hovertemplate="%{y:.2f}R"), 1, 1)
+                                         name="80% of paths", customdata=_r(q[0]), hovertemplate="%{customdata}R"), 1, 1)
                 fig.add_trace(go.Scatter(x=x, y=q[3], line=dict(width=0), hoverinfo="skip", showlegend=False), 1, 1)
                 fig.add_trace(go.Scatter(x=x, y=q[1], line=dict(width=0), fill="tonexty", fillcolor=acc.format(a=0.18),
-                                         name="50%", hovertemplate="%{y:.2f}R"), 1, 1)
-                fig.add_trace(go.Scatter(x=x, y=q[2], line=dict(color=acc.format(a=1), width=1.6), name="Median", hovertemplate="%{y:.2f}R"), 1, 1)
+                                         name="50%", customdata=_r(q[1]), hovertemplate="%{customdata}R"), 1, 1)
+                fig.add_trace(go.Scatter(x=x, y=q[2], line=dict(color=acc.format(a=1), width=1.6), name="Median", customdata=_r(q[2]), hovertemplate="%{customdata}R"), 1, 1)
                 if rec is not None:
                     fig.add_trace(go.Scatter(x=x, y=np.median(rec.R, axis=0), line=dict(color=tok_axis(), width=1, dash="dash"),
-                                             name="Median here", hovertemplate="%{y:.2f}R"), 1, 1)
+                                             name="Median here", customdata=_r(np.median(rec.R, axis=0)), hovertemplate="%{customdata}R"), 1, 1)
                 fig.add_hline(y=0, line=dict(color=tok_axis(), width=1, dash="dot"), row=1, col=1)
                 fig.add_hline(y=-1, line=dict(color="rgba(242,54,69,0.55)", width=1, dash="dot"), row=1, col=1)
                 fig.add_trace(go.Bar(x=x, y=100 * sim.stopped_by_bar(), marker_color="rgba(242,54,69,0.45)", name="Stopped",

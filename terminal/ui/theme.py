@@ -12,7 +12,7 @@ from pathlib import Path
 import streamlit as st
 
 HERE = Path(__file__).parent
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 PRODUCT = "Anumaan"
 
 LIGHT_TOKENS = """
@@ -202,3 +202,90 @@ def progress_bar(slot, pct: int, label: str, sub: str = "") -> None:
         f'</div>',
         unsafe_allow_html=True,
     )
+
+
+# ── The typographic minus, at the render layer ───────────────────────────────
+# Every family number is signed with U+2212, never the hyphen-minus: −0.97, not
+# -0.97. Formatting at each source cannot hold that across hundreds of f-strings,
+# and a sentence whose number is only sometimes negative passes every test on the
+# day it is positive. So the two layers every number reaches the screen through
+# apply it: Streamlit's markdown (st.markdown, st.write, columns, the rail), and
+# the chart panel's text (fix_hover_formats, below render_chart_panel).
+# HTML-aware: only text and title="…" tooltips change; <style> and <script> are
+# left alone, and so is a hyphen after a word character or a dot (2026-12-04,
+# T-2, NIFTY-50, a-1). The family pins Streamlit exactly, which is what makes
+# wrapping DeltaGenerator.markdown safe; a Streamlit upgrade re-checks it.
+import re as _mre
+
+_SIGN_RX = _mre.compile(r"(?<![\w.\-])-(?=\d)")
+_TAG_RX = _mre.compile(r"(<[^<>]*>)")
+_TITLE_RX = _mre.compile(r'(\btitle=")([^"]*)(")')
+_RAW_RX = _mre.compile(r"<(style|script)\b", _mre.I)
+
+
+def typographic_minus(text: str) -> str:
+    """``text`` (markdown or HTML) with every hyphen-minus that signs a number made U+2212."""
+    if "-" not in text:
+        return text
+    out, raw = [], None
+    for part in _TAG_RX.split(text):
+        if part.startswith("<") and part.endswith(">"):
+            if raw is None:
+                m = _RAW_RX.match(part)
+                if m and not part.endswith("/>"):
+                    raw = m.group(1).lower()
+                elif 'title="' in part:
+                    part = _TITLE_RX.sub(lambda t: t.group(1) + _SIGN_RX.sub("−", t.group(2)) + t.group(3), part)
+            elif part.lower().startswith(f"</{raw}"):
+                raw = None
+            out.append(part)
+        else:
+            out.append(part if raw else _SIGN_RX.sub("−", part))
+    return "".join(out)
+
+
+def _install_typographic_minus() -> None:
+    """Route every markdown call through typographic_minus (once per process)."""
+    from streamlit.delta_generator import DeltaGenerator
+    md = DeltaGenerator.markdown
+    if getattr(md, "_typographic_minus", False):
+        return
+
+    def markdown(self, body, *args, **kwargs):
+        return md(self, typographic_minus(body) if isinstance(body, str) else body, *args, **kwargs)
+
+    markdown.__doc__, markdown.__name__ = md.__doc__, md.__name__
+    markdown._typographic_minus = True
+    DeltaGenerator.markdown = markdown
+    st.markdown = st._main.markdown          # the module-level alias is a bound method: rebind it
+
+
+def _minus_chart_text(fig) -> None:
+    """Trace text labels and annotations carry the typographic minus too."""
+    def conv(v):
+        if isinstance(v, str):
+            return typographic_minus(v)
+        if isinstance(v, (list, tuple)):                 # a heatmap's text is a grid
+            return [conv(x) for x in v]
+        return v
+
+    for tr in fig.data:
+        if isinstance(getattr(tr, "name", None), str) and "-" in tr.name:
+            tr.name = typographic_minus(tr.name)        # the legend reads the trace's name
+        txt = getattr(tr, "text", None)
+        if isinstance(txt, str):
+            tr.text = typographic_minus(txt)
+        elif txt is not None:
+            try:
+                vals = [list(v) if hasattr(v, "__len__") and not isinstance(v, str) else v for v in txt]
+            except TypeError:
+                continue
+            new = conv(vals)
+            if new != vals:
+                tr.text = new
+    for ann in (fig.layout.annotations or ()):
+        if isinstance(ann.text, str) and "-" in ann.text:
+            ann.text = typographic_minus(ann.text)
+
+
+_install_typographic_minus()
