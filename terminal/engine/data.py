@@ -66,8 +66,39 @@ WATCHLIST = [
     ("USOIL", "CL=F", "NYMEX", "WTI Crude Oil · NYMEX futures", "Commodities", 2),
     ("UKOIL", "BZ=F", "ICE", "Brent Crude Oil · ICE futures", "Commodities", 2),
     ("BTCUSD", "BTC-USD", "CRYPTO", "Bitcoin / U.S. Dollar", "Crypto", 2),
+    # The thirty ETFs of Samhita's Summary Report.xlsx, in its order, by their NSE symbols.
+    ("AUTOIETF", "AUTOIETF.NS", "NSE", "ICICI Prudential Nifty Auto ETF", "ETFs", 2),
+    ("COMMOIETF", "COMMOIETF.NS", "NSE", "ICICI Prudential Nifty Commodities ETF", "ETFs", 2),
+    ("CONSUMIETF", "CONSUMIETF.NS", "NSE", "ICICI Prudential Nifty Consumption ETF", "ETFs", 2),
+    ("CPSEETF", "CPSEETF.NS", "NSE", "CPSE ETF", "ETFs", 2),
+    ("ECAPINSURE", "ECAPINSURE.NS", "NSE", "Edelweiss BSE Capital Markets & Insurance ETF", "ETFs", 2),
+    ("EVINDIA", "EVINDIA.NS", "NSE", "Mirae Asset Nifty EV and New Age Automotive ETF", "ETFs", 2),
+    ("FINIETF", "FINIETF.NS", "NSE", "ICICI Prudential Nifty Financial Serv. Ex-Bank ETF", "ETFs", 2),
+    ("FMCGIETF", "FMCGIETF.NS", "NSE", "ICICI Prudential Nifty FMCG ETF", "ETFs", 2),
+    ("HEALTHIETF", "HEALTHIETF.NS", "NSE", "ICICI Prudential Nifty Healthcare ETF", "ETFs", 2),
+    ("INFRAIETF", "INFRAIETF.NS", "NSE", "ICICI Prudential Nifty Infrastructure ETF", "ETFs", 2),
+    ("ITIETF", "ITIETF.NS", "NSE", "ICICI Prudential Nifty IT ETF", "ETFs", 2),
+    ("MAKEINDIA", "MAKEINDIA.NS", "NSE", "Mirae Asset Nifty India Manufacturing ETF", "ETFs", 2),
+    ("METALIETF", "METALIETF.NS", "NSE", "ICICI Prudential Nifty Metal ETF", "ETFs", 2),
+    ("MIDCAPIETF", "MIDCAPIETF.NS", "NSE", "ICICI Prudential Nifty Midcap 150 ETF", "ETFs", 2),
+    ("MNC", "MNC.NS", "NSE", "Kotak Nifty MNC ETF", "ETFs", 2),
+    ("MODEFENCE", "MODEFENCE.NS", "NSE", "Motilal Oswal Nifty India Defence ETF", "ETFs", 2),
+    ("MONIFTY500", "MONIFTY500.NS", "NSE", "Motilal Oswal Nifty 500 ETF", "ETFs", 2),
+    ("MOREALTY", "MOREALTY.NS", "NSE", "Motilal Oswal Nifty Realty ETF", "ETFs", 2),
+    ("MOSMALL250", "MOSMALL250.NS", "NSE", "Motilal Oswal Nifty Smallcap 250", "ETFs", 2),
+    ("NIFTYIETF", "NIFTYIETF.NS", "NSE", "ICICI Prudential Nifty 50 ETF", "ETFs", 2),
+    ("OILIETF", "OILIETF.NS", "NSE", "ICICI Prudential Nifty Oil & Gas ETF", "ETFs", 2),
+    ("PSUBNKIETF", "PSUBNKIETF.NS", "NSE", "ICICI Prudential Nifty PSU Bank ETF", "ETFs", 2),
+    ("PVTBANIETF", "PVTBANIETF.NS", "NSE", "ICICI Prudential Nifty Private Bank ETF", "ETFs", 2),
+    ("TNIDETF", "TNIDETF.NS", "NSE", "Tata Nifty India Digital ETF", "ETFs", 2),
+    ("GROWWPOWER", "GROWWPOWER.NS", "NSE", "Groww BSE Power ETF", "ETFs", 2),
+    ("CHEMICAL", "CHEMICAL.NS", "NSE", "Kotak Nifty Chemicals ETF", "ETFs", 2),
+    ("GOLDIETF", "GOLDIETF.NS", "NSE", "ICICI Prudential Gold ETF", "ETFs", 2),
+    ("SILVERIETF", "SILVERIETF.NS", "NSE", "ICICI Prudential Silver ETF", "ETFs", 2),
+    ("MASPTOP50", "MASPTOP50.NS", "NSE", "Mirae Asset S&P 500 Top 50 ETF", "ETFs", 2),
+    ("MON100", "MON100.NS", "NSE", "Motilal Oswal NASDAQ 100 ETF", "ETFs", 2),
 ]
-SECTIONS = ["India", "United States", "Commodities", "Crypto"]
+SECTIONS = ["India", "United States", "Commodities", "Crypto", "ETFs"]
 
 # TradingView symbols Yahoo does not carry, and what to open instead.
 UNAVAILABLE = {

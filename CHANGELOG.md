@@ -12,6 +12,15 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.5.0] — 2026-12-06 — *The ETFs join the watchlist*
+### Added
+- **An ETFs section in the watchlist, below Crypto:** the thirty ETFs of Samhita's `Summary Report.xlsx`, in its
+  order, by their NSE symbols (`AUTOIETF.NS` … `MON100.NS`), each under its fund name. A row opens its chart, and
+  each symbol also opens from the search by name (`MNC`, `NSE:MON100`). The watchlist now quotes 47 symbols; the
+  thirty ETFs quote in about two seconds on a cold cache. Only the names and symbols are taken from the report.
+
+---
+
 ## [Terminal 1.4.2] — 2026-12-04 — *Every number signed with a minus*
 ### Fixed
 - **Every signed number carries the typographic minus** (−0.97, not -0.97), as the family writes them. It
