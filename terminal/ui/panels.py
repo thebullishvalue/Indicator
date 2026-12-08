@@ -326,7 +326,7 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
                      "σ": "—" if k_ == "Close" else _sg(math.log(v / c) / sH)} for k_, v in lv]
             close_row = next(i for i, (k_, _) in enumerate(lv) if k_ == "Close")
             K.table(pd.DataFrame(rows), mark=close_row, align_left=("Level",), height=ladder_tbl,
-                    tone={"From close": lambda x: None if x == "—" else "var(--long)" if x.startswith("+") else "var(--short)"})
+                    tone={"From close": lambda x: "var(--long)" if x.startswith("+") else "var(--short)" if x.startswith("−") else None})
 
 
 # ═══ FORECAST ═══════════════════════════════════════════════════════════════

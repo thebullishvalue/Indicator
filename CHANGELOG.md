@@ -12,6 +12,14 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.5.1] — 2026-12-08 — *Zero reads as zero*
+### Fixed
+- **A figure that rounds to zero reads as zero.** The level ladder's *From close* coloured any value without a
+  plus as a loss, so a level 0.00% from the close showed in the short colour. Only a signed value takes a colour
+  now; zero, which this terminal already prints without a sign, takes none.
+
+---
+
 ## [Terminal 1.5.0] — 2026-12-06 — *The ETFs join the watchlist*
 ### Added
 - **An ETFs section in the watchlist, below Crypto:** the thirty ETFs of Samhita's `Summary Report.xlsx`, in its
