@@ -80,8 +80,10 @@ def _fig(tok: dict, height: int) -> dict:
                 hoverlabel=dict(bgcolor=tok["bg"], bordercolor=tok["border"], align="left", namelength=-1,
                                 font=dict(family="JetBrains Mono, monospace", size=11, color=tok["ink"])),
                 # the legend's colour is named: Streamlit's Plotly template paints it from its own dark base, near-white
-                # (250, 250, 250) on Paper, over the layout's font
-                legend=dict(orientation="h", y=1.08, x=0, bgcolor="rgba(0,0,0,0)",
+                # (250, 250, 250) on Paper, over the layout's font. It stands on the figure's top edge (yref="container"),
+                # so Plotly keeps room above the plot for every row it wraps to. At y=1.08 of the plot, inside an 8px
+                # margin, it was clamped down over the plot: one row over its top on a desktop, three on a phone.
+                legend=dict(orientation="h", yref="container", y=1, yanchor="top", x=0, bgcolor="rgba(0,0,0,0)",
                             font=dict(family="JetBrains Mono, monospace", size=10, color=tok["axis"])))
 
 
@@ -274,7 +276,10 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
                 fig.update_xaxes(gridcolor=_TOK["grid"], zeroline=False, title=None)
                 fig.update_xaxes(title=dict(text="bars after the fill", font=dict(size=10)), row=2, col=1)
                 fig.update_yaxes(gridcolor=_TOK["grid"], zeroline=False, side="right", ticksuffix="R", row=1, col=1)
-                fig.update_yaxes(gridcolor=_TOK["grid"], zeroline=False, side="right", ticksuffix="%", rangemode="tozero", row=2, col=1)
+                # nticks: on a phone the legend's rows come out of this fixed height, and four percent labels in the
+                # stopped pane's ~45px touched one another
+                fig.update_yaxes(gridcolor=_TOK["grid"], zeroline=False, side="right", ticksuffix="%", rangemode="tozero", nticks=3,
+                                 row=2, col=1)
                 _chart(fig)
 
     # ── row 2: outcomes by horizon and the risk chart; the level ladder ──

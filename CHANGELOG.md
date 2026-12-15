@@ -12,6 +12,18 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.5.5] — 2026-12-15 — *Legends above the plot*
+### Fixed
+- **The chart legends sit above the plot, not on it.** A legend was placed 8% of the plot's height above it,
+  inside an 8px top margin, so Plotly clamped it down over the plot: Paths' legend covered the top 11px of its
+  plot at any width, and 49px on a phone, where its five entries wrap to three rows; after a phone was turned
+  it kept the room of the old width. It now stands on the figure's top edge, and Plotly keeps room above the
+  plot for every row it is drawn with, at every width and after every turn.
+- **Paths' stopped pane shows at most three percent ticks.** On a phone the legend's rows come out of the
+  chart's fixed height, and four labels in the pane's ~45px touched one another.
+
+---
+
 ## [Terminal 1.5.4] — 2026-12-15 — *One input set*
 ### Fixed
 - **One input set across the family.** Each app styled only the inputs it used, and any other input fell to
