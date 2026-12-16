@@ -39,6 +39,56 @@ _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the sam
 )
 st.set_page_config(page_title="ANUMAAN | Chart Terminal", page_icon=_FAVICON, layout="wide", initial_sidebar_state="collapsed")
 
+
+def _reload_changed() -> list[str]:
+    """Reload this app's own modules whose source changed since they were imported.
+
+    Streamlit Community Cloud applies a push that leaves requirements.txt alone as a hot update: the new app.py runs, but
+    the engine and ui modules already imported stay in memory as they were, so new code calls methods the old objects lack
+    (1.9.0's first run on the cloud: 'Store' object has no attribute 'bars_get'). A module's source is compared with what
+    it was imported from: the stamp recorded at the last check, else the source stamp Python wrote into its .pyc."""
+    import importlib
+    import importlib.util
+    import os
+    root = str(ROOT)
+    own, changed = [], False
+    for name, mod in sorted(sys.modules.items()):
+        src = getattr(mod, "__file__", None)
+        if not src or not src.startswith(root) or not src.endswith(".py") or name == "__main__":
+            continue
+        try:
+            stt = os.stat(src)
+        except OSError:
+            continue
+        now = (int(stt.st_mtime) & 0xFFFFFFFF, stt.st_size & 0xFFFFFFFF)
+        was = getattr(mod, "__anumaan_src__", None)
+        if was is None:
+            try:
+                with open(importlib.util.cache_from_source(src), "rb") as fh:
+                    head = fh.read(16)
+                if int.from_bytes(head[4:8], "little") == 0:   # a timestamp .pyc: source mtime and size follow
+                    was = (int.from_bytes(head[8:12], "little"), int.from_bytes(head[12:16], "little"))
+            except OSError:
+                pass
+        changed = changed or (was is not None and was != now)
+        own.append((name, mod, now))
+    # One changed module means all are reloaded, twice: a module that took a name from another (`from engine.palette
+    # import palette`) keeps the old object if it reloads first, and the second pass rebinds it to the new one.
+    done = []
+    for _ in range(2 if changed else 0):
+        for name, mod, _now in own:
+            try:
+                importlib.reload(mod)
+                done.append(name)
+            except Exception:  # noqa: BLE001 - a module that cannot reload stays as it was; the next run tries again
+                pass
+    for _name, mod, now in own:
+        mod.__anumaan_src__ = now
+    return sorted(set(done))
+
+
+_RELOADED = _reload_changed()
+
 from engine import data as D, anumaan as P, profile as PR, table as TB  # noqa: E402
 from engine.palette import palette  # noqa: E402
 from ui import chart as C, components as K, desk as DK, inputs as I, panels as PN, theme  # noqa: E402

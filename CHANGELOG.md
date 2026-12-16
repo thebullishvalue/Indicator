@@ -12,6 +12,13 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.1] — 2026-12-16
+### Fixed
+- After 1.9.0 reached Streamlit Community Cloud, every chart said "'Store' object has no attribute 'bars_get'". A push
+  that leaves requirements.txt alone is applied as a hot update: the new app.py ran against the engine and ui modules
+  still in memory from the previous version. Each run now compares the app's own modules with their source files and,
+  when any changed, reloads them all.
+
 ## [Terminal 1.9.0] — 2026-12-16 — *Warm starts*
 ### Added
 - **Daily bars kept in the store** (`bars/1d/<ticker>.parquet`, on disk and in anumaan-data). A cold start asks Yahoo
