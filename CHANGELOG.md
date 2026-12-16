@@ -12,6 +12,14 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.8] — 2026-12-16 — *Whole words on a phone*
+### Fixed
+- **Symbol search's watchlist picks keep their tickers whole.** Four fixed columns broke "NIFTY", "BANKNIFTY" and
+  "NIFTY_MICROCAP250" letter by letter on a phone; the picks are now buttons sized to their tickers, wrapping as the
+  width allows, as Compare's are.
+- **Settings' "Defaults" stays one word on a small phone.** At 320px its third of the footer split it in two; the
+  footer buttons take less inset at that width.
+
 ## [Terminal 1.9.7] — 2026-12-16 — *Family fidelity*
 ### Fixed
 - **Every number in a chart's hover signs a loss with a true minus.** Hovers skip the markdown layer that puts the

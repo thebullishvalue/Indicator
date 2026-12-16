@@ -405,7 +405,7 @@ def settings_dialog():
                     dec = max(0, -int(math.floor(math.log10(stp)))) if stp < 1 else 0
                     new[f] = float(st.number_input(lab, value=float(cur[f]), min_value=s["minval"], max_value=s["maxval"], step=stp,
                                                    format=f"%.{max(dec, 1)}f", help=tip, key=key))
-    c1, c2, c3 = st.columns([1, 1, 1])
+    c1, c2, c3 = st.container(key="set_foot").columns([1, 1, 1])
     if c1.button("Defaults", width="stretch"):
         ss.inputs = P.Inputs().as_dict()
         for k in list(ss.keys()):
@@ -439,10 +439,12 @@ def search_dialog():
     q = (q or "").strip()
     if not q:
         st.caption("Or pick one from the watchlist's sections:")
-        cols = st.columns(4)
-        for k, row in enumerate([w for w in D.WATCHLIST if w[4] != "ETFs"][:24]):
-            if cols[k % 4].button(row[0], key=f"srch_w_{row[0]}", help=row[3], width="stretch"):
-                _open(row[0])
+        # buttons sized to their tickers, wrapping as the width allows: four fixed columns broke "NIFTY_MICROCAP250"
+        # letter by letter on a phone
+        with st.container(horizontal=True, gap="small", key="srch_quick"):
+            for row in [w for w in D.WATCHLIST if w[4] != "ETFs"][:24]:
+                if st.button(row[0], key=f"srch_w_{row[0]}", help=row[3], width="content"):
+                    _open(row[0])
         return
     hits = load_search(q)
     if kind and kind != "All":

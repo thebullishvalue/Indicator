@@ -566,3 +566,9 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
    with room above and below: it touched the notice over it and the heading under it. */
 [role="dialog"] .kv { margin: 6px 0 10px; }
 [role="dialog"] .kv .kv-row { padding-left: 0 !important; padding-right: 0 !important; }
+
+/* The Settings footer on a small phone: three buttons a third of 270px each broke "Defaults" letter by letter. Less
+   inset at that width keeps every word whole. */
+@media (max-width: 400px) {
+  .st-key-set_foot button { padding-left: 4px !important; padding-right: 4px !important; white-space: nowrap; }
+}
