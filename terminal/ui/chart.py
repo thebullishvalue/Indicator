@@ -207,11 +207,12 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
 NAN_ = float("nan")
 
 
-def html(p: dict, tokens: dict, title: dict, height: int = 796) -> str:
+def html(p: dict, tokens: dict, title: dict, height: int = 796, ws: dict | None = None) -> str:
+    """ws: the workspace's copies of what this chart reads from the browser's storage, where they are newer (chart.js LS)."""
     js = (STATIC / "lightweight-charts.standalone.production.js").read_text(encoding="utf-8")
     app = "\n".join((STATIC / n).read_text(encoding="utf-8") for n in ("chart.js", "tools.js", "studies.js", "replay.js"))
     css = (STATIC / "chart.css").read_text(encoding="utf-8")
-    data = json.dumps(_clean(dict(p=p, tokens=tokens, title=title, height=height)), allow_nan=False, default=_json_default)
+    data = json.dumps(_clean(dict(p=p, tokens=tokens, title=title, height=height, ws=ws or {})), allow_nan=False, default=_json_default)
     root = (f":root{{--axis:{tokens['axis']};--ink:{tokens['ink']};--mono:{tokens['monoFont']};--sans:{tokens['font']};"
             f"--panel:{tokens['panel']};--panel-edge:{tokens['panelEdge']};--accent:{tokens['accent']};"
             f"--accent-fill:{tokens['accentFill']};--hover:{tokens['hover']};--menu-bg:{tokens['menuBg']};--bg:{tokens['bg']};"

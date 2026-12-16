@@ -39,14 +39,21 @@
 
   // ── state ──────────────────────────────────────────────────────────────
   let items = [];
-  try { items = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { items = []; }
+  items = A.LS.json(KEY, []); if (!Array.isArray(items)) items = [];
   let hidden = false, magnet = false, tool = 'cursor', sel = null, draft = null, measure = null;
   const undo = [];
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(items.map(({ _bb, ...d }) => d))); } catch (e) { /* storage blocked */ } };
+  const save = () => A.LS.set(KEY, JSON.stringify(items.map(({ _bb, ...d }) => d)));
   const snap = () => { undo.push(JSON.stringify(items)); if (undo.length > 60) undo.shift(); };
   const uid = () => Math.random().toString(36).slice(2, 9);
   let req = () => {};
   const redraw = () => req();
+  // Another chart of this symbol (a multi-chart layout) or another tab saved its drawings: take them, unless one is being drawn.
+  window.addEventListener('storage', (ev) => {
+    if (ev.key !== KEY || draft) return;
+    let got; try { got = JSON.parse(ev.newValue || '[]'); } catch (e) { return; }
+    if (!Array.isArray(got)) return;
+    items = got; sel = null; redraw();
+  });
 
   const COLORS = [K.accent, '#F23645', '#089981', '#F59E0B', '#8B5CF6', K.ink];
   const FIB = [[0, '#787B86'], [0.236, '#F23645'], [0.382, '#FF9800'], [0.5, '#4CAF50'], [0.618, '#089981'], [0.786, '#00BCD4'], [1, '#787B86']];

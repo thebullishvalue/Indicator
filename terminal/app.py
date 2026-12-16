@@ -12,6 +12,7 @@ bar, drawn on TradingView's open-source Lightweight Charts library.
 from __future__ import annotations
 
 import html as H
+import json
 import math
 import sys
 import warnings
@@ -41,6 +42,7 @@ st.set_page_config(page_title="ANUMAAN | Chart Terminal", page_icon=_FAVICON, la
 from engine import data as D, anumaan as P, profile as PR, table as TB  # noqa: E402
 from engine.palette import palette  # noqa: E402
 from ui import chart as C, components as K, desk as DK, inputs as I, panels as PN, theme  # noqa: E402
+from engine import store as SX  # noqa: E402
 from logger_config import capture_library_output, console  # noqa: E402
 
 # The family console: third-party output (yfinance's HTTP notes, Python warnings) routed into the run as one dimmed
@@ -70,12 +72,36 @@ ss.setdefault("mylist", None)       # My list: [{s: symbol to open, d: descripti
 ss.setdefault("compare", [])        # symbols drawn against this one, at most four
 ss.setdefault("notes", [])          # events to tell the viewer about, shown as toasts on the next render
 ss.setdefault("last_good", None)    # the last symbol that loaded, to fall back to when a new one has no data
+# The chart layout: up to four charts, each its own symbol and interval. The active one is the one the toolbar, the
+# watchlist, the command bar and the desk speak of: it always shows ss.symbol on ss.tf.
+ss.setdefault("layout", "1")
+ss.setdefault("panes", [{"s": ss.symbol, "tf": ss.tf}] + [{"s": x, "tf": "D"} for x in ("BANKNIFTY", "SPX", "GOLD")])
+ss.setdefault("active", 0)
+ss.setdefault("sync", {"cross": True, "range": False, "symbol": False, "interval": False})
+ss.setdefault("alerts", [])         # price alerts: [{id, s, t, op: above | below, px, note, made, hit}]
+# The workspace (engine/store.py): this browser's drawings, indicators, chart settings, My list, layout and alerts,
+# kept beyond the browser under a key the browser makes and the bridge component reports.
+ss.setdefault("ws_id", None)        # this browser's workspace key, once the bridge has said it
+ss.setdefault("ws_use", None)       # a key to switch this browser to (a link from another device, or a new workspace)
+ss.setdefault("ws_apply", {})       # the workspace's copies this browser lacks, for the bridge to write
+ss.setdefault("ws_apply_seq", 0)
+ss.setdefault("ws_ack", None)       # the nonce of the bridge's last message handled
+ss.setdefault("ws_docs", {})        # the workspace as the store held it at the last message
+ss.setdefault("ws_local", {})       # key -> when this browser last wrote it
+ss.setdefault("ws_pinned", {})      # copies handed to a chart this session: the same copy every time, so it does not reload
+ss.setdefault("ws_pending", {})     # page-made writes before the key is known
+ss.setdefault("ws_error", None)
 if "booted" not in ss:              # a link or a reload opens the chart in the address bar: ?symbol=GOLD&tf=W
     ss.booted = True
+    ss.url_symbol = bool(st.query_params.get("symbol"))
     if st.query_params.get("symbol"):
         ss.symbol = st.query_params["symbol"]
     if st.query_params.get("tf") in D.TIMEFRAMES:
         ss.tf = st.query_params["tf"]
+    ss.panes[0] = {"s": ss.symbol, "tf": ss.tf}
+    if SX.valid_id(st.query_params.get("ws")):           # a workspace link from another device: joined, then kept out of the address
+        ss.ws_use = st.query_params["ws"]
+        del st.query_params["ws"]
 
 ICONS = dict(info=":material/info:", ok=":material/check_circle:", warn=":material/warning:", error=":material/error:")
 
@@ -92,6 +118,20 @@ def flush_notes() -> None:
 
 
 theme.inject_css("light" if ss.appearance == "Paper" else "dark")
+
+
+# ── the data store: workspaces and last-good copies, on this server's disk and in a private repository ──
+def _configure_store() -> SX.Store:
+    """[storage] github_repo and github_token (optional path, branch) in the app's secrets give the store its home in a
+    private repository, anumaan-data; without them it is this server's disk only."""
+    try:
+        sec = dict(st.secrets.get("storage", {}))
+    except Exception:  # noqa: BLE001 - no secrets file is the ordinary local case
+        sec = {}
+    return SX.configure(repo=sec.get("github_repo"), token=sec.get("github_token"), path=sec.get("path"), branch=sec.get("branch"))
+
+
+STORE = _configure_store()
 
 
 # ── data ───────────────────────────────────────────────────────────────────
@@ -126,6 +166,7 @@ def load_fundamentals(ticker: str) -> dict:
     f = D.fundamentals(ticker)
     if len(f) < 8:                # Yahoo refused the statistics (it rations them): not kept, so the next visit asks again
         raise LookupError(ticker, f)
+    STORE.snapshot_put("fundamentals", ticker, f)      # the last good copy, for when Yahoo refuses
     return f
 
 
@@ -134,7 +175,20 @@ def load_statements(ticker: str) -> dict:
     s = D.statements(ticker)
     if all(f.empty for p in ("annual", "quarterly") for f in s[p].values()):   # Yahoo did not answer: not kept, asked again next time
         raise LookupError(ticker)
+    STORE.snapshot_put("statements", ticker, D.statements_pack(s))
     return s
+
+
+def last_good(kind: str, ticker: str):
+    """(copy, "12 Dec 2026") from the store when Yahoo refuses, else (None, None)."""
+    try:
+        obj, saved = STORE.snapshot_get(kind, ticker)
+    except Exception:
+        return None, None
+    if obj is None:
+        return None, None
+    when = pd.Timestamp(saved, unit="ms", tz="UTC").tz_convert("Asia/Kolkata").strftime("%d %b %Y") if saved else "an earlier visit"
+    return (D.statements_unpack(obj) if kind == "statements" else obj), when
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
@@ -289,6 +343,326 @@ def refresh_data() -> None:
     ss.refresh_n = ss.get("refresh_n", 0) + 1
 
 
+# ── the workspace: what this browser keeps, kept beyond it ─────────────────
+LAYOUT_KEY, ALERTS_KEY, MINE_KEY = "anumaan.layout.v1", "anumaan.alerts.v1", "anumaan.watchlist.mine"
+PAGE_KEYS = (LAYOUT_KEY, ALERTS_KEY)          # kept by the page, not the browser
+LAYOUTS = {   # the charts in each column, top to bottom; a column of two splits the height
+    "1": ("One chart", ":material/crop_square:", [[0]]),
+    "2": ("Two, side by side", ":material/view_column_2:", [[0], [1]]),
+    "2v": ("Two, stacked", ":material/view_agenda:", [[0, 1]]),
+    "3": ("Three", ":material/view_quilt:", [[0], [1, 2]]),
+    "4": ("Four", ":material/grid_view:", [[0, 2], [1, 3]]),
+}
+
+
+def n_panes() -> int:
+    return sum(len(c) for c in LAYOUTS[ss.layout][2])
+
+
+def _wsjson(docs: dict, key: str):
+    d = docs.get(key)
+    try:
+        return json.loads(d["v"]) if d and d.get("v") is not None else None
+    except (ValueError, TypeError):
+        return None
+
+
+def ws_put(key: str, obj) -> None:
+    """A write the page makes (layout, alerts): to the store now, or with the browser's copy once its key is known."""
+    d = {key: {"v": json.dumps(obj, separators=(",", ":")), "t": SX.now_ms()}}
+    if not ss.ws_id:
+        ss.ws_pending = {**ss.ws_pending, **d}
+        return
+    try:
+        ss.ws_docs = STORE.save(ss.ws_id, d)
+        ss.ws_error = None
+    except Exception as exc:  # noqa: BLE001 - the page carries on; the dialog says why
+        ss.ws_error = f"{type(exc).__name__}: {exc}"
+
+
+def _layout_doc() -> dict:
+    return {"layout": ss.layout, "panes": ss.panes, "active": ss.active, "sync": ss.sync}
+
+
+def _save_layout() -> None:
+    doc = _layout_doc()
+    if ss.ws_id and doc != ss.get("layout_saved"):
+        ss.layout_saved = json.loads(json.dumps(doc))
+        ws_put(LAYOUT_KEY, doc)
+
+
+def _activate(i: int) -> None:
+    """Make chart i the active one: the toolbar, the watchlist and the desk now speak of it."""
+    ss.panes[ss.active] = {"s": ss.symbol, "tf": ss.tf}
+    ss.active = i
+    ss.symbol, ss.tf = ss.panes[i]["s"], ss.panes[i]["tf"]
+
+
+def _adopt(docs: dict) -> bool:
+    """Take the workspace's layout, alerts and My list into the page. True if the page has to be drawn again."""
+    changed = False
+    lay = _wsjson(docs, LAYOUT_KEY)
+    if isinstance(lay, dict) and lay.get("layout") in LAYOUTS:
+        panes = [p_ for p_ in (lay.get("panes") or []) if isinstance(p_, dict) and p_.get("s") and p_.get("tf") in D.TIMEFRAMES][:4]
+        panes += ss.panes[len(panes):4]
+        sync = {**ss.sync, **{k: bool(v) for k, v in (lay.get("sync") or {}).items() if k in ss.sync}}
+        new = {"layout": lay["layout"], "panes": panes, "active": min(max(int(lay.get("active") or 0), 0), 3), "sync": sync}
+        if new != _layout_doc():
+            ss.layout, ss.panes, ss.sync = new["layout"], panes, sync
+            ss.active = min(new["active"], n_panes() - 1)
+            if ss.get("url_symbol"):               # a link's symbol wins: it goes into the active chart
+                ss.panes[ss.active] = {"s": ss.symbol, "tf": ss.tf}
+            else:
+                ss.symbol, ss.tf = ss.panes[ss.active]["s"], ss.panes[ss.active]["tf"]
+            changed = True
+        ss.layout_saved = json.loads(json.dumps(_layout_doc()))
+    al = _wsjson(docs, ALERTS_KEY)
+    if isinstance(al, list) and al != ss.alerts:
+        ss.alerts, changed = [a for a in al if isinstance(a, dict) and a.get("t") and isinstance(a.get("px"), (int, float))], True
+    mine = _wsjson(docs, MINE_KEY)
+    if isinstance(mine, list) and mine != ss.mylist:
+        ss.mylist, ss.mylist_from_ws, changed = [m for m in mine if isinstance(m, dict) and m.get("s")], True, True
+    return changed
+
+
+def _hello(ws: str, local: dict) -> bool:
+    """The browser's first word: its key and every stamped key it holds. Merge both ways; True if the page must be
+    drawn again (the workspace held newer copies of what is on screen, or a layout, alerts or My list)."""
+    ss.ws_id, ss.ws_use, ss.ws_pinned = ws, None, {}
+    try:
+        server = STORE.load(ws)
+        mine = SX.merge(local, ss.ws_pending)
+        ss.ws_pending = {}
+        up = SX.newer(mine, server)
+        ss.ws_docs = STORE.save(ws, up) if up else server
+        ss.ws_error = None
+    except Exception as exc:  # noqa: BLE001 - the browser keeps working on its own copy
+        ss.ws_docs, ss.ws_error = local, f"{type(exc).__name__}: {exc}"
+    ss.ws_local = {k: d["t"] for k, d in local.items()}
+    give = SX.newer(ss.ws_docs, local)
+    browser = {k: d for k, d in give.items() if k not in PAGE_KEYS}
+    if browser:
+        ss.ws_apply, ss.ws_apply_seq = browser, ss.ws_apply_seq + 1
+    adopted = _adopt(give)
+    ss.url_symbol = False
+    if not ss.get("layout_saved"):
+        _save_layout()
+    return adopted or any(k.startswith(("anumaan.draw.", "anumaan.studies", "anumaan.chart.")) for k in browser)
+
+
+def _on_bridge(msg: dict) -> None:
+    """An envelope from the bridge: the hello until handled, the keys changed since, and the charts' requests - all
+    that is unacknowledged, so handling one twice is harmless (requests are numbered and done once)."""
+    ws = msg.get("id")
+    if not SX.valid_id(ws):
+        return
+    again = False
+    local = SX.clean(msg.get("docs"))
+    if isinstance(msg.get("hello"), dict):
+        again = _hello(ws, SX.merge(SX.clean(msg["hello"]), local))
+    elif ws == ss.ws_id and local:
+        try:
+            ss.ws_docs = STORE.save(ws, local)
+            ss.ws_error = None
+        except Exception as exc:  # noqa: BLE001
+            ss.ws_error = f"{type(exc).__name__}: {exc}"
+        ss.ws_local.update({k: d["t"] for k, d in local.items()})
+    seen = ss.setdefault("cmd_seen", [])
+    for c in msg.get("cmds") or []:
+        if not isinstance(c, dict) or c.get("n") in seen:
+            continue
+        seen.append(c.get("n"))
+        if c.get("cmd") == "activate":
+            i = c.get("pane")
+            if isinstance(i, int) and 0 <= i < n_panes() and i != ss.active and ss.layout != "1":
+                _activate(i)
+                again = True
+        elif c.get("cmd") == "alert" and isinstance(c.get("px"), (int, float)) and c.get("ticker"):
+            add_alert(str(c.get("symbol") or c["ticker"]), str(c["ticker"]), float(c["px"]))
+            again = True
+    ss.cmd_seen = seen[-50:]
+    if again:
+        st.rerun(scope="app")
+
+
+@st.fragment
+def bridge_fragment() -> None:
+    """The bridge's messages, handled before it is drawn again with the acknowledgement (a fragment: a push from the
+    browser reruns only this, not the page)."""
+    msg = ss.get("bridge")
+    if isinstance(msg, dict) and msg.get("nonce") is not None and msg.get("nonce") != ss.ws_ack:
+        ss.ws_ack = msg["nonce"]
+        _on_bridge(msg)
+    K.bridge(use=ss.ws_use, apply=ss.ws_apply or None, apply_seq=ss.ws_apply_seq, ack=ss.ws_ack, key="bridge")
+
+
+def chart_ws(ticker_: str) -> dict:
+    """The workspace's copies of what a chart of ticker_ reads, where this browser lacks them or holds older ones. A copy
+    handed over once is handed over the same each time, so a rerun does not reload the chart."""
+    out = {}
+    for k in (f"anumaan.draw.v1.{ticker_}", "anumaan.studies.v1", "anumaan.chart.type", "anumaan.chart.log.v2"):
+        if k in ss.ws_pinned:
+            out[k] = ss.ws_pinned[k]
+            continue
+        d = ss.ws_docs.get(k)
+        if d and d["t"] > ss.ws_local.get(k, 0):
+            ss.ws_pinned[k] = out[k] = d
+    return out
+
+
+# ── price alerts: checked on every run and once a minute while the page is open ──
+def add_alert(sym: str, tk: str, px: float, op: str | None = None, note: str = "") -> None:
+    if op not in ("above", "below"):
+        q_ = load_quotes((tk,)).get(tk)
+        op = "above" if not q_ or px >= q_[0] else "below"
+    a = {"id": SX.new_id()[:10], "s": sym, "t": tk, "op": op, "px": float(px), "note": note[:120], "made": SX.now_ms(), "hit": None}
+    ss.alerts = ss.alerts + [a]
+    ws_put(ALERTS_KEY, ss.alerts)
+    notify(f"Alert set: {sym} {'crosses above' if op == 'above' else 'crosses below'} {px:,.4g}.", "ok")
+
+
+def check_alerts(toast_now: bool = False) -> None:
+    armed = [a for a in ss.alerts if not a.get("hit")]
+    if not armed:
+        return
+    q_ = load_quotes(tuple(sorted({a["t"] for a in armed})))
+    fired = []
+    for a in armed:
+        lq = (q_.get(a["t"]) or (None,))[0]
+        if lq is not None and ((a["op"] == "above" and lq >= a["px"]) or (a["op"] == "below" and lq <= a["px"])):
+            a["hit"] = {"ms": SX.now_ms(), "px": lq}
+            fired.append((a, lq))
+    if fired:
+        ss.alerts = list(ss.alerts)
+        ws_put(ALERTS_KEY, ss.alerts)
+        for a, lq in fired:
+            msg = f"Alert: {a['s']} crossed {a['op']} {a['px']:,.4g} · last {lq:,.4g}" + (f" · {a['note']}" if a.get("note") else "")
+            st.toast(msg, icon=":material/notifications_active:", duration="long") if toast_now else notify(msg, "warn")
+
+
+@st.fragment(run_every=60)
+def alerts_fragment() -> None:
+    check_alerts(toast_now=True)
+
+
+def alerts_for(tk: str) -> list[dict]:
+    return [{"px": a["px"], "op": a["op"], "hit": bool(a.get("hit"))} for a in ss.alerts if a["t"] == tk]
+
+
+@st.dialog("Alerts", width="large")
+def alerts_dialog():
+    st.caption("Price alerts on any symbol, kept in your workspace. They are checked against Yahoo's quotes on every "
+               "page load and once a minute while the terminal is open; a right-click on a chart adds one at that price.")
+    if ss.alerts:
+        for k, a in enumerate(list(ss.alerts)):
+            c1, c2, c3 = st.columns([5, 1, 1], vertical_alignment="center")
+            state = (f"fired {pd.Timestamp(a['hit']['ms'], unit='ms', tz='UTC').tz_convert('Asia/Kolkata'):%d %b %H:%M} at "
+                     f"{a['hit']['px']:,.4g}") if a.get("hit") else "armed"
+            c1.markdown(f"**{H.escape(a['s'])}** {'↑ crosses above' if a['op'] == 'above' else '↓ crosses below'} "
+                        f"**{a['px']:,.6g}** · <span class='srch-meta'>{state}{' · ' + H.escape(a['note']) if a.get('note') else ''}</span>",
+                        unsafe_allow_html=True)
+            if a.get("hit") and c2.button("", icon=":material/restart_alt:", key=f"al_re_{k}", help="Arm it again"):
+                ss.alerts = [dict(x, hit=None) if x["id"] == a["id"] else x for x in ss.alerts]
+                ws_put(ALERTS_KEY, ss.alerts)
+                st.rerun()
+            if c3.button("", icon=":material/delete:", key=f"al_rm_{k}", help="Remove this alert"):
+                ss.alerts = [x for x in ss.alerts if x["id"] != a["id"]]
+                ws_put(ALERTS_KEY, ss.alerts)
+                st.rerun()
+    else:
+        st.caption("No alerts yet.")
+    st.markdown("**New alert**")
+    c1, c2, c3 = st.columns([2, 2, 2])
+    sym = c1.text_input("Symbol", value=ss.symbol, key="al_sym")
+    tk_ = D.resolve(sym.strip())[1] if sym.strip() else ""
+    q_ = load_quotes((tk_,)).get(tk_) if tk_ else None
+    op = c2.selectbox("Condition", ["Crosses above", "Crosses below"], key="al_op",
+                      index=0)
+    px = c3.number_input("Price", value=float(q_[0]) if q_ else 0.0, key=f"al_px_{tk_}", format="%.4f")
+    note = st.text_input("Note", key="al_note", placeholder="optional: why this level")
+    if q_:
+        st.caption(f"{sym.strip()} last {q_[0]:,.4f}")
+    if st.button("Add alert", type="primary", disabled=not (tk_ and px > 0)):
+        add_alert(sym.strip(), tk_, px, "above" if op == "Crosses above" else "below", note)
+        st.rerun()
+
+
+@st.dialog("Chart layout", width="large")
+def layout_dialog():
+    keys = list(LAYOUTS)
+    lay = st.segmented_control("Layout", keys, default=ss.layout, key="lay_pick",
+                               format_func=lambda k: f"{LAYOUTS[k][1]} {LAYOUTS[k][0]}")
+    lay = lay or ss.layout
+    n = sum(len(c) for c in LAYOUTS[lay][2])
+    st.caption("Each chart has its own symbol and interval. Click a chart to make it the active one: the toolbar, the "
+               "watchlist and the desk below follow the active chart.")
+    panes = [dict(p_) for p_ in ss.panes]
+    panes[ss.active] = {"s": ss.symbol, "tf": ss.tf}
+    for i in range(n):
+        c1, c2 = st.columns([3, 2], vertical_alignment="bottom")
+        panes[i]["s"] = c1.text_input(f"Chart {i + 1}" + (" · active" if i == ss.active else ""), value=panes[i]["s"], key=f"lay_s{i}").strip() or panes[i]["s"]
+        panes[i]["tf"] = c2.selectbox("Interval", INTERVALS, index=INTERVALS.index(panes[i]["tf"]), key=f"lay_tf{i}", label_visibility="collapsed")
+    st.markdown("**Sync between charts**")
+    c = st.columns(4)
+    sync = {"cross": c[0].toggle("Crosshair", value=ss.sync["cross"], key="lay_cross", help="A crosshair on one chart shows the same date on the others."),
+            "range": c[1].toggle("Date range", value=ss.sync["range"], key="lay_range", help="Scrolling or zooming one chart moves the others to the same dates."),
+            "symbol": c[2].toggle("Symbol", value=ss.sync["symbol"], key="lay_sym", help="Every chart shows the active chart's symbol (on its own interval): one symbol, several timeframes."),
+            "interval": c[3].toggle("Interval", value=ss.sync["interval"], key="lay_int", help="Every chart shows the active chart's interval.")}
+    if st.button("Apply", type="primary"):
+        ss.layout, ss.panes, ss.sync = lay, panes, sync
+        ss.active = min(ss.active, n - 1)
+        ss.symbol, ss.tf = ss.panes[ss.active]["s"], ss.panes[ss.active]["tf"]
+        _save_layout()
+        st.rerun()
+
+
+@st.dialog("Workspace", width="large")
+def workspace_dialog():
+    stt = STORE.status(ss.ws_id)
+    docs = ss.ws_docs or {}
+    draws = sorted(k.split("anumaan.draw.v1.", 1)[1] for k, d in docs.items() if k.startswith("anumaan.draw.v1.") and d.get("v") not in (None, "[]"))
+    studies = _wsjson(docs, "anumaan.studies.v1") or []
+    if not ss.ws_id:
+        st.markdown('<div class="notice notice-info"><span>This browser has not reported its workspace yet; it does within '
+                    'a second or two of the page loading.</span></div>', unsafe_allow_html=True)
+    elif stt["repo"]:
+        when = (pd.Timestamp(stt["saved_at"], unit="s", tz="UTC").tz_convert("Asia/Kolkata").strftime("%H:%M:%S IST")
+                if stt["saved_at"] else None)
+        st.markdown(f'<div class="notice notice-info"><span>Kept in <b>{H.escape(stt["repo"])}</b> · '
+                    + ("saving…" if stt["pending"] else f"saved {when}" if when else "up to date") + "</span></div>",
+                    unsafe_allow_html=True)
+    else:
+        st.markdown('<div class="notice notice-warn"><span>Kept on this server\'s disk only: no repository is set, so a '
+                    'redeploy starts empty. Set <code>[storage] github_repo</code> and <code>github_token</code> in the '
+                    'app\'s secrets to keep it in anumaan-data.</span></div>', unsafe_allow_html=True)
+    if stt.get("error") or ss.ws_error:
+        st.markdown(f'<div class="notice notice-error"><span>{H.escape(stt.get("error") or ss.ws_error)}</span></div>', unsafe_allow_html=True)
+    K.kv_list([("Drawings", f"{len(draws)} symbols" + (f" · {', '.join(draws[:6])}{'…' if len(draws) > 6 else ''}" if draws else "")),
+               ("Indicators", str(len(studies))), ("My list", str(len(ss.mylist or []))),
+               ("Layout", LAYOUTS[ss.layout][0]), ("Alerts", f"{sum(not a.get('hit') for a in ss.alerts)} armed of {len(ss.alerts)}")])
+    st.markdown("**Open this workspace on another device**")
+    st.caption("This key is your workspace: anyone holding it can open and change it, so keep it as you would a password. "
+               "On the other device, open the terminal with the link below, or paste the key under Switch.")
+    if ss.ws_id:
+        try:
+            base = str(st.context.url).split("?")[0]
+        except Exception:  # noqa: BLE001
+            base = ""
+        st.code(f"{base}?ws={ss.ws_id}" if base else ss.ws_id, language=None)
+    c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+    other = c1.text_input("Switch to a workspace key", key="ws_join", placeholder="26 letters and digits")
+    if c2.button("Switch", disabled=not SX.valid_id((other or "").strip().lower())):
+        ss.ws_use = other.strip().lower()
+        notify("Switching workspace: this browser's drawings and settings are merged into it.", "info")
+        st.rerun()
+    c1, c2 = st.columns(2)
+    if c1.button("Start a new workspace", help="A new key. What this browser holds goes with it; the old workspace stays as it was."):
+        ss.ws_use = SX.new_id()
+        st.rerun()
+    c2.download_button("Export (JSON)", lambda: json.dumps({"id": ss.ws_id, "docs": docs}, indent=1), file_name="anumaan-workspace.json",
+                       mime="application/json", disabled=not docs, on_click="ignore")
+
+
 class ChartRun:
     """One chart build as a family-console run, and the family's progress card.
 
@@ -333,6 +707,12 @@ class ChartRun:
 
 run = ChartRun()
 
+
+# The bridge to the browser's workspace and the alerts' minute check: fragments, so a push from the browser or a check
+# reruns only them. Drawn before anything can stop the run, so they are always there.
+with st.container(key="bridgebox"):
+    bridge_fragment()
+    alerts_fragment()
 
 # ── symbol and what Yahoo has for it, before the toolbar draws ──────────────
 # The interval control dims the intervals Yahoo has no bars for, so the symbol is checked first. A symbol with no
@@ -420,6 +800,17 @@ with st.container(key="toolbar"):
             if st.button("", icon=":material/compare_arrows:", key="tb_compare",
                          help="Compare: draw other symbols on this chart" + (f" ({len(ss.compare)} now)" if ss.compare else "")):
                 compare_dialog()
+            if st.button("", icon=LAYOUTS[ss.layout][1], key="tb_layout",
+                         help=f"Chart layout: {LAYOUTS[ss.layout][0].lower()}. One to four charts, each its own symbol and interval, with crosshair and date sync."):
+                layout_dialog()
+            armed = sum(not a.get("hit") for a in ss.alerts)
+            if st.button(str(armed) if armed else "", icon=":material/notifications:", key="tb_alerts",
+                         help=f"Alerts: {armed} armed" if armed else "Alerts: price alerts on any symbol"):
+                alerts_dialog()
+            ws_icon = ":material/cloud_done:" if ss.ws_id and STORE.remote and not ss.ws_error else ":material/cloud_off:" if ss.ws_error else ":material/cloud:"
+            if st.button("", icon=ws_icon, key="tb_ws", help="Workspace: your drawings, indicators, layout, My list and alerts, "
+                         "saved and opened on any device" + (" (kept in " + STORE.remote.repo + ")" if STORE.remote else " (this server's disk)")):
+                workspace_dialog()
             mine_now = any(m["s"] == ss.symbol for m in (ss.mylist or []))
             st.button("", icon=":material/bookmark_added:" if mine_now else ":material/bookmark_add:", key="tb_star",
                       on_click=_toggle_mine, args=(ss.symbol, description or ss.symbol),
@@ -472,6 +863,8 @@ if df is None or len(df) < 30:
     st.stop()
 
 ss.last_good = ss.symbol
+ss.panes[ss.active] = {"s": ss.symbol, "tf": ss.tf}     # the active chart is what loaded
+_save_layout()
 full_name = meta.get("longName") or meta.get("shortName")
 if ss.mylist and full_name:          # My list keeps the instrument's full name once a chart of it has loaded
     ss.mylist = [dict(m, d=full_name) if m["s"] == ss.symbol else m for m in ss.mylist]
@@ -605,10 +998,52 @@ if notices:
 workspace = st.container(key="workspace")
 left, rail = workspace.columns([4.3, 1.25], gap="small")
 tok = C.tokens(dark_app)
+
+@st.cache_data(ttl=300, show_spinner=False, max_entries=24)
+def pane_payload(tk: str, tfk: str, inputs: tuple, dark_: bool, dark_app_: bool, volume: bool, refresh_n: int):
+    """A chart other than the active one: the same script on its own symbol and interval (the profile from bar ranges,
+    no compare), kept for five minutes like its bars."""
+    pdf, pmeta = load_bars(tk, tfk)
+    if pdf is None or len(pdf) < 30:
+        raise LookupError(f"{0 if pdf is None else len(pdf)} bars on {tfk} at Yahoo; the script needs 30")
+    pinp = P.Inputs(**dict(inputs))
+    pe = P.run(pdf, pinp)
+    ptf = D.TIMEFRAMES[tfk]
+    pmt = D.mintick_of(pmeta, pdf)
+    pdec = max(0, int(round(-math.log10(pmt)))) if pmt > 0 else 2
+    ppal = palette(dark_)
+    pvp = PR.build(pdf, pinp, ptf.sec, pmt, ppal, {}, cone_on=pinp.cone)
+    pvp["state"]["decimals"] = pdec
+    tones = dict(CONE=ppal["CONE"], DN=ppal["DN"], UP=ppal["UP"], GOLD=ppal["GOLD"], NEUT=ppal["NEUT"], TEXT=ppal["TEXT"])
+    prows = TB.rows(pe, float(pdf.close.iloc[-1]), pdec)
+    for r in prows:
+        r["color"] = tones[r["tone"]]
+    pl = C.payload(pdf, pe, pvp, pmeta, ppal, dark_, C.tokens(dark_app_), ptf.sec, pdec, pmt, show_volume=volume, table_rows=prows)
+    pl["compare"] = []
+    return pl, (pmeta.get("fullExchangeName") or pmeta.get("exchangeName") or "")
+
+
+def other_chart(i: int, h: int) -> None:
+    sym = ss.symbol if ss.sync["symbol"] else ss.panes[i]["s"]
+    tfk = ss.tf if ss.sync["interval"] else ss.panes[i]["tf"]
+    pn, ptk = D.resolve(sym)[:2]
+    try:
+        pl, pex = pane_payload(ptk, tfk, tuple(sorted(ss.inputs.items())), dark, dark_app, ss.volume, ss.get("refresh_n", 0))
+    except Exception as exc:  # noqa: BLE001 - this chart says why; the others draw
+        st.markdown(f'<div class="pane-err" style="height:{h}px"><b>{H.escape(pn)} · {tfk}</b><span>No chart: '
+                    f'{H.escape(str(exc)[:140] or type(exc).__name__)}. Pick another symbol or interval for it under Layout.</span></div>', unsafe_allow_html=True)
+        return
+    t_ = dict(name=pn, tf=tfk, exchange=pex, watermark=f"{pn}, {tfk}", ticker=ptk, symbol=sym, pane=i, active=False,
+              sync=ss.sync, alerts=alerts_for(ptk))
+    components.html(C.html(pl, tok, t_, height=h, ws=chart_ws(ptk)), height=h, scrolling=False)
+
+
+multi = ss.layout != "1"
 with left:
-    with st.container(key="chartframe"):
+    with st.container(key="chartframe" if not multi else "chartgrid"):
         payload = C.payload(df, e, vp, meta, pal, dark, tok, tfo.sec, decimals, mintick, show_volume=ss.volume, table_rows=rows)
-        title = dict(name=name, tf=ss.tf, exchange=ex_name or "", watermark=f"{name}, {ss.tf}", ticker=ticker)
+        title = dict(name=name, tf=ss.tf, exchange=ex_name or "", watermark=f"{name}, {ss.tf}", ticker=ticker, symbol=ss.symbol,
+                     alerts=alerts_for(ticker), pane=ss.active if multi else None, active=True, sync=ss.sync)
         cmp_out, cmp_bad = [], []
         for k, sym in enumerate(ss.compare[:4]):
             cn, ctk = D.resolve(sym)[:2]
@@ -625,7 +1060,26 @@ with left:
             ss.compare = [x for x in ss.compare if x not in cmp_bad]
             notify(f"No {ss.tf} bars on Yahoo for {', '.join(cmp_bad)}: not compared.", "warn")
         payload["compare"] = cmp_out
-        components.html(C.html(payload, tok, title, height=CHART_H), height=CHART_H, scrolling=False)
+        if not multi:
+            components.html(C.html(payload, tok, title, height=CHART_H, ws=chart_ws(ticker)), height=CHART_H, scrolling=False)
+        else:
+            # The grid: columns of one or two charts; a column of two splits the frame's height, less the gap between them.
+            half = (CHART_H + 2 - GAP) // 2 - 2
+            spec = LAYOUTS[ss.layout][2]
+            heights = {i: (CHART_H if len(c_) == 1 else half) for c_ in spec for i in c_}
+            # each chart's height, which the page sets on its frame (tablets and phones stack them at their own height)
+            st.html("<style>" + "".join(f".st-key-chartgrid .st-key-pane{i} iframe{{height:{h}px}}" for i, h in heights.items()) +
+                    f".st-key-chartgrid .st-key-pane{ss.active}{{border-color:var(--accent) !important;"
+                    "box-shadow:0 0 0 1px var(--accent) inset}</style>")
+            for col, idxs in zip(st.columns(len(spec), gap="small"), spec):
+                with col:
+                    for i in idxs:
+                        h = CHART_H if len(idxs) == 1 else half
+                        with st.container(key=f"pane{i}"):
+                            if i == ss.active:
+                                components.html(C.html(payload, tok, title, height=h, ws=chart_ws(ticker)), height=h, scrolling=False)
+                            else:
+                                other_chart(i, h)
 
 with rail:
     mine = [dict(m, t=D.resolve(m["s"])[1]) for m in (ss.mylist or [])]
@@ -654,7 +1108,7 @@ with rail:
             if clicked and clicked.get("nonce") != ss.get("watch_nonce"):
                 ss.watch_nonce = clicked.get("nonce")
                 kind_ = clicked.get("kind", "open")
-                if kind_ == "mine":                   # the browser's My list, heard once per visit
+                if kind_ == "mine" and not ss.get("mylist_from_ws"):   # the browser's My list, heard once per visit
                     ss.mylist = [m for m in clicked.get("list") or [] if isinstance(m, dict) and m.get("s")]
                     st.rerun()
                 elif kind_ == "remove":
@@ -696,6 +1150,11 @@ if kind_q in ("EQUITY", "ETF", "MUTUALFUND"):
         fund, fund_state = (exc.args[1] if len(exc.args) > 1 else {}), "failed"
     except Exception:
         fund, fund_state = {}, "failed"
+    fund_kept = None
+    if fund_state == "failed":    # Yahoo refused: the last good copy from the store, with the live quote's numbers over it
+        kept, fund_kept = last_good("fundamentals", ticker)
+        if kept:
+            fund, fund_state = {**kept, **{k: v for k, v in fund.items() if v is not None}}, "ok"
 
 
 _daily = {}
@@ -708,7 +1167,14 @@ def daily_bars():
     return _daily["d"]
 
 
+def _kept_note(what: str, when: str | None) -> None:
+    if when:
+        st.markdown(f'<div class="notice notice-info"><span>Yahoo refused {what} for {H.escape(name)} just now: shown is the '
+                    f'copy kept on {when}.</span></div>', unsafe_allow_html=True)
+
+
 def _overview():
+    _kept_note("the key statistics", fund_kept)
     PN.overview(daily_bars(), df, fund, fund_state, decimals, meta.get("currency") or "", intraday, ss.tf)
 
 
@@ -719,9 +1185,15 @@ if is_company:
         stm, stm_state = load_statements(ticker), "ok"
     except Exception:
         stm, stm_state = None, "failed"
+stm_kept = None
+if stm_state == "failed":
+    kept, stm_kept = last_good("statements", ticker)
+    if kept:
+        stm, stm_state = kept, "ok"
 
 
 def _financials():
+    _kept_note("the statements", stm_kept)
     DK.financials(stm, stm_state, fund, meta.get("currency") or "", tok, name)
 
 

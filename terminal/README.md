@@ -16,9 +16,10 @@ streamlit run terminal/app.py
 | Area | What it is |
 |---|---|
 | **Command bar** | The instrument, its last price and its change on the previous session's close (on every interval, as a terminal shows it), the exchange, interval, bars calculated (at most 5,000, as `calc_bars_count`), the last bar's time, when Yahoo last priced it (As of), where the profile's intrabars came from, and whether the market is open |
-| **Toolbar** | Three groups: what you are looking at (the symbol box, which takes `NSE:TCS`, `AAPL`, `GC=F` or any Yahoo ticker, and the interval, 1m 5m 15m 30m 1h 4h D W M), how it is drawn (the Anumaan pane, Surprise or Proof, and volume), and the app's own controls: **symbol search** (by name, across every market Yahoo carries), **compare**, **add to My list**, refresh, **Settings** and Paper / Slate. Intervals Yahoo has no bars for on this symbol are dimmed and struck through |
+| **Toolbar** | Three groups: what you are looking at (the symbol box, which takes `NSE:TCS`, `AAPL`, `GC=F` or any Yahoo ticker, and the interval, 1m 5m 15m 30m 1h 4h D W M), how it is drawn (the Anumaan pane, Surprise or Proof, and volume), and the app's own controls: **symbol search** (by name, across every market Yahoo carries), **compare**, **chart layout**, **alerts**, the **workspace**, **add to My list**, refresh, **Settings** and Paper / Slate. Intervals Yahoo has no bars for on this symbol are dimmed and struck through |
 | **Chart strip** | Above the chart: the chart type (candles, hollow candles, bars, Heikin Ashi, line, area), **Indicators**, **Range** (how much of the chart is in view: 1D 5D 1M 3M 6M YTD 1Y 5Y All, or go to a date; the interval itself is chosen only in the toolbar), **Replay**, and on the right a snapshot (PNG) and full screen |
 | **Drawing rail** | Down the chart's left edge: the cursor, then trend line, ray, parallel channel, horizontal line, horizontal ray, vertical line, rectangle, Fibonacci retracement, long and short position, measure and text; below them the magnet, hide drawings, undo and remove all |
+| **Chart layout** | One chart, two side by side, two stacked, three (one large, two beside it) or four. Each chart has its own symbol and interval and runs the whole script; click one to make it the **active** chart (outlined in the accent): the toolbar, the watchlist, the command bar and the bottom panel follow it. Sync between charts: the crosshair (on by default: every chart shows the same date), the date range (scroll or zoom one, the others follow), the symbol (every chart on the active symbol, each on its own interval: one symbol across timeframes) and the interval |
 | **Chart** | Candles and volume, the volume profile with its value area, POC, VWAP, Initial Balance, prior-session and naked-POC levels and their tags, the landing band, midline, stop history, pull-back marks, the forward cone with its stops, and the table. Below it, the Anumaan pane: the surprise columns against the landing band, and the four tapes with their labels. The status lines follow the crosshair |
 | **Watchlist** | **My list** on top (symbols you add with the bookmark, each with a × to take it off), then the TradingView list in its own sections: India, Sectors, United States, World, Commodities, Forex, Crypto, then ETFs (the thirty ETFs of Samhita's Summary Report), plus Recent for symbols you search. Click a row to open it; click a section's header to fold it |
 | **Symbol** | Exchange and type, the day's range and the 52-week range |
@@ -56,6 +57,47 @@ the chart in front of you are notices, under the toolbar, for as long as they ho
 | The market is open but the last bar is old | A notice: the feed is behind |
 | No volume (yields, some indices), no intraday bars for the profile, intrabars failing to load | A notice each |
 | Settings applied, defaults restored, data refreshed | A toast |
+| Yahoo refuses the key statistics or the statements | The last good copy from the store, with a notice saying from when |
+| A chart in a layout whose symbol or interval has no data | That chart says why in its place; the others draw |
+| The workspace repository unreachable | The disk copy carries on; the Workspace dialog shows the error, and the next edit tries again |
+
+## Workspace and data store
+
+Nothing you build on the chart starts cold. Drawings are kept **per symbol** (a line drawn on TCS is there the next time TCS
+opens, on any interval), and the indicators, chart type, log scale, My list, folded watchlist sections, the chart layout and
+alerts are kept too: first in the browser, at once, and then in the **workspace store** (`engine/store.py`), modelled on
+Vyapti's archive:
+
+- A workspace is one JSON document, `workspaces/<key>.json`, holding each key with the time it was written. Two copies merge
+  key by key, the later write winning, so a phone and a desktop editing different symbols never lose each other's work, and
+  nothing is ever replaced by an older copy.
+- The key is made by the browser on its first visit. **Workspace** (the cloud in the toolbar) shows where it is kept and when it
+  was saved, what it holds, and a link that opens it on another device; you can switch to another key, start a new
+  workspace or export it as JSON. Anyone holding the key can open and change the workspace, so keep it as you would a password.
+- Writes go to this server's disk at once (`ANUMAAN_STORE_DIR`, default `~/.anumaan`) and to a private GitHub repository in the
+  background, a workspace at most once every 20 seconds however many edits: a burst of drawing is one commit. Every upload names
+  the version it last saw; if the file moved (another server, another device), GitHub refuses, the two are merged and the merge
+  goes up.
+- **Last good copies.** Yahoo rations key statistics and statements (it often answers 401 or 429). Each good answer is kept
+  under `snapshots/`; when Yahoo refuses, Overview and Financials show the kept copy and say from when.
+
+To keep the store in the repository, add to the app's secrets (`.streamlit/secrets.toml`, or the Secrets box on Streamlit
+Community Cloud) a fine-grained token for that repository only, with Contents read and write:
+
+```toml
+[storage]
+github_repo = "thebullishvalue/anumaan-data"
+github_token = "github_pat_..."
+# path = ""        # a folder in the repository to keep everything under
+# branch = "main"  # default: the repository's default branch
+```
+
+Without them (or `ANUMAAN_STORE_REPO` and `ANUMAAN_STORE_TOKEN` in the environment) the store is this server's disk only, and
+the Workspace dialog says so: on Streamlit Community Cloud a redeploy then starts empty, though each browser still keeps its own.
+
+**Alerts.** The bell in the toolbar, or a right-click on a chart (Add alert at that price). An alert crosses above or below a
+price on any symbol, is drawn on that symbol's charts as a dashed line, and is checked against Yahoo's quotes on every page load
+and once a minute while the terminal is open; a crossing raises a toast and marks the alert fired, ready to arm again.
 
 **Refresh** (the ↻ beside Settings) reloads bars and quotes from Yahoo; they are otherwise kept 5 minutes (quotes 2). The symbol and
 interval live in the address bar (`?symbol=GOLD&tf=W`), so a reload keeps your place and a link opens that chart.
@@ -115,8 +157,9 @@ instrument and its quote, the toolbar, notices, the chart, the watchlist, the Sy
 
 | | Desktop (over 1100px) | Tablet (641-1100px) | Phone (640px and under) |
 |---|---|---|---|
+| Chart layout | The charts in their grid, each column's charts splitting the frame's height | Charts stacked at full width, 520px each | Charts stacked, 460px each |
 | Command bar | One line: mark, instrument, quote, details, market state | One line, as on a desktop: mark, instrument, quote, market state; the details move to the Symbol box | Two lines: mark and market state; symbol left, quote right |
-| Toolbar | One line in three groups | Two lines: the symbol box and the intervals; pane and volume on the left, search, compare, My list, refresh, Settings and appearance on the right | Three lines: the symbol box with search, compare, My list, refresh and Settings; the nine intervals across the width; pane, volume, appearance. Buttons as icons |
+| Toolbar | One line in three groups | Two lines: the symbol box and the intervals; pane and volume on the left, search, compare, My list, refresh, Settings and appearance on the right | Three lines: the symbol box with search, compare, layout, alerts, workspace, My list, refresh and Settings sharing the row evenly; the nine intervals across the width; pane, volume, appearance. Buttons as icons |
 | Rail | Beside the chart, exactly its height | Under the chart, panels at full width; the Symbol box in two columns, carrying the command bar's details (exchange, last bar, as of, bars, currency, profile) | Under the chart; the Symbol box in one column, with the last bar and as-of too |
 | Bottom panel | Side-by-side panels with computed, flush heights | Panels stacked at full width; headline cards in one even row | Panels stacked; headline cards two to a row; wide tables scroll sideways with a shadow at the edge and the first column pinned |
 
@@ -222,6 +265,9 @@ TradingView's own. The chart library's attribution, in the footer, is the one ex
 | `ui/static/studies.js` | The chart strip: chart types, indicators, ranges, go to, snapshot, full screen, and compare |
 | `ui/static/replay.js` | Bar replay and its paper trades |
 | `ui/desk.py` | The security's tabs: Financials, Risk, News, Data |
+| `engine/store.py` | The workspace store and last good copies: disk first, a private GitHub repository behind it |
+| `ui/static/bridge/index.html` | The bridge: the browser's workspace to the store and back, and the charts' requests to the page |
+| `tests/test_store.py` | The store's tests: merges, conflicts, an unreachable repository, snapshots (`pytest terminal/tests`) |
 | `ui/inputs.py` | The settings, read from `anumaan.pine` |
 | `ui/panels.py` | The bottom panel |
 | `ui/theme.css`, `ui/theme.py`, `ui/terminal.css`, `ui/components.py` | The design system, the progress card, and the terminal's layout |

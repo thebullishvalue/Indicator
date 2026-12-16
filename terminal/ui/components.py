@@ -148,3 +148,14 @@ def table(df, *, fmt: dict | None = None, tone: dict | None = None, mark: int | 
     hstyle = f' style="height:{int(height)}px"' if height else ""      # rows share any extra height: a table can meet its neighbour
     st.markdown(f'<div class="t-table"><table{hstyle}><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>',
                 unsafe_allow_html=True)
+
+
+# ── the bridge: this browser's workspace to the store and back, and the charts' requests to the page ──────────────
+_BRIDGE = _components.declare_component("anumaan_bridge", path=str(_Path(__file__).parent / "static" / "bridge"))
+
+
+def bridge(*, use: str | None, apply: dict | None, apply_seq: int, ack, key: str = "bridge"):
+    """A component with no face (ui/static/bridge). use: a workspace key to switch this browser to; apply: the
+    workspace's copies to write into this browser; ack: the nonce of the last message the page handled.
+    Returns the last message: {kind: hello | push | cmd, id, docs | cmd fields, nonce}, or None."""
+    return _BRIDGE(use=use, apply=apply, apply_seq=apply_seq, ack=ack, key=key, default=None)

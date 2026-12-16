@@ -137,6 +137,26 @@ html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px 
 .st-key-workspace [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(> iframe) { height: auto !important; flex: 0 0 auto !important; }
 .st-key-chartframe iframe { display: block; border: 0; height: 796px; }          /* app.py's CHART_H; smaller screens set their own below */
 
+/* the multi-chart grid: columns of equal width inside the chart column, each chart a framed panel; the active one in
+   the accent (app.py). These out-specify the chart-and-rail column rule above, which would match a two-column grid. */
+[data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(2):last-child) > [data-testid="stColumn"]:nth-child(1),
+[data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(2):last-child) > [data-testid="stColumn"]:nth-child(2),
+[data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+  flex: 1 1 0 !important; flex-basis: 0 !important; min-width: 0 !important; width: auto !important; }
+.st-key-workspace .st-key-chartgrid { gap: 0 !important; }
+.st-key-workspace .st-key-chartgrid [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { gap: 12px !important; }
+.st-key-chartgrid [class*="st-key-pane"] { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-lg);
+  padding: 0 !important; gap: 0 !important; overflow: hidden; transition: border-color .12s; }
+.st-key-chartgrid [class*="st-key-pane"]:hover { border-color: var(--line-strong); }
+.st-key-chartgrid [data-testid="stElementContainer"] { margin: 0 !important; height: auto !important; flex: 0 0 auto !important; }
+.st-key-chartgrid iframe { display: block; border: 0; }
+.pane-err { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 0 24px; box-sizing: border-box;
+  font-family: var(--mono); font-size: var(--fs-xs); color: var(--ink-tertiary); }
+.pane-err b { color: var(--ink); font-size: var(--fs-sm); }
+/* the bridge to the workspace store and the alerts' minute check: no face, no space */
+.st-key-bridgebox { position: absolute !important; width: 0 !important; height: 0 !important; overflow: hidden !important; margin: 0 !important; }
+.st-key-bridgebox iframe { height: 0 !important; }
+
 /* rail panels: no outer margin (the column's 12px gap spaces them), a fixed header height so the rail's height is
    exact arithmetic, and their bodies on the same 16px inset as their headers */
 .st-key-workspace [class*="st-key-panel-"] { margin: 0 !important; }
@@ -297,6 +317,9 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
     flex: 1 1 100% !important; flex-basis: 100% !important; width: 100% !important; }
   .st-key-workspace [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; row-gap: 12px !important; }
   .st-key-chartframe iframe { height: 676px !important; }
+  [data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { flex: 1 1 100% !important; flex-basis: 100% !important; width: 100% !important; }
+  .st-key-chartgrid iframe { height: 520px !important; }
+  .st-key-chartgrid .pane-err { height: 160px !important; }
   .st-key-workspace [class*="st-key-panel-watch"] iframe { height: 420px !important; }
   /* the Symbol box takes the command bar's details, in two columns: eight rows as four */
   .st-key-panel-details .kv .kv-row.kv-x, .st-key-panel-details .kv .kv-row.kv-p { display: flex; }
@@ -378,6 +401,7 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
   .st-key-toolbar [data-testid="stButton"] [data-testid="stIconMaterial"] { margin: 0 !important; }
 
   .st-key-chartframe iframe { height: 580px !important; }
+  .st-key-chartgrid iframe { height: 460px !important; }
   .st-key-workspace [class*="st-key-panel-watch"] iframe { height: 340px !important; }
   [data-testid="stTabs"] [data-baseweb="tab-list"] { overflow-x: auto; scrollbar-width: none; }
   .t-table th, .t-table td { padding-left: 10px; padding-right: 10px; }
@@ -400,6 +424,13 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
 }
 @media (pointer: coarse) and (max-width: 640px) {
   .st-key-toolbar [data-testid="stButton"] button { width: 40px !important; min-width: 40px !important; }
+}
+/* A phone: the action buttons (search, compare, layout, alerts, workspace, My list, refresh, settings) share the row
+   evenly instead of running off its end */
+@media (max-width: 640px) {
+  html body .st-key-tb_actions { width: 100% !important; gap: 4px !important; }
+  html body .st-key-tb_actions > * { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
+  html body .st-key-tb_actions [data-testid="stButton"] button { width: 100% !important; min-width: 0 !important; }
 }
 /* The narrowest phones (an iPhone SE is 320px): the segments tighten so pane, volume and appearance keep one line */
 @media (max-width: 360px) {

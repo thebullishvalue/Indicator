@@ -7,8 +7,7 @@
   if (!A) return;
   const { chart, LW, K, p, el, wrapEl, mk } = A;
   const strip = document.getElementById('strip');
-  const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-                  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* blocked */ } } };
+  const store = { get: (k, d) => A.LS.json(k, d), set: (k, v) => A.LS.set(k, JSON.stringify(v)) };
   const quiet = { lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
   const fmt = (x, d = 2) => (x === null || x === undefined || Number.isNaN(x)) ? '∅' : Number(x).toFixed(d).replace('-', '−');
   const N = p.bars.length;

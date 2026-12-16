@@ -3,6 +3,26 @@
    Drawings are primitives positioned in bar indices (logical) and prices, as the Pine script positions them. */
 (function () {
   const { p, tokens: K, title, height } = window.ANUMAAN;
+  // ── this browser's storage, stamped: every write records when it was made (anumaan.ts), so the page's workspace
+  // store can merge this browser's copy with another device's key by key, the later write winning. The page hands the
+  // chart the workspace's copies this browser lacks or holds older ones of (ANUMAAN.ws); a read takes the newer.
+  const LS = (() => {
+    const TS = 'anumaan.ts', SRV = window.ANUMAAN.ws || {};
+    const tsm = () => { try { return JSON.parse(localStorage.getItem(TS) || '{}') || {}; } catch (e) { return {}; } };
+    const put = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* blocked */ } };
+    const stamp = (k, t) => { try { const m = tsm(); m[k] = t; localStorage.setItem(TS, JSON.stringify(m)); } catch (e) { /* blocked */ } };
+    return {
+      get(k) {
+        let v = null;
+        try { v = localStorage.getItem(k); } catch (e) { return SRV[k] ? SRV[k].v : null; }
+        const s = SRV[k];
+        if (s && s.t > (tsm()[k] || 0)) { put(k, s.v); stamp(k, s.t); return s.v; }
+        return v;
+      },
+      set(k, v) { put(k, v); stamp(k, Date.now()); },
+      json(k, d) { try { const v = this.get(k); return v === null || v === undefined ? d : JSON.parse(v); } catch (e) { return d; } },
+    };
+  })();
   // unpack the compact payload: per-bar series are {v, c} aligned with p.times, colours indices into p.colours
   const U = (o) => p.times.map((t, i) => (o.v[i] === null || o.v[i] === undefined) ? { time: t } :
     (o.c ? { time: t, value: o.v[i], color: p.colours[o.c[i]] } : { time: t, value: o.v[i] }));
@@ -47,7 +67,7 @@
   const TYPE_KEY = 'anumaan.chart.type';
   const TYPES = ['candles', 'hollow', 'bars', 'ha', 'line', 'area'];
   let chartType = 'candles';
-  try { const t = localStorage.getItem(TYPE_KEY); if (TYPES.includes(t)) chartType = t; } catch (e) { /* storage blocked */ }
+  { const t = LS.get(TYPE_KEY); if (TYPES.includes(t)) chartType = t; }
   const whitespace = p.future.map(t => ({ time: t }));
   const pf = { priceFormat: { type: 'price', precision: dec, minMove: p.mintick }, priceLineStyle: LW.LineStyle.Dotted };
   function heikin() {
@@ -369,7 +389,7 @@
   // when Regular was the default, does not carry over - everyone starts on log once.)
   const LOG_KEY = 'anumaan.chart.log.v2';
   let startLog = true;
-  try { startLog = localStorage.getItem(LOG_KEY) !== '0'; } catch (e) { /* storage blocked: the default */ }
+  startLog = LS.get(LOG_KEY) !== '0';
   ps0().applyOptions({ mode: startLog ? MODE.Logarithmic : MODE.Normal, autoScale: true });
   const corner = mk('scale-corner', wrapEl);
   corner.innerHTML = '<button type="button" title="Auto: fit the scale to the bars in view">A</button>' +
@@ -385,7 +405,7 @@
   const later = () => requestAnimationFrame(() => requestAnimationFrame(sync));     // after the chart has laid out
   const setLog = (on) => {
     ps0().applyOptions({ mode: on ? MODE.Logarithmic : MODE.Normal, autoScale: true });
-    try { localStorage.setItem(LOG_KEY, on ? '1' : '0'); } catch (e) { /* storage blocked */ }
+    LS.set(LOG_KEY, on ? '1' : '0');
     later();
   };
   const setAuto = (on) => { ps0().applyOptions({ autoScale: on }); later(); };
@@ -415,7 +435,8 @@
       row('percent', ps0().options().mode === MODE.Percentage ? '●' : '', 'Percent') +
       row('indexed', ps0().options().mode === MODE.IndexedTo100 ? '●' : '', 'Indexed to 100') +
       row('log', log ? '●' : '', 'Logarithmic', 'Alt+L') + '<div class="sep"></div>' +
-      row('view', '', 'Reset chart view', 'Alt+R');
+      row('view', '', 'Reset chart view', 'Alt+R') +
+      (title.alerts && menuPx !== null ? '<div class="sep"></div>' + row('alert', '', 'Add alert at ' + fmtPx(menuPx), '') : '');
     menu.hidden = false;
     const w = menu.offsetWidth, h = menu.offsetHeight;
     menu.style.left = Math.max(6, Math.min(x, window.innerWidth - w - 6)) + 'px';
@@ -427,7 +448,7 @@
     ({ reset: resetScale, auto: () => setAuto(!ps0().options().autoScale), regular: () => setLog(false),
        percent: () => { ps0().applyOptions({ mode: MODE.Percentage, autoScale: true }); later(); },
        indexed: () => { ps0().applyOptions({ mode: MODE.IndexedTo100, autoScale: true }); later(); },
-       log: () => setLog(true), view: resetView })[b.dataset.a]();
+       log: () => setLog(true), view: resetView, alert: () => link.alert(menuPx) })[b.dataset.a]();
     hideMenu();
   });
   document.addEventListener('pointerdown', (ev) => { if (!menu.hidden && !menu.contains(ev.target)) hideMenu(); }, true);
@@ -446,6 +467,7 @@
     pressT = setTimeout(() => {
       pressT = null; pressed = true;
       if (autoAtPress) ps0().applyOptions({ autoScale: true });
+      menuPx = null;
       openMenu(pressAt[0], pressAt[1]);
       if (navigator.vibrate) navigator.vibrate(8);
     }, 500);
@@ -457,7 +479,15 @@
     if (pressT) { clearTimeout(pressT); pressT = null; }
     if (pressed) { ev.preventDefault(); if (autoAtPress) setTimeout(() => setAuto(true), 0); }
   }, { capture: true });
-  el.addEventListener('contextmenu', (ev) => { ev.preventDefault(); if (!pressed) openMenu(ev.clientX, ev.clientY); }, true);
+  // the price under a right-click (or a long press), for the menu's alert
+  let menuPx = null;
+  const pxAt = (clientY) => {
+    const y = clientY - el.getBoundingClientRect().top;
+    if (y < 0 || y > chart.panes()[0].getHeight()) return null;
+    const v = candles.coordinateToPrice(y);
+    return v === null || !Number.isFinite(v) ? null : Math.round(v / p.mintick) * p.mintick;
+  };
+  el.addEventListener('contextmenu', (ev) => { ev.preventDefault(); if (!pressed) { menuPx = pxAt(ev.clientY); openMenu(ev.clientX, ev.clientY); } }, true);
 
   // "/" jumps to the symbol search from anywhere, as in a terminal; Escape leaves it. The handler lives on the page, and
   // each render of the chart replaces the last one's, so there is only ever one.
@@ -490,9 +520,66 @@
     cutListeners.forEach(f => { try { f(cut); } catch (e) { /* a listener's own trouble */ } });
   }
 
+  // ── the page and its other charts ──────────────────────────────────────
+  // Requests to the page (make this chart the active one, add an alert) go on the channel 'anumaan.bridge', which the
+  // page's bridge component passes on. In a multi-chart layout the charts tell each other where the crosshair is and,
+  // if asked, which dates are in view, on 'anumaan.sync': each finds the same moment among its own bars.
+  const link = (() => {
+    const ask = (m) => { try { const c = new BroadcastChannel('anumaan.bridge'); c.postMessage(m); c.close(); } catch (e) { /* none */ } };
+    const multi = title.pane !== null && title.pane !== undefined;
+    let asked = false;
+    if (multi && !title.active) {
+      const activate = () => { if (!asked) { asked = true; ask({ cmd: 'activate', pane: title.pane }); } };
+      document.addEventListener('mousedown', activate, true);
+      document.addEventListener('touchstart', activate, { capture: true, passive: true });
+    }
+    // alerts on this symbol: a dashed line at each level, with its direction; a fired one fainter
+    const al = title.alerts || [];
+    onMain((sr) => al.forEach(a => sr.createPriceLine({ price: a.px, color: a.hit ? K.axis : '#F59E0B', lineWidth: 1,
+      lineStyle: LW.LineStyle.Dashed, axisLabelVisible: true, title: (a.op === 'above' ? '\u2191 ' : '\u2193 ') + 'Alert' + (a.hit ? ' \u2713' : '') })));
+    const sy = title.sync || {};
+    let ch = null;
+    if (multi && (sy.cross || sy.range)) { try { ch = new BroadcastChannel('anumaan.sync'); } catch (e) { ch = null; } }
+    if (ch) {
+      const T = p.times;
+      const at = (t) => {               // the last bar at or before t
+        if (!T.length || t < T[0]) return -1;
+        let lo = 0, hi = T.length - 1;
+        while (lo < hi) { const m = (lo + hi + 1) >> 1; if (T[m] <= t) lo = m; else hi = m - 1; }
+        return lo;
+      };
+      let echo = 0;                       // a move this chart was told to make is not told back
+      chart.subscribeCrosshairMove((param) => {
+        if (!sy.cross || !param || !param.sourceEvent || Date.now() < echo) return;
+        ch.postMessage({ from: title.pane, kind: 'cross', t: param.time === undefined ? null : param.time });
+      });
+      chart.timeScale().subscribeVisibleTimeRangeChange((r) => {
+        if (!sy.range || !r || Date.now() < echo) return;
+        ch.postMessage({ from: title.pane, kind: 'range', from_: r.from, to: r.to });
+      });
+      ch.onmessage = (ev) => {
+        const d = ev.data || {};
+        if (d.from === title.pane) return;
+        if (d.kind === 'cross' && sy.cross) {
+          if (d.t === null) { chart.clearCrosshairPosition(); paintLegend(); return; }
+          const k = at(d.t);
+          if (k < 0 || (cut !== null && k > cut)) { chart.clearCrosshairPosition(); return; }
+          echo = Date.now() + 30;
+          chart.setCrosshairPosition(p.bars[k].close, T[k], candles);
+          paintLegend(k);
+        } else if (d.kind === 'range' && sy.range) {
+          echo = Date.now() + 120;
+          try { chart.timeScale().setVisibleRange({ from: d.from_, to: d.to }); } catch (e) { /* outside this chart's bars */ }
+        }
+      };
+      el.addEventListener('mouseleave', () => ch.postMessage({ from: title.pane, kind: 'cross', t: null }));
+    }
+    return { alert: (px) => { if (px !== null) ask({ cmd: 'alert', ticker: title.ticker, symbol: title.symbol || title.name, px }); } };
+  })();
+
   // ── what the strip (studies.js) and the drawing tools (tools.js) build on ──
   window.AN = {
-    LW, chart, K, p, title, el, wrapEl, mk, fmtPx, fmtVol, legend: leg0, paneLegend: leg1, home, later,
+    LW, LS, chart, K, p, title, el, wrapEl, mk, fmtPx, fmtVol, legend: leg0, paneLegend: leg1, home, later,
     getMain: () => candles, onMain,
     feed, unfeed: (sr) => fed.delete(sr), setCut, cut: () => cut, onCut: (f) => cutListeners.push(f),
     lastIndex: () => (cut === null ? p.bars.length - 1 : cut), coneAt, coneNow: () => (cut === null ? p.cone : coneAt(cut)),
@@ -500,6 +587,6 @@
     paintLegend: () => paintLegend(),
     sizePanes: () => { sizePanes(); placePaneLegend(); requestAnimationFrame(() => requestAnimationFrame(placePaneLegend)); },
     type: () => chartType,
-    setType: (t) => { chartType = t; try { localStorage.setItem(TYPE_KEY, t); } catch (e) { /* blocked */ } buildMain(t); later(); },
+    setType: (t) => { chartType = t; LS.set(TYPE_KEY, t); buildMain(t); later(); },
   };
 })();

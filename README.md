@@ -6,7 +6,7 @@
 
 Calibrated Risk · Stops · Exposure · Self-Audit · Volume Profile
 
-[![Version](https://img.shields.io/badge/version-1.7.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](terminal/requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](terminal/requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-1.8.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](terminal/requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](terminal/requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -46,7 +46,9 @@ bottom panel arranged by the questions a trader brings to a chart. The chart has
 Fibonacci, long and short positions, measure, text and more), thirteen indicators, six chart types, range presets and
 snapshots; symbol search finds any stock, fund, index, future, currency or coin Yahoo carries, up to four symbols can be
 compared on the chart, and My list keeps your own symbols at the top of the watchlist. Bar replay plays the chart forward
-from any bar, with the script as it stood then, and paper trades.
+from any bar, with the script as it stood then, and paper trades. Up to four charts share the screen, each on its own symbol and interval with the crosshair synced, and
+price alerts ring on any symbol. Drawings (per symbol), indicators, layout, My list and alerts are kept in a workspace that
+opens on any device, stored in a private repository, anumaan-data.
 
 | Tab | Question | Contents |
 |---|---|---|

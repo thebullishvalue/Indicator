@@ -36,10 +36,12 @@
   const send = (type, data) => window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, data), '*');
   let tk = {};
   // Sections the viewer folded, remembered in this browser (storage can be blocked: then they last while the page does).
+  // Every write is stamped (anumaan.ts) so the page's workspace store can merge this browser with another device.
+  const stampKey = (k) => { try { const m = JSON.parse(localStorage.getItem('anumaan.ts') || '{}') || {}; m[k] = Date.now(); localStorage.setItem('anumaan.ts', JSON.stringify(m)); } catch (e) {} };
   const KEY = 'anumaan.watchlist.folded';
   let shut = new Set();
   try { shut = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch (e) {}
-  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify([...shut])); } catch (e) {} };
+  const keep = () => { try { const v = JSON.stringify([...shut]); if (localStorage.getItem(KEY) !== v) { localStorage.setItem(KEY, v); stampKey(KEY); } } catch (e) {} };
   // Sections new to this browser start folded when the page asks (sections added after the first list).
   const SEEN = 'anumaan.watchlist.seen';
   let seen = null;
@@ -59,12 +61,12 @@
       }
     } else {
       synced = true;
-      try { localStorage.setItem(MINE, JSON.stringify(args.mylist)); } catch (e) {}
+      try { const v = JSON.stringify(args.mylist); if (localStorage.getItem(MINE) !== v) { localStorage.setItem(MINE, v); stampKey(MINE); } } catch (e) {}
     }
     const secs = [...new Set(args.rows.map(r => r.section))];
     if (seen === null) seen = secs.filter(x => !(args.folded_first || []).includes(x));     // a first visit: the original sections count as known
     secs.forEach(x => { if (!seen.includes(x)) { if ((args.folded_first || []).includes(x)) shut.add(x); seen.push(x); } });
-    keep(); try { localStorage.setItem(SEEN, JSON.stringify(seen)); } catch (e) {}
+    keep(); try { const v = JSON.stringify(seen); if (localStorage.getItem(SEEN) !== v) { localStorage.setItem(SEEN, v); stampKey(SEEN); } } catch (e) {}
     document.body.style.color = tk.ink;
     const th = document.querySelectorAll('th'); th.forEach(x => { x.style.color = tk.quaternary; x.style.borderBottom = '1px solid ' + tk.line; x.style.background = tk.bg; });
     const tb = document.querySelector('tbody'); tb.innerHTML = '';

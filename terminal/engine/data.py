@@ -543,3 +543,42 @@ def benchmark(ticker: str) -> tuple[str, str]:
     if t == "^GSPC":
         return "NIFTY", "^NSEI"
     return ("NIFTY", "^NSEI") if indian else ("SPX", "^GSPC")
+
+
+# ── statements as JSON, for the store's last-good copy (engine/store.py) ────────────────────────────────────────────
+def _frame_out(f) -> dict | None:
+    if f is None or not isinstance(f, pd.DataFrame) or f.empty:
+        return None
+    lab = lambda x: x.isoformat() if isinstance(x, pd.Timestamp) else str(x)
+    cell = lambda v: None if v is None or (isinstance(v, float) and v != v) else (v.item() if hasattr(v, "item") else v)
+    return {"index": [lab(x) for x in f.index], "columns": [lab(c) for c in f.columns],
+            "data": [[cell(v) for v in row] for row in f.itertuples(index=False)],
+            "dt_index": isinstance(f.index, pd.DatetimeIndex), "dt_cols": isinstance(f.columns, pd.DatetimeIndex),
+            "tz": str(f.index.tz) if isinstance(f.index, pd.DatetimeIndex) and f.index.tz is not None else None}
+
+
+def _frame_in(o) -> pd.DataFrame:
+    if not o:
+        return pd.DataFrame()
+    idx, cols = o["index"], o["columns"]
+    if o.get("dt_index"):
+        idx = pd.to_datetime(idx, utc=True).tz_convert(o["tz"]) if o.get("tz") else pd.to_datetime(idx)
+    if o.get("dt_cols"):
+        cols = pd.to_datetime(cols)
+    f = pd.DataFrame(o["data"], index=idx, columns=cols)
+    for c in f.columns:                      # a column of numbers with gaps comes back as numbers, not objects
+        if f[c].dtype == object and all(v is None or isinstance(v, (int, float)) for v in f[c]):
+            f[c] = pd.to_numeric(f[c], errors="coerce")
+    return f
+
+
+def statements_pack(s: dict) -> dict:
+    return {"annual": {k: _frame_out(v) for k, v in s.get("annual", {}).items()},
+            "quarterly": {k: _frame_out(v) for k, v in s.get("quarterly", {}).items()},
+            "earnings": _frame_out(s.get("earnings"))}
+
+
+def statements_unpack(o: dict) -> dict:
+    return {"annual": {k: _frame_in(v) for k, v in (o.get("annual") or {}).items()},
+            "quarterly": {k: _frame_in(v) for k, v in (o.get("quarterly") or {}).items()},
+            "earnings": _frame_in(o.get("earnings"))}

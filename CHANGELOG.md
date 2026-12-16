@@ -12,6 +12,40 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.8.0] — 2026-12-16 — *Layouts and the workspace*
+### Added
+- **Chart layouts.** One, two side by side, two stacked, three or four charts, each on its own symbol and interval and
+  each running the whole script (its profile from bar ranges; the active chart keeps intrabars and compare). Click a
+  chart to make it active: the toolbar, watchlist, command bar and bottom panel follow it, and the address bar names
+  it. Sync between charts: crosshair (on by default; each chart finds the same date among its own bars), date range,
+  symbol (one symbol across timeframes) and interval. Set in the Layout dialog, where each chart's symbol and interval
+  can also be typed.
+- **Workspace store** (`engine/store.py`), after Vyapti's archive: drawings per symbol, indicators, chart type and
+  scale, My list, folded sections, the layout and alerts, kept beyond the browser in `workspaces/<key>.json` on this
+  server's disk and, with `[storage] github_repo` / `github_token` in the secrets, in the private repository
+  anumaan-data. Merged key by key on write time, so devices never overwrite each other's newer work; repository writes
+  gathered into one commit per 20 seconds and sha-checked, a conflict merged and retried; an unreachable repository
+  leaves the disk copy working and retries on the next edit.
+- **Workspace dialog.** Where the workspace is kept and when it was last saved, what it holds, a link that opens it on
+  another device, switching to another key, a new workspace, and a JSON export.
+- **The bridge** (`ui/static/bridge`): a component with no face that tells the page the browser's key and what it holds,
+  sends every change a moment after it is made, and carries the charts' requests (make me active, add an alert). All
+  that is unacknowledged travels in each message, so a message the page never read loses nothing.
+- **Alerts.** Crosses above or below a price, on any symbol, from the bell in the toolbar or a right-click on a chart;
+  drawn on that symbol's charts as a dashed line; checked on every page load and once a minute while the terminal is
+  open; a crossing raises a toast and marks the alert fired, ready to arm again.
+- **Last good copies.** Key statistics and statements are kept on each good answer from Yahoo; when Yahoo refuses (401,
+  429), Overview and Financials show the kept copy and say from when.
+- Drawings on a symbol shown in two charts (or two tabs) appear in the other as they are saved.
+- Store tests (`terminal/tests/test_store.py`).
+
+### Changed
+- Every write to the browser's storage is stamped with its time (`anumaan.ts`), which the merges read; storage written
+  before 1.8.0 counts as the oldest write.
+- On a phone the toolbar's eight action buttons share their row evenly.
+
+---
+
 ## [Terminal 1.7.0] — 2026-12-16 — *Replay and the security desk*
 ### Added
 - **Bar replay.** Replay in the chart strip, then click or tap a bar: the chart shows the bars up to it and steps
