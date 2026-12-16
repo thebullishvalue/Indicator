@@ -80,6 +80,9 @@ Vyapti's archive:
   background, a workspace at most once every 20 seconds however many edits: a burst of drawing is one commit. Every upload names
   the version it last saw; if the file moved (another server, another device), GitHub refuses, the two are merged and the merge
   goes up.
+- A workspace goes to the repository only once it holds something worth keeping: a drawing, an indicator, a chart
+  setting, an alert, My list, a layout of several charts. Until then (a passing visit: which watchlist sections were seen or
+  folded, one chart) it stays on this server's disk, and the Workspace dialog says so.
 - **Last good copies.** Yahoo rations key statistics and statements (it often answers 401 or 429). Each good answer is kept
   under `snapshots/`; when Yahoo refuses, Overview and Financials show the kept copy and say from when. A copy younger than a
   day (statistics) or three days (statements) is served as it is, without asking Yahoo, and asked for again in the background

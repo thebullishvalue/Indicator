@@ -12,6 +12,13 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.2] — 2026-12-16
+### Changed
+- A workspace is committed to the repository only once it holds something worth keeping (a drawing, an indicator, a
+  chart setting, an alert, My list, a layout of several charts). Every first visit used to add a workspace file and a
+  commit to anumaan-data holding only a one-chart layout; such a workspace now stays on the server's disk, and the
+  Workspace dialog says so.
+
 ## [Terminal 1.9.1] — 2026-12-16
 ### Fixed
 - After 1.9.0 reached Streamlit Community Cloud, every chart said "'Store' object has no attribute 'bars_get'". A push

@@ -238,3 +238,27 @@ def test_spark_quote_follows_the_repaired_chart():
     # one bar: left to the daily bars
     one = dict(cur, timestamp=ts[-1:], indicators=dict(quote=[dict(close=[105.0])]))
     assert D._spark_quote(one) is None
+
+
+
+def test_a_passing_visit_is_not_committed(tmp_path):
+    one = {"anumaan.layout.v1": doc(json.dumps({"layout": "1", "panes": [{"s": "NIFTY", "tf": "D"}]}), 1)}
+    seen = {"anumaan.watchlist.seen": doc("[]", 1), "anumaan.watchlist.folded": doc("[]", 1)}
+    assert not S.worth_keeping({}) and not S.worth_keeping({**one, **seen})
+    assert S.worth_keeping({"anumaan.layout.v1": doc(json.dumps({"layout": "2"}), 2)})
+    assert S.worth_keeping({**seen, "anumaan.draw.v1.TCS.NS": doc("[]", 1)})
+    gh = FakeGitHub()
+    st = mk(tmp_path, gh)
+    st.save(WS, {**one, **seen})
+    st.flush()
+    assert gh.puts == [] and st.status(WS)["held"]           # on disk only
+    assert st.load(WS)["anumaan.layout.v1"]["v"] == one["anumaan.layout.v1"]["v"]
+    st.save(WS, {"anumaan.draw.v1.TCS.NS": doc('[{"id":"x"}]', 3)})
+    st.flush()
+    assert gh.puts == [f"workspaces/{WS}.json"] and not st.status(WS)["held"]
+    up = json.loads(gh.files[f"workspaces/{WS}.json"])["docs"]
+    assert set(up) == {"anumaan.layout.v1", "anumaan.watchlist.seen", "anumaan.watchlist.folded", "anumaan.draw.v1.TCS.NS"}
+    # once in the repository, every change goes up, quiet ones too
+    st.save(WS, {"anumaan.watchlist.folded": doc('["World"]', 4)})
+    st.flush()
+    assert len(gh.puts) == 2

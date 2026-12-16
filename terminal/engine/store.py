@@ -154,6 +154,27 @@ def clean(docs: dict | None) -> dict:
     return out
 
 
+# What a browser writes on any visit (which watchlist sections it has seen or folded, a layout of one chart) is not
+# worth a commit: a workspace holding only that stays on this server's disk until something worth keeping arrives (a
+# drawing, an indicator, a chart setting, an alert, My list, a layout of several charts), then goes up whole. Every
+# visitor would otherwise add a file and a commit to the repository.
+QUIET = ("anumaan.watchlist.seen", "anumaan.watchlist.folded")
+
+
+def worth_keeping(docs: dict) -> bool:
+    for k, d in docs.items():
+        if k in QUIET:
+            continue
+        if k == "anumaan.layout.v1":
+            try:
+                if (json.loads(d.get("v") or "{}") or {}).get("layout", "1") == "1":
+                    continue
+            except (ValueError, AttributeError):
+                pass
+        return True
+    return False
+
+
 def merge(a: dict, b: dict) -> dict:
     """Key by key, the later write; on a tie, the larger value (so every server reaches the same merge)."""
     out = dict(a)
@@ -288,6 +309,8 @@ class Store:
     def _schedule(self, ws: str, s: _WS) -> None:
         if self.remote is None or (s.timer is not None and s.timer.is_alive()):
             return
+        if s.sha is None and not worth_keeping(s.docs):   # a passing visit: kept on disk, not committed
+            return
         s.timer = threading.Timer(self.push_delay, self._push, args=(ws,))
         s.timer.daemon = True
         s.timer.start()
@@ -327,12 +350,15 @@ class Store:
         for ws, s in list(self._ws.items()):
             if s.timer is not None:
                 s.timer.cancel()
+            if s.sha is None and not worth_keeping(s.docs):
+                continue
             self._push(ws)
 
     def status(self, ws: str | None) -> dict:
         s = self._ws.get(ws) if ws else None
         return {"repo": self.remote.repo if self.remote else None, "disk": str(self.root),
                 "loaded": bool(s and s.loaded), "keys": len(s.docs) if s else 0,
+                "held": bool(s and s.sha is None and not worth_keeping(s.docs)),
                 "pending": bool(s and s.dirty), "saved_at": s.saved_at if s else None, "error": s.error if s else None}
 
     # ── bars: Yahoo's daily history, so a cold start asks Yahoo only for what is new ──

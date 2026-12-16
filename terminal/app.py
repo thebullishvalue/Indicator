@@ -795,6 +795,10 @@ def workspace_dialog():
     if not ss.ws_id:
         st.markdown('<div class="notice notice-info"><span>This browser has not reported its workspace yet; it does within '
                     'a second or two of the page loading.</span></div>', unsafe_allow_html=True)
+    elif stt["repo"] and stt.get("held"):
+        st.markdown(f'<div class="notice notice-info"><span>On this server only for now: it goes to <b>{H.escape(stt["repo"])}</b> '
+                    'with the first drawing, indicator, chart setting, alert, My list symbol or layout of several charts.</span></div>',
+                    unsafe_allow_html=True)
     elif stt["repo"]:
         when = (pd.Timestamp(stt["saved_at"], unit="s", tz="UTC").tz_convert("Asia/Kolkata").strftime("%H:%M:%S IST")
                 if stt["saved_at"] else None)
