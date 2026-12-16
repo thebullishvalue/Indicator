@@ -12,6 +12,37 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.7] — 2026-12-16 — *Family fidelity*
+### Fixed
+- **Every number in a chart's hover signs a loss with a true minus.** Hovers skip the markdown layer that puts the
+  family's minus in tables and prose, so Financials, Risk and the Overview drew "-27,384 Cr"; they now read
+  "−27,384 Cr", as the tables do.
+- **Oscillators read "—" when they cannot be computed.** RSI, Stochastic, CCI and Momentum on a short history showed
+  "nan"; the value and the reading are now a dash.
+- **Alert prices are plain figures.** The alert toasts and the Alerts list wrote large prices as "2.435e+04"; prices
+  now carry 2 decimals from 10 up and 4 below, as the price field does.
+- **Code blocks follow the appearance.** The Settings and Workspace snippets drew Streamlit's dark block on Paper;
+  they now sit on the surface, in the desk's mono, with the line border.
+- **Compare's quick picks keep their names whole.** Seven columns broke the labels letter by letter on a tablet;
+  the picks now wrap as buttons sized to their names.
+- **The Layout picker's label is outside its track,** as every other segmented control in the family.
+- **Eight-card strips stop clipping.** Financials and Risk hold eight cards on one line from 1440px, and four to a
+  line below it; the Overview's short returns hold eight from 1101px. Values no longer clip and labels no longer wrap
+  on a laptop or tablet.
+
+### Changed
+- **Table tones are the family's.** Financials, Risk, Technicals, Data and the earnings surprise colour gains and losses in
+  the desk's long and short tones, not the chart's candle colours; the seasonality grid is shaded in the same two.
+- **Revenue and profit stop reading as loss and gain.** Operating income was green and net income red, so a
+  profitable year's bottom line read as a loss. Revenue is now grey, and operating and net income are two steps of the
+  accent, darkest the bottom line. A loss year is the bar below the line.
+- **Dates read as the desk writes them.** Replay says "Replay from 03 Dec 2026", not an ISO date. The next earnings
+  date counts calendar days in India, so it says "today" or "tomorrow" rather than "in 0 days", and is no longer a day
+  short when the time of day is later than now.
+- **Counts agree with their nouns:** "1 bar" in the measure tag, "1 story" in News, "1 symbol" in Workspace.
+- **Smaller wording.** The Risk card reads "ES 95% · 1 day" (expected shortfall is spelled out in its panel's help),
+  and Technicals says "daily bars", not "D bars".
+
 ## [Terminal 1.9.6] — 2026-12-16
 ### Fixed
 - **Overview opens for every instrument.** Indices, futures, currencies, coins and funds without Yahoo statistics no

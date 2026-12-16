@@ -490,12 +490,23 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
     box-shadow: inset 2px 0 0 var(--accent), 1px 0 0 var(--line-faint); }
 }
 
-/* eight cards share one row on a desktop: the Overview's performance, the Financials' latest period, the Risk figures */
+/* eight cards share one row on a desktop: the Overview's performance on any desktop (its figures are short); the
+   Financials' latest period and the Risk figures from 1440px. Narrower, eight in a row cut their figures with an
+   ellipsis (1,057,219 Cr at 1366px; four of eight at 1101px) and wrapped their labels, which set the values out of
+   line: from a tablet to 1439px they run four to a row, two rows, and a phone keeps two to a row. */
 @media (min-width: 1101px) {
-  .st-key-kpi-overview [data-testid="stHorizontalBlock"], .st-key-kpi-fin [data-testid="stHorizontalBlock"],
-  .st-key-kpi-risk [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; }
-  .st-key-kpi-overview [data-testid="stColumn"], .st-key-kpi-fin [data-testid="stColumn"],
-  .st-key-kpi-risk [data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0 !important; }
+  .st-key-kpi-overview [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; }
+  .st-key-kpi-overview [data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0 !important; }
+}
+@media (min-width: 1440px) {
+  .st-key-kpi-fin [data-testid="stHorizontalBlock"], .st-key-kpi-risk [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; }
+  .st-key-kpi-fin [data-testid="stColumn"], .st-key-kpi-risk [data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0 !important; }
+}
+@media (min-width: 641px) and (max-width: 1439px) {
+  .st-key-kpi-fin [data-testid="stHorizontalBlock"], .st-key-kpi-risk [data-testid="stHorizontalBlock"] {
+    display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 12px !important; }
+  .st-key-kpi-fin [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+  .st-key-kpi-risk [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { width: auto !important; min-width: 0 !important; flex: none !important; }
 }
 .st-key-kpi-fin .metric-card h2, .st-key-kpi-risk .metric-card h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -539,3 +550,19 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
   .t-season table { min-width: 620px; padding: 4px 6px 6px; }
   .t-season th:first-child { width: 58px; }
 }
+
+/* Code: the Workspace dialog's link and the setting names in its notice. Streamlit paints code from its native theme,
+   which is the fixed dark one: on Paper the link was a black slab and the names dark chips with green type. Painted
+   from tokens, the copy button kept. */
+[data-testid="stCode"] pre { background: var(--surface-2) !important; border: 1px solid var(--line) !important;
+  border-radius: var(--r-md) !important; }
+[data-testid="stCode"] pre code, [data-testid="stCode"] pre code span { color: var(--ink) !important; background: transparent !important;
+  font-family: var(--mono) !important; font-size: var(--fs-sm) !important; }
+[data-testid="stCode"] button { color: var(--ink-tertiary) !important; background: transparent !important; }
+[data-testid="stMarkdownContainer"] :not(pre) > code { background: var(--surface-2) !important; color: var(--ink) !important;
+  border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-family: var(--mono) !important; font-size: 0.92em; }
+
+/* A key-value list in a dialog (the Workspace's contents) sits on the dialog's own edges, not a panel's 16px inset,
+   with room above and below: it touched the notice over it and the heading under it. */
+[role="dialog"] .kv { margin: 6px 0 10px; }
+[role="dialog"] .kv .kv-row { padding-left: 0 !important; padding-right: 0 !important; }

@@ -200,7 +200,7 @@
         const xm = (l + r) / 2, ym = (t + bt) / 2;
         line([xm, Y(a.p), xm, Y(b.p)]); line([X(a.t), ym, X(b.t), ym]);
         const ch = b.p - a.p;
-        tag(ctx, xm, up ? t - 26 : bt + 26, `${sgn(ch, fmt)} (${sgn(pct(a.p, b.p), x => x.toFixed(2))}%)\n${barsBetween(a.t, b.t)} bars, ${span(a.t, b.t)}`, '#fff', c);
+        tag(ctx, xm, up ? t - 26 : bt + 26, `${sgn(ch, fmt)} (${sgn(pct(a.p, b.p), x => x.toFixed(2))}%)\n${((n) => `${n} ${n === 1 ? 'bar' : 'bars'}`)(barsBetween(a.t, b.t))}, ${span(a.t, b.t)}`, '#fff', c);
         break;
       }
       case 'long': case 'short': {

@@ -476,10 +476,11 @@ def compare_dialog():
     if len(ss.compare) < 4:
         v = st.text_input("Add a symbol", key="cmp_in", placeholder="NIFTY, BANKNIFTY, GOLD, SPX, NSE:TCS, AAPL")
         quick = [w for w in ("NIFTY", "BANKNIFTY", "CNXMIDCAP", "GOLD", "SPX", "BTCUSD", "USDINR") if w not in ss.compare]
-        cols = st.columns(len(quick)) if quick else []
-        for c, w in zip(cols, quick):
-            if c.button(w, key=f"cmp_q_{w}", width="stretch"):
-                v = w
+        # a row that wraps, each symbol a whole button: seven columns of a 500px dialog broke them letter by letter
+        with st.container(horizontal=True, gap="small", key="cmp_quick"):
+            for w in quick:
+                if st.button(w, key=f"cmp_q_{w}", width="content"):
+                    v = w
         if v and v.strip():
             sym = v.strip().upper() if ":" in v or v.strip().upper() in {w[0] for w in D.WATCHLIST} else v.strip()
             if D.resolve(sym)[1] == D.resolve(ss.symbol)[1]:
@@ -681,6 +682,11 @@ def chart_ws(ticker_: str) -> dict:
 
 
 # ── price alerts: checked on every run and once a minute while the page is open ──
+def apx(x: float) -> str:
+    """A price as the watchlist prints it: two decimals from 10 up, four below (EURUSD 1.0845)."""
+    return f"{x:,.{2 if abs(x) >= 10 else 4}f}"
+
+
 def add_alert(sym: str, tk: str, px: float, op: str | None = None, note: str = "") -> None:
     if op not in ("above", "below"):
         q_ = load_quotes((tk,)).get(tk)
@@ -688,7 +694,7 @@ def add_alert(sym: str, tk: str, px: float, op: str | None = None, note: str = "
     a = {"id": SX.new_id()[:10], "s": sym, "t": tk, "op": op, "px": float(px), "note": note[:120], "made": SX.now_ms(), "hit": None}
     ss.alerts = ss.alerts + [a]
     ws_put(ALERTS_KEY, ss.alerts)
-    notify(f"Alert set: {sym} {'crosses above' if op == 'above' else 'crosses below'} {px:,.4g}.", "ok")
+    notify(f"Alert set: {sym} {'crosses above' if op == 'above' else 'crosses below'} {apx(px)}.", "ok")
 
 
 def check_alerts(toast_now: bool = False) -> None:
@@ -706,7 +712,7 @@ def check_alerts(toast_now: bool = False) -> None:
         ss.alerts = list(ss.alerts)
         ws_put(ALERTS_KEY, ss.alerts)
         for a, lq in fired:
-            msg = f"Alert: {a['s']} crossed {a['op']} {a['px']:,.4g} · last {lq:,.4g}" + (f" · {a['note']}" if a.get("note") else "")
+            msg = f"Alert: {a['s']} crossed {a['op']} {apx(a['px'])} · last {apx(lq)}" + (f" · {a['note']}" if a.get("note") else "")
             st.toast(msg, icon=":material/notifications_active:", duration="long") if toast_now else notify(msg, "warn")
 
 
@@ -727,9 +733,9 @@ def alerts_dialog():
         for k, a in enumerate(list(ss.alerts)):
             c1, c2, c3 = st.columns([5, 1, 1], vertical_alignment="center")
             state = (f"fired {pd.Timestamp(a['hit']['ms'], unit='ms', tz='UTC').tz_convert('Asia/Kolkata'):%d %b %H:%M} at "
-                     f"{a['hit']['px']:,.4g}") if a.get("hit") else "armed"
+                     f"{apx(a['hit']['px'])}") if a.get("hit") else "armed"
             c1.markdown(f"**{H.escape(a['s'])}** {'↑ crosses above' if a['op'] == 'above' else '↓ crosses below'} "
-                        f"**{a['px']:,.6g}** · <span class='srch-meta'>{state}{' · ' + H.escape(a['note']) if a.get('note') else ''}</span>",
+                        f"**{apx(a['px'])}** · <span class='srch-meta'>{state}{' · ' + H.escape(a['note']) if a.get('note') else ''}</span>",
                         unsafe_allow_html=True)
             if a.get("hit") and c2.button("", icon=":material/restart_alt:", key=f"al_re_{k}", help="Arm it again"):
                 ss.alerts = [dict(x, hit=None) if x["id"] == a["id"] else x for x in ss.alerts]
@@ -748,10 +754,11 @@ def alerts_dialog():
     q_ = load_quotes((tk_,)).get(tk_) if tk_ else None
     op = c2.selectbox("Condition", ["Crosses above", "Crosses below"], key="al_op",
                       index=0)
-    px = c3.number_input("Price", value=float(q_[0]) if q_ else 0.0, key=f"al_px_{tk_}", format="%.4f")
+    px = c3.number_input("Price", value=float(q_[0]) if q_ else 0.0, key=f"al_px_{tk_}",
+                         format="%.2f" if not q_ or abs(q_[0]) >= 10 else "%.4f")
     note = st.text_input("Note", key="al_note", placeholder="optional: why this level")
     if q_:
-        st.caption(f"{sym.strip()} last {q_[0]:,.4f}")
+        st.caption(f"{sym.strip()} last {apx(q_[0])}")
     if st.button("Add alert", type="primary", disabled=not (tk_ and px > 0)):
         add_alert(sym.strip(), tk_, px, "above" if op == "Crosses above" else "below", note)
         st.rerun()
@@ -760,7 +767,7 @@ def alerts_dialog():
 @st.dialog("Chart layout", width="large")
 def layout_dialog():
     keys = list(LAYOUTS)
-    lay = st.segmented_control("Layout", keys, default=ss.layout, key="lay_pick",
+    lay = st.segmented_control("Layout", keys, default=ss.layout, key="lay_pick", label_visibility="collapsed",
                                format_func=lambda k: f"{LAYOUTS[k][1]} {LAYOUTS[k][0]}")
     lay = lay or ss.layout
     n = sum(len(c) for c in LAYOUTS[lay][2])
@@ -811,7 +818,7 @@ def workspace_dialog():
                     'app\'s secrets to keep it in anumaan-data.</span></div>', unsafe_allow_html=True)
     if stt.get("error") or ss.ws_error:
         st.markdown(f'<div class="notice notice-error"><span>{H.escape(stt.get("error") or ss.ws_error)}</span></div>', unsafe_allow_html=True)
-    K.kv_list([("Drawings", f"{len(draws)} symbols" + (f" · {', '.join(draws[:6])}{'…' if len(draws) > 6 else ''}" if draws else "")),
+    K.kv_list([("Drawings", f"{len(draws)} {'symbol' if len(draws) == 1 else 'symbols'}" + (f" · {', '.join(draws[:6])}{'…' if len(draws) > 6 else ''}" if draws else "")),
                ("Indicators", str(len(studies))), ("My list", str(len(ss.mylist or []))),
                ("Layout", LAYOUTS[ss.layout][0]), ("Alerts", f"{sum(not a.get('hit') for a in ss.alerts)} armed of {len(ss.alerts)}")])
     st.markdown("**Open this workspace on another device**")

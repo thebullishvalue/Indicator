@@ -61,7 +61,8 @@ def _stamp(ts, intraday: bool) -> str:
 
 
 def _px(x, dec):
-    return "—" if _na(x) else f"{x:,.{dec}f}"
+    # the typographic minus here as well as at the markdown layer: chart hovers (customdata) do not pass through it
+    return "—" if _na(x) else f"{x:,.{dec}f}".replace("-", "−")
 
 
 def _sg(x, spec: str = ".2f") -> str:
@@ -619,12 +620,18 @@ def _big(x: float | None, currency: str = "") -> str:
     if _na(x):
         return "—"
     a = abs(x)
+    s = "−" if x < 0 else ""                      # a loss in a chart's hover is signed as in the tables
     if currency == "INR" and a >= 1e7:            # Indian figures in crore, as Indian sites print them
-        return f"{x / 1e7:,.0f} Cr" if a >= 1e9 else f"{x / 1e7:,.2f} Cr"
+        return s + (f"{a / 1e7:,.0f} Cr" if a >= 1e9 else f"{a / 1e7:,.2f} Cr")
     for div, suf in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
         if a >= div:
-            return f"{x / div:,.2f}{suf}"
-    return f"{x:,.0f}"
+            return s + f"{a / div:,.2f}{suf}"
+    return (s if round(a) else "") + f"{a:,.0f}"          # a figure that rounds to 0 carries no sign
+
+
+# the interval as a reader says it: "daily bars", not "D bars"
+_IV_WORDS = {"1m": "1-minute", "5m": "5-minute", "15m": "15-minute", "30m": "30-minute", "1h": "hourly", "4h": "4-hour",
+             "D": "daily", "W": "weekly", "M": "monthly"}
 
 
 def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str, decimals: int, currency: str, intraday: bool,
@@ -722,14 +729,17 @@ def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str,
         macd = s.ewm(span=12, adjust=False).mean() - s.ewm(span=26, adjust=False).mean()
         sig_ = macd.ewm(span=9, adjust=False).mean()
         mom = float(s.iloc[-1] - s.iloc[-11]) if len(s) > 11 else float("nan")
-        osc = [("RSI 14", f"{rsi:.1f}", "overbought (70+)" if rsi >= 70 else "oversold (30−)" if rsi <= 30 else "between 30 and 70"),
-               ("Stochastic %K 14", f"{stoch:.1f}", "overbought (80+)" if stoch >= 80 else "oversold (20−)" if stoch <= 20 else "between 20 and 80"),
-               ("CCI 20", _sg(cci, ".0f"), "above +100" if cci > 100 else "below −100" if cci < -100 else "between ±100"),
+        # a chart too short for a study (a young listing, monthly bars) reads "—" there, not "nan" and a reading of nothing
+        na_ = lambda x: x is None or not math.isfinite(x)
+        osc = [("RSI 14", "—" if na_(rsi) else f"{rsi:.1f}", "—" if na_(rsi) else "overbought (70+)" if rsi >= 70 else "oversold (30−)" if rsi <= 30 else "between 30 and 70"),
+               ("Stochastic %K 14", "—" if na_(stoch) else f"{stoch:.1f}",
+                "—" if na_(stoch) else "overbought (80+)" if stoch >= 80 else "oversold (20−)" if stoch <= 20 else "between 20 and 80"),
+               ("CCI 20", "—" if na_(cci) else _sg(cci, ".0f"), "—" if na_(cci) else "above +100" if cci > 100 else "below −100" if cci < -100 else "between ±100"),
                ("MACD 12 26", _sg(float(macd.iloc[-1]), f".{min(decimals, 4)}f"), "above its signal" if macd.iloc[-1] > sig_.iloc[-1] else "below its signal"),
-               ("Momentum 10", _sg(mom, f".{min(decimals, 4)}f"), "rising" if mom > 0 else "falling")]
-        with K.panel("technicals", "Technicals", context=f"on this chart's {interval} bars · price above {above} of {len(rows)} averages",
+               ("Momentum 10", "—" if na_(mom) else _sg(mom, f".{min(decimals, 4)}f"), "—" if na_(mom) else "rising" if mom > 0 else "falling")]
+        with K.panel("technicals", "Technicals", context=f"on this chart's {_IV_WORDS.get(interval, interval)} bars · price above {above} of {len(rows)} averages",
                      help=("Where the last close stands against ten common moving averages, and where five common oscillators read. "
                            "A description of the chart, not a forecast: Anumaan's own forecast is in the Forecast tab.")):
             K.table(pd.DataFrame(rows), align_left=("Study", "Price"),
-                    tone={"Price": lambda x: "#089981" if str(x).startswith("above") else "#F23645"})
+                    tone={"Price": lambda x: "var(--long)" if str(x).startswith("above") else "var(--short)"})
             K.table(pd.DataFrame([dict(Oscillator=a, Value=b, Reading=r) for a, b, r in osc]), align_left=("Oscillator", "Reading"))

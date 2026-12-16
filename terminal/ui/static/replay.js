@@ -19,7 +19,10 @@
   let trades = [], marks = [];
 
   const pct = (x) => (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(2) + '%';
-  const when = (t) => { const s = new Date(t * 1000).toISOString(); return p.intraday ? s.slice(0, 16).replace('T', ' ') : s.slice(0, 10); };
+  // the page's date form (09 Dec 2026, 09 Dec 2026 14:30), as the desk and the notices write a date
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const when = (t) => { const s = new Date(t * 1000).toISOString(), d = `${s.slice(8, 10)} ${MON[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`;
+    return p.intraday ? `${d} ${s.slice(11, 16)}` : d; };
   const ic = (d, fill) => `<svg viewBox="0 0 18 18" width="16" height="16" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const I = {
     pick: ic('<path d="M9 2v14M2 9h4M12 9h4"/><circle cx="9" cy="9" r="2.2"/>'),

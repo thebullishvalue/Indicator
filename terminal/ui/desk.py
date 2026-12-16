@@ -34,7 +34,8 @@ def _pc(x, dec: int = 1) -> str:
 
 
 def _tone_sign(tok: dict):
-    return lambda v: None if not isinstance(v, str) or v in ("—", "") else tok["candleDown"] if v.startswith("−") else tok["candleUp"] if v.startswith("+") else None
+    # the family's table tones (as Plan, Forecast and Audit colour theirs), not the chart's candle colours
+    return lambda v: None if not isinstance(v, str) or v in ("—", "") else "var(--short)" if v.startswith("−") else "var(--long)" if v.startswith("+") else None
 
 
 # ═══ FINANCIALS ═════════════════════════════════════════════════════════════
@@ -147,8 +148,10 @@ def financials(stm: dict | None, state: str, fund: dict, currency: str, tok: dic
         with K.panel("fin-chart", "Revenue and profit", context=f"{period.lower()} · {fcur}"):
             fig = go.Figure()
             xs = lab[::-1]
-            for nm, s_, col in (("Revenue", rev, "rgba(76,125,240,0.75)"), ("Operating income", op, "rgba(8,153,129,0.75)"),
-                                ("Net income", ni, "rgba(242,54,69,0.55)")):
+            # three steps of one hue, darkest the bottom line: red and green read as loss and gain in the family, and a
+            # year's profit drawn red read as a loss (a loss is the bar below zero, whatever its colour)
+            for nm, s_, col in (("Revenue", rev, "rgba(139,149,166,0.45)"), ("Operating income", op, "rgba(76,125,240,0.45)"),
+                                ("Net income", ni, "rgba(76,125,240,0.9)")):
                 v = s_.tolist()[::-1]
                 fig.add_trace(go.Bar(x=xs, y=v, name=nm, marker_color=col, customdata=[f"{nm} · {x}<br>{money(y)}" for x, y in zip(xs, v)],
                                      hovertemplate="%{customdata}<extra></extra>"))
@@ -242,7 +245,7 @@ def risk(daily: pd.DataFrame, bench: pd.DataFrame | None, bench_name: str, other
         dict(label="Drawdown now", value=_pc(dd.iloc[-1]), subtext=f"from {c.cummax().iloc[-1]:,.2f}", tone="danger" if dd.iloc[-1] < -0.1 else "neutral"),
         dict(label="Max drawdown · 5Y", value=_pc(dd5.min()), subtext=f"bottom {dd5.idxmin():%b %Y}", tone="danger"),
         dict(label="VaR 95% · 1 day", value=_pc(var(y3s, 0.05), 2), subtext="historical, 3Y"),
-        dict(label="Expected shortfall 95%", value=_pc(es(y3s, 0.05), 2), subtext="mean of the worst 5% of days"),
+        dict(label="ES 95% · 1 day", value=_pc(es(y3s, 0.05), 2), subtext="mean of the worst 5% of days"),
         dict(label=f"Beta vs {bench_name}", value="—" if _na(beta) else f"{beta:.2f}", subtext="2Y of weekly returns"),
         dict(label="Correlation", value="—" if _na(corr) else f"{corr:.2f}", subtext=f"with {bench_name} · 2Y weekly"),
     ], key="kpi-risk", max_cols=8)
@@ -334,8 +337,8 @@ def _seasonality(c: pd.Series, tok: dict) -> None:
     with K.panel("risk-season", "Seasonality", context=f"monthly returns · {yrs[-1]}–{yrs[0]}",
                  help="Each month's return, by year. The last two rows: the average month, and how often that month closed higher."):
         # An HTML table, not a chart: it reads at any width (a phone scrolls it sideways with the year pinned, as every
-        # table here does), its numbers stay crisp, and Paper and Slate restyle it. A cell's fill is the chart's up or
-        # down colour, deeper as the month's return nears the 95th percentile of the grid.
+        # table here does), its numbers stay crisp, and Paper and Slate restyle it. A cell's fill is the family's long or
+        # short tone, as the tables' figures are coloured, deeper as the month's return nears the grid's 95th percentile.
         lim = float(np.nanpercentile(np.abs(z), 95)) if np.isfinite(z).any() else 0.05
         lim = lim if lim > 0 else 0.05
 
@@ -343,7 +346,7 @@ def _seasonality(c: pd.Series, tok: dict) -> None:
             if _na(v):
                 return f'<td class="{cls}">·</td>'
             share = min(abs(v) / lim, 1.0)
-            col = tok["candleUp"] if v > 0 else tok["candleDown"]
+            col = "var(--long)" if v > 0 else "var(--short)"
             fill = f"color-mix(in srgb, {col} {round(6 + 50 * share)}%, transparent)"
             txt = "0.0" if abs(100 * v) < 0.05 else f"{100 * v:+.1f}".replace("-", "−")
             return f'<td class="{cls}" style="background:{fill}" title="{100 * v:+.2f}%">{txt}</td>'
@@ -367,12 +370,20 @@ def _ago(ts) -> str:
     return f"{int(s // 60)}m ago" if s < 3600 else f"{int(s // 3600)}h ago" if s < 86400 else f"{int(s // 86400)}d ago" if s < 7 * 86400 else ts.strftime("%d %b %Y")
 
 
+def _due(when, now) -> str:
+    """How far off a date is, in calendar days in India: "today", "tomorrow", "in 29 days"."""
+    ist = "Asia/Kolkata"
+    d = (when.tz_convert(ist).normalize() - now.tz_convert(ist).normalize()).days
+    return "today" if d <= 0 else "tomorrow" if d == 1 else f"in {d} days"
+
+
 def news(items: list | None, actions: dict | None, earnings: pd.DataFrame | None, last: float, currency: str, tok: dict, name: str) -> None:
     """The headlines, and the dates a holder must know: the next earnings, the dividends and the splits."""
     _tok(tok)
     left, right = st.columns([1.6, 1], gap="small")
     with left:
-        with K.panel("news", "Headlines", context="Yahoo Finance · newest first", meta=f"{len(items or [])} stories"):
+        n_items = len(items or [])
+        with K.panel("news", "Headlines", context="Yahoo Finance · newest first", meta=f"{n_items} {'story' if n_items == 1 else 'stories'}"):
             if not items:
                 K.note(f"Yahoo has no headlines for {name} just now.")
             else:
@@ -395,7 +406,7 @@ def news(items: list | None, actions: dict | None, earnings: pd.DataFrame | None
         dv = (actions or {}).get("dividends")
         sp = (actions or {}).get("splits")
         with K.panel("cal", "Calendar", context="what is due, and what was paid"):
-            rows = [("Next earnings", f"{nxt:%d %b %Y} · in {(nxt - now).days} days" if nxt is not None else "—"),
+            rows = [("Next earnings", f"{nxt:%d %b %Y} · {_due(nxt, now)}" if nxt is not None else "—"),
                     ("Last earnings", f"{prev:%d %b %Y}" if prev is not None else "—")]
             if dv is not None and len(dv):
                 d_ix = pd.DatetimeIndex(dv.index)
