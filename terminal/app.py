@@ -948,12 +948,17 @@ def _set_appearance():
 
 
 with st.container(key="toolbar"):
-    # Three groups, left to right: what you are looking at (symbol, interval), how it is drawn (pane, volume), and the
+    # Three groups, left to right: what you are looking at (symbol and its search, interval), how it is drawn (pane, volume), and the
     # app's own controls (refresh, the script's inputs, appearance) - pushed right by an empty spacer column.
     tcols = st.columns([1, 1, 1, 1, 1, 1, 1], gap="small", vertical_alignment="center")
     with tcols[0]:
-        st.text_input("Symbol", key="sym_in", placeholder=f"{ss.symbol}", label_visibility="collapsed", on_change=_set_symbol,
-                      help="Type a symbol and press Enter: NIFTY, NSE:TCS, AAPL, GC=F, BTC-USD, or any Yahoo ticker. Press / anywhere to jump here.")
+        # the symbol field and its search, one joined control: type a ticker and press Enter, or search by name
+        with st.container(horizontal=True, gap="small", key="tb_symbol", vertical_alignment="center"):
+            st.text_input("Symbol", key="sym_in", placeholder=f"{ss.symbol}", label_visibility="collapsed", on_change=_set_symbol,
+                          help="Type a symbol and press Enter: NIFTY, NSE:TCS, AAPL, GC=F, BTC-USD, or any Yahoo ticker. Press / anywhere to jump here.")
+            if st.button("", icon=":material/search:", key="tb_search", help="Symbol search: find any stock, fund, index, future, "
+                         "currency or coin on Yahoo by name or ticker."):
+                search_dialog()
     with tcols[1]:
         st.segmented_control("Interval", INTERVALS, key="tf_seg", label_visibility="collapsed", on_change=_set_tf)
         off = [i + 1 for i, k in enumerate(INTERVALS) if avail.get(k)]
@@ -968,9 +973,6 @@ with st.container(key="toolbar"):
         ss.volume = "Volume" in (vol or [])
     with tcols[5]:
         with st.container(horizontal=True, gap="small", key="tb_actions"):
-            if st.button("", icon=":material/search:", key="tb_search", help="Symbol search: find any stock, fund, index, future, "
-                         "currency or coin on Yahoo by name or ticker."):
-                search_dialog()
             if st.button("", icon=":material/compare_arrows:", key="tb_compare",
                          help="Compare: draw other symbols on this chart" + (f" ({len(ss.compare)} now)" if ss.compare else "")):
                 compare_dialog()

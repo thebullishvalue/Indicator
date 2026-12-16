@@ -60,10 +60,23 @@ html body .st-key-toolbar { background: var(--surface-1); border: 1px solid var(
 html body .st-key-toolbar [data-testid="stTextInput"] [data-baseweb="input"] { height: 32px !important; min-height: 0 !important; }
 .st-key-toolbar [data-testid="stTextInput"] [data-baseweb="input"] { box-sizing: border-box; background: var(--bg) !important;
   border: 1px solid var(--line) !important; border-radius: var(--r-md) !important; }
-.st-key-toolbar [data-testid="stTextInput"] input { height: 30px; padding: 0 10px 0 30px !important; font-family: var(--mono) !important;
-  font-size: var(--fs-sm) !important; font-weight: 600; color: var(--ink) !important; background: transparent !important;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238B95A6' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") !important;
-  background-repeat: no-repeat !important; background-position: 10px center !important; }
+.st-key-toolbar [data-testid="stTextInput"] input { height: 30px; padding: 0 10px 0 12px !important; font-family: var(--mono) !important;
+  font-size: var(--fs-sm) !important; font-weight: 600; color: var(--ink) !important; background: transparent !important; }
+
+/* the symbol field and its search: the button sits inside the field's right end, so the field's own box (the
+   family's: 40px, its border and well, set in a cascade layer) wraps both, and the typed symbol stops short of it */
+html body .st-key-toolbar .st-key-tb_symbol { position: relative; flex-wrap: nowrap !important; gap: 0 !important; width: 100% !important; }
+html body .st-key-toolbar .st-key-tb_symbol > :first-child { flex: 1 1 auto !important; width: 100% !important; min-width: 0 !important; }
+html body .st-key-toolbar .st-key-tb_symbol > :last-child { position: absolute !important; right: 4px; top: 0; bottom: 0; width: auto !important;
+  display: flex; align-items: center; z-index: 1; }
+html body .st-key-toolbar .st-key-tb_symbol [data-testid="stTextInput"] input { padding-right: 40px !important; }
+html body .st-key-toolbar .st-key-tb_symbol [data-testid="stButton"] button { height: 32px !important; min-height: 0 !important; width: 32px !important;
+  min-width: 32px !important; padding: 0 !important; justify-content: center;
+  background: transparent !important; border: none !important; border-radius: 4px !important; box-shadow: none !important; }
+html body .st-key-toolbar .st-key-tb_symbol [data-testid="stButton"] button:hover { background: var(--surface-3) !important; }
+html body .st-key-toolbar .st-key-tb_symbol [data-testid="stButton"] button:hover [data-testid="stIconMaterial"] { color: var(--ink); }
+html body .st-key-toolbar .st-key-tb_symbol [data-testid="stIconMaterial"] { margin: 0 !important; color: var(--ink-tertiary); font-size: 18px; }
+html body .st-key-toolbar .st-key-tb_symbol [data-testid="stMarkdownContainer"]:empty { display: none; }
 .st-key-toolbar [data-testid="stTextInput"] input::placeholder { color: var(--ink); opacity: 1; font-weight: 600; letter-spacing: 0.02em; }
 .st-key-toolbar [data-testid="stTextInput"] [data-testid="stTooltipIcon"], .st-key-toolbar [data-testid="InputInstructions"] { display: none; }
 
@@ -80,7 +93,7 @@ html body .st-key-toolbar [data-testid="stTextInput"] [data-baseweb="input"] { h
 .st-key-panel-details .kv .kv-row.kv-x, .st-key-panel-details .kv .kv-row.kv-p { display: none; }
 .st-key-panel-details .kv .kv-row:nth-child(3) { border-bottom: none; }
 
-/* the app's own controls (search, compare, layout, alerts, workspace, My list, refresh, settings): one track, drawn as the
+/* the app's own controls (compare, layout, alerts, workspace, My list, refresh, settings): one track, drawn as the
    interval and pane controls are (the page's background, a hairline, 2px inset), each control a cell inside it */
 html body .st-key-toolbar .st-key-tb_actions { flex-wrap: nowrap !important; gap: 2px !important; width: auto !important; height: 32px;
   min-height: 32px; flex-shrink: 0 !important; box-sizing: border-box; padding: 2px !important; align-items: stretch !important; background: var(--bg);
@@ -443,7 +456,7 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
   html body .st-key-toolbar .st-key-tb_actions [data-testid="stButton"] button { height: 34px !important; }
   html body .st-key-toolbar .st-key-tb_actions [data-testid="stButton"] button { min-width: 36px; }
 }
-/* A phone: the symbol on a line of its own, and the eight controls across the next, as evenly as the intervals below */
+/* A phone: the symbol and its search on a line of its own, and the seven controls across the next, as evenly as the intervals below */
 @media (max-width: 640px) {
   [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(1),
   [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(6) { flex: 0 0 100% !important; width: 100% !important; min-width: 100% !important; }

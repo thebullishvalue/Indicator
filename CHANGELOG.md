@@ -12,6 +12,12 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.5] — 2026-12-16
+### Changed
+- **Symbol search sits in the symbol field**, at its right end, where a search belongs, instead of first among the
+  app's controls; the strip of controls is seven. The field's old magnifier, which the family's field styles had
+  been hiding, is gone.
+
 ## [Terminal 1.9.4] — 2026-12-16
 ### Changed
 - **The bottom panel opens on the security.** Overview, Financials, Risk, News and Data come first, then a rule, then
