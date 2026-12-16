@@ -6,7 +6,7 @@
 
 Calibrated Risk · Stops · Exposure · Self-Audit · Volume Profile
 
-[![Version](https://img.shields.io/badge/version-1.5.6-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](terminal/requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](terminal/requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-1.6.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](terminal/requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](terminal/requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -42,7 +42,10 @@ Built with Streamlit, TradingView's open-source Lightweight Charts and Plotly. P
 | `pragati.pine` | **Pragati**, the original multi-timeframe conviction oscillator. Unchanged; it was the direction of thought and the benchmark |
 
 **The terminal** is laid out like a trading terminal: a command bar, a toolbar, the chart beside a watchlist rail, and a
-bottom panel arranged by the questions a trader brings to a chart.
+bottom panel arranged by the questions a trader brings to a chart. The chart has a drawing rail (trend lines, channels,
+Fibonacci, long and short positions, measure, text and more), thirteen indicators, six chart types, range presets and
+snapshots; symbol search finds any stock, fund, index, future, currency or coin Yahoo carries, up to four symbols can be
+compared on the chart, and My list keeps your own symbols at the top of the watchlist.
 
 | Tab | Question | Contents |
 |---|---|---|
@@ -50,6 +53,7 @@ bottom panel arranged by the questions a trader brings to a chart.
 | **Forecast** | How far can it go? | The four horizons as a fan and a term structure · the stops' record here · what followed the current state |
 | **Audit** | Has it been honest here? | Calibration by horizon, risk regime and trend · every surprise in band widths · the exposure against buy and hold · the ledger |
 | **Events** | What changed, and when? | Every alert condition as it fired, filterable by kind |
+| **Overview** | What is this instrument? | Performance 1W to 5Y · key statistics · profile · technicals on this chart's bars |
 
 Its settings are read from `anumaan.pine` itself, all 45 inputs. The [terminal's page](terminal/README.md) covers every
 screen size, what it does when something does not go as asked, and how faithful the port is.

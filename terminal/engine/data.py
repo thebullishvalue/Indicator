@@ -57,15 +57,45 @@ WATCHLIST = [
     ("NIFTY_MICROCAP250", "NIFTY_MICROCAP250.NS", "NSE", "Nifty Microcap 250 Index", "India", 2),
     ("INDIAVIX", "^INDIAVIX", "NSE", "India VIX Index", "India", 4),
     ("USDINR", "INR=X", "FX", "U.S. Dollar / Indian Rupee", "India", 4),
+    # NSE's sector indices, by their TradingView names
+    ("CNXIT", "^CNXIT", "NSE", "Nifty IT Index", "Sectors", 2),
+    ("CNXFINANCE", "NIFTY_FIN_SERVICE.NS", "NSE", "Nifty Financial Services Index", "Sectors", 2),
+    ("CNXAUTO", "^CNXAUTO", "NSE", "Nifty Auto Index", "Sectors", 2),
+    ("CNXPHARMA", "^CNXPHARMA", "NSE", "Nifty Pharma Index", "Sectors", 2),
+    ("CNXFMCG", "^CNXFMCG", "NSE", "Nifty FMCG Index", "Sectors", 2),
+    ("CNXMETAL", "^CNXMETAL", "NSE", "Nifty Metal Index", "Sectors", 2),
+    ("CNXENERGY", "^CNXENERGY", "NSE", "Nifty Energy Index", "Sectors", 2),
+    ("CNXREALTY", "^CNXREALTY", "NSE", "Nifty Realty Index", "Sectors", 2),
+    ("CNXPSUBANK", "^CNXPSUBANK", "NSE", "Nifty PSU Bank Index", "Sectors", 2),
+    ("CNXINFRA", "^CNXINFRA", "NSE", "Nifty Infrastructure Index", "Sectors", 2),
+    ("CNXMEDIA", "^CNXMEDIA", "NSE", "Nifty Media Index", "Sectors", 2),
     ("ES1!", "ES=F", "CME", "E-mini S&P 500 Futures", "United States", 2),
     ("US10Y", "^TNX", "TVC", "US Government Bonds 10 YR Yield", "United States", 3),
     ("DXY", "DX-Y.NYB", "ICE", "U.S. Dollar Index", "United States", 3),
+    ("SPX", "^GSPC", "SP", "S&P 500 Index", "United States", 2),
+    ("NDX", "^NDX", "NASDAQ", "Nasdaq 100 Index", "United States", 2),
+    ("DJI", "^DJI", "DJ", "Dow Jones Industrial Average", "United States", 2),
+    ("VIX", "^VIX", "CBOE", "CBOE Volatility Index", "United States", 2),
+    ("NI225", "^N225", "TVC", "Nikkei 225 Index", "World", 2),
+    ("HSI", "^HSI", "HSI", "Hang Seng Index", "World", 2),
+    ("UKX", "^FTSE", "FTSE", "FTSE 100 Index", "World", 2),
+    ("DAX", "^GDAXI", "XETR", "DAX Index", "World", 2),
     ("CT2!", "CT=F", "ICE", "Cotton No. 2 Futures", "Commodities", 2),
     ("GOLD", "GC=F", "COMEX", "Gold · COMEX futures", "Commodities", 2),
     ("SILVER", "SI=F", "COMEX", "Silver · COMEX futures", "Commodities", 3),
     ("USOIL", "CL=F", "NYMEX", "WTI Crude Oil · NYMEX futures", "Commodities", 2),
     ("UKOIL", "BZ=F", "ICE", "Brent Crude Oil · ICE futures", "Commodities", 2),
+    ("NATURALGAS", "NG=F", "NYMEX", "Natural Gas · NYMEX futures", "Commodities", 3),
+    ("COPPER", "HG=F", "COMEX", "Copper · COMEX futures", "Commodities", 4),
+    ("PLATINUM", "PL=F", "NYMEX", "Platinum · NYMEX futures", "Commodities", 2),
+    ("EURUSD", "EURUSD=X", "FX", "Euro / U.S. Dollar", "Forex", 5),
+    ("GBPUSD", "GBPUSD=X", "FX", "British Pound / U.S. Dollar", "Forex", 5),
+    ("USDJPY", "USDJPY=X", "FX", "U.S. Dollar / Japanese Yen", "Forex", 3),
+    ("EURINR", "EURINR=X", "FX", "Euro / Indian Rupee", "Forex", 4),
     ("BTCUSD", "BTC-USD", "CRYPTO", "Bitcoin / U.S. Dollar", "Crypto", 2),
+    ("ETHUSD", "ETH-USD", "CRYPTO", "Ethereum / U.S. Dollar", "Crypto", 2),
+    ("SOLUSD", "SOL-USD", "CRYPTO", "Solana / U.S. Dollar", "Crypto", 3),
+    ("XRPUSD", "XRP-USD", "CRYPTO", "XRP / U.S. Dollar", "Crypto", 4),
     # The thirty ETFs of Samhita's Summary Report.xlsx, in its order, by their NSE symbols.
     ("AUTOIETF", "AUTOIETF.NS", "NSE", "ICICI Prudential Nifty Auto ETF", "ETFs", 2),
     ("COMMOIETF", "COMMOIETF.NS", "NSE", "ICICI Prudential Nifty Commodities ETF", "ETFs", 2),
@@ -98,7 +128,9 @@ WATCHLIST = [
     ("MASPTOP50", "MASPTOP50.NS", "NSE", "Mirae Asset S&P 500 Top 50 ETF", "ETFs", 2),
     ("MON100", "MON100.NS", "NSE", "Motilal Oswal NASDAQ 100 ETF", "ETFs", 2),
 ]
-SECTIONS = ["India", "United States", "Commodities", "Crypto", "ETFs"]
+SECTIONS = ["India", "Sectors", "United States", "World", "Commodities", "Forex", "Crypto", "ETFs"]
+# Sections added after the first list start folded, so the list a viewer knows keeps its shape until they open them.
+FOLDED_AT_FIRST = ["Sectors", "World", "Forex"]
 
 # TradingView symbols Yahoo does not carry, and what to open instead.
 UNAVAILABLE = {
@@ -342,3 +374,92 @@ def _resample(df: pd.DataFrame, rule: str) -> pd.DataFrame:
     g = df.resample(rule, origin="start_day", label="left", closed="left")
     out = pd.DataFrame(dict(open=g.open.first(), high=g.high.max(), low=g.low.min(), close=g.close.last(), volume=g.volume.sum()))
     return out.dropna(subset=["close"])
+
+
+# ── search, compare and the overview ───────────────────────────────────────
+# Yahoo's search, as TradingView's symbol search: what was typed, matched against names and tickers, with the
+# exchange and kind of each instrument. Its kinds, grouped as the search dialog's filters.
+KINDS = {"EQUITY": "Stocks", "ETF": "Funds", "MUTUALFUND": "Funds", "INDEX": "Indices", "FUTURE": "Futures",
+         "CURRENCY": "Forex", "CRYPTOCURRENCY": "Crypto"}
+
+
+def search(query: str, limit: int = 25) -> list[dict]:
+    """[{symbol (to open), ticker, name, exchange, kind}] for a query, best match first. Empty on any failure."""
+    import yfinance as yf
+    q = (query or "").strip()
+    if not q:
+        return []
+    try:
+        quotes = yf.Search(q, max_results=limit, news_count=0, lists_count=0).quotes
+    except Exception:
+        return []
+    out = []
+    for r in quotes:
+        tk = r.get("symbol")
+        if not tk:
+            continue
+        kind = KINDS.get(r.get("quoteType", ""), (r.get("typeDisp") or "Other").title())
+        sym = tk
+        for row in WATCHLIST:                       # a watchlist instrument opens under its TradingView name
+            if row[1] == tk:
+                sym = row[0]
+                break
+        else:
+            if tk.endswith(".NS"):
+                sym = "NSE:" + tk[:-3]
+            elif tk.endswith(".BO"):
+                sym = "BSE:" + tk[:-3]
+        out.append(dict(symbol=sym, ticker=tk, name=r.get("longname") or r.get("shortname") or tk,
+                        exchange=r.get("exchDisp") or r.get("exchange") or "", kind=kind))
+    return out
+
+
+def fundamentals(ticker: str) -> dict:
+    """Yahoo's profile and key statistics for an instrument; an empty dict where it has none (indices, futures)."""
+    import time
+    import yfinance as yf
+    t = yf.Ticker(ticker)
+    info = {}
+    for attempt in range(2):                 # Yahoo turns the statistics request away now and then: one more try
+        try:
+            info = t.info or {}
+        except Exception:
+            info = {}
+        if len(info) > 20:
+            break
+        time.sleep(0.8)
+    if not info.get("marketCap"):            # the quote's own figures, which come by another route
+        try:
+            fi = t.fast_info
+            for k, src in (("marketCap", "marketCap"), ("sharesOutstanding", "shares"), ("averageVolume", "threeMonthAverageVolume")):
+                v = fi.get(src)
+                if v and not info.get(k):
+                    info[k] = float(v)
+        except Exception:
+            pass
+    keep = ("longName", "sector", "industry", "fullTimeEmployees", "website", "country", "longBusinessSummary", "marketCap",
+            "enterpriseValue", "trailingPE", "forwardPE", "priceToBook", "trailingEps", "forwardEps", "dividendYield", "payoutRatio",
+            "beta", "averageVolume", "averageVolume10days", "sharesOutstanding", "heldPercentInsiders", "heldPercentInstitutions",
+            "profitMargins", "operatingMargins", "returnOnEquity", "returnOnAssets", "revenueGrowth", "earningsGrowth", "totalRevenue",
+            "debtToEquity", "currentRatio", "bookValue", "fiftyDayAverage", "twoHundredDayAverage", "quoteType", "currency",
+            "financialCurrency", "category", "fundFamily", "totalAssets", "yield", "expenseRatio", "netExpenseRatio")
+    return {k: info[k] for k in keep if info.get(k) not in (None, "", "Infinity")}
+
+
+def align_close(chart_index: pd.DatetimeIndex, other: pd.DataFrame, intraday: bool) -> list:
+    """Another instrument's closes on this chart's bars: on each bar, its last close at or before it. Daily and longer
+    bars match by calendar date (exchanges in different time zones date their sessions differently); intraday bars by
+    the instant. None before its history starts."""
+    if other is None or other.empty:
+        return [None] * len(chart_index)
+
+    def key(ix):
+        ix = pd.DatetimeIndex(ix)
+        if intraday:
+            return (ix.tz_convert("UTC") if ix.tz is not None else ix.tz_localize("UTC")).tz_localize(None)
+        return (ix.tz_localize(None) if ix.tz is not None else ix).normalize()
+    left = pd.DataFrame({"k": key(chart_index).astype("datetime64[ns]")})
+    right = pd.DataFrame({"k": key(other.index).astype("datetime64[ns]"), "c": other["close"].to_numpy(float)}).dropna()
+    right = right.drop_duplicates("k", keep="last").sort_values("k")
+    m = pd.merge_asof(left.reset_index().sort_values("k"), right, on="k", direction="backward").sort_values("index")
+    return [None if (v != v) else float(v) for v in m["c"].to_numpy()]

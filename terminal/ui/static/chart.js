@@ -12,7 +12,7 @@
   Object.keys(p.trails).forEach(k => { p.trails[k] = U(p.trails[k]); });
   const LW = LightweightCharts;
   const el = document.getElementById('chart');
-  el.style.height = '100vh';                // the frame's height is set by the page, per screen size
+  el.style.height = '100%';                 // the frame's height is set by the page; the strip above takes its share
   const dec = p.decimals;
   const fmtPx = (x) => (x === null || x === undefined || Number.isNaN(x)) ? '—' :
     Number(x).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }).replace('-', '\u2212');   // the family's minus
@@ -35,11 +35,50 @@
   });
 
   // ── pane 0 ─────────────────────────────────────────────────────────────
-  const candles = chart.addSeries(LW.CandlestickSeries, {
-    upColor: K.candleUp, downColor: K.candleDown, borderVisible: false, wickUpColor: K.candleUp, wickDownColor: K.candleDown,
-    priceFormat: { type: 'price', precision: dec, minMove: p.mintick }, priceLineStyle: LW.LineStyle.Dotted,
-  }, 0);
-  candles.setData(p.bars.concat(p.future.map(t => ({ time: t }))));
+  // The main series, in the chart type chosen in the strip (studies.js), remembered in this browser. Everything that
+  // hangs on it (markers, the script's drawings, the drawing tools) registers with onMain and is attached again when
+  // the type changes.
+  const TYPE_KEY = 'anumaan.chart.type';
+  const TYPES = ['candles', 'hollow', 'bars', 'ha', 'line', 'area'];
+  let chartType = 'candles';
+  try { const t = localStorage.getItem(TYPE_KEY); if (TYPES.includes(t)) chartType = t; } catch (e) { /* storage blocked */ }
+  const whitespace = p.future.map(t => ({ time: t }));
+  const pf = { priceFormat: { type: 'price', precision: dec, minMove: p.mintick }, priceLineStyle: LW.LineStyle.Dotted };
+  function heikin() {
+    const out = []; let po = null, pc = null;
+    p.bars.forEach(b => {
+      const c = (b.open + b.high + b.low + b.close) / 4, o = po === null ? (b.open + b.close) / 2 : (po + pc) / 2;
+      out.push({ time: b.time, open: o, high: Math.max(b.high, o, c), low: Math.min(b.low, o, c), close: c });
+      po = o; pc = c;
+    });
+    return out;
+  }
+  let candles = null;
+  const attachers = [];
+  function buildMain(type) {
+    if (candles) chart.removeSeries(candles);
+    const up = K.candleUp, dn = K.candleDown;
+    if (type === 'bars') {
+      candles = chart.addSeries(LW.BarSeries, Object.assign({ upColor: up, downColor: dn, thinBars: false }, pf), 0);
+      candles.setData(p.bars.concat(whitespace));
+    } else if (type === 'line' || type === 'area') {
+      candles = type === 'line'
+        ? chart.addSeries(LW.LineSeries, Object.assign({ color: K.accent, lineWidth: 2 }, pf), 0)
+        : chart.addSeries(LW.AreaSeries, Object.assign({ lineColor: K.accent, lineWidth: 2, topColor: K.accentFill.replace(/[\d.]+\)$/, '0.32)'), bottomColor: K.accentFill.replace(/[\d.]+\)$/, '0.0)') }, pf), 0);
+      candles.setData(p.bars.map(b => ({ time: b.time, value: b.close })).concat(whitespace));
+    } else {
+      candles = chart.addSeries(LW.CandlestickSeries, Object.assign({ upColor: up, downColor: dn, borderVisible: type === 'hollow', borderUpColor: up, borderDownColor: dn,
+        wickUpColor: up, wickDownColor: dn }, pf), 0);
+      let data = type === 'ha' ? heikin() : p.bars;
+      if (type === 'hollow') data = p.bars.map((b, i) => {
+        const c = i && b.close < p.bars[i - 1].close ? dn : up;      // colour by the close against the last; hollow when it closed up on its open
+        return Object.assign({}, b, b.close >= b.open ? { color: 'rgba(0,0,0,0)', borderColor: c, wickColor: c } : { color: c, borderColor: c, wickColor: c });
+      });
+      candles.setData(data.concat(whitespace));
+    }
+    attachers.forEach(f => f(candles));
+  }
+  const onMain = (f) => { attachers.push(f); if (candles) f(candles); };
 
   let vol = null;
   if (p.showVolume) {
@@ -61,7 +100,7 @@
   addLine(p.midl, p.midColor);
   if (p.trails.vah) { addLine(p.trails.vah, p.trailVA); addLine(p.trails.val, p.trailVA); addLine(p.trails.poc, p.trailPOC); }
   addLine(p.vwap, p.vwapColor);
-  if (p.markers.length) LW.createSeriesMarkers(candles, p.markers);
+  onMain((s) => { if (p.markers.length) LW.createSeriesMarkers(s, p.markers); });
 
   // ── drawings: the profile, its levels and tags, the cone and the stops ──
   class Drawing {
@@ -144,7 +183,8 @@
       }
     }
   }
-  ['bottom', 'normal', 'top'].forEach(z => candles.attachPrimitive(new Drawing({ profile: p.profile, cone: p.cone }, z)));
+  onMain((s) => ['bottom', 'normal', 'top'].forEach(z => s.attachPrimitive(new Drawing({ profile: p.profile, cone: p.cone }, z))));
+  buildMain(chartType);
 
   // ── pane 1: Anumaan ───────────────────────────────────────────────────
   const P1 = 1;
@@ -183,7 +223,16 @@
     addLine(p.proofH, p.proofHColor, { pane: P1 });
   }
   const panes = chart.panes();
-  const sizePanes = () => { const ps = chart.panes(); if (ps[1]) ps[1].setHeight(Math.round(window.innerHeight * 0.34)); };
+  // The Anumaan pane takes a third of the chart; each indicator pane (studies.js) takes a seventh, and the Anumaan pane
+  // gives up some of its room to them.
+  // Shares are set as stretch factors on every pane at once: setting heights one pane at a time lets each later
+  // pane take its room from the ones already set.
+  const sizePanes = () => {
+    const ps = chart.panes(), extra = Math.max(0, ps.length - 2);
+    const f1 = ps[1] ? (extra ? Math.max(0.14, 0.22 - 0.02 * extra) : 0.34) : 0, fe = extra > 2 ? 0.11 : 0.13;
+    const f0 = Math.max(0.25, 1 - f1 - extra * fe);
+    ps.forEach((pn, k) => pn.setStretchFactor(k === 0 ? f0 : k === 1 ? f1 : fe));
+  };
   sizePanes();
   // keep every scale's end labels inside its pane: the Anumaan pane's ±6 labels sat on the pane's edges and were cut
   if (p.pane === 'Surprise') {
@@ -325,7 +374,10 @@
       (kb ? `<span class="kb">${kb}</span>` : '') + '</button>';
     menu.innerHTML = row('reset', '', 'Reset price scale', 'Double-click') + '<div class="sep"></div>' +
       row('auto', auto ? '✓' : '', 'Auto (fits data to screen)') + '<div class="sep"></div>' +
-      row('regular', log ? '' : '●', 'Regular') + row('log', log ? '●' : '', 'Logarithmic', 'Alt+L') + '<div class="sep"></div>' +
+      row('regular', ps0().options().mode === MODE.Normal ? '●' : '', 'Regular') +
+      row('percent', ps0().options().mode === MODE.Percentage ? '●' : '', 'Percent') +
+      row('indexed', ps0().options().mode === MODE.IndexedTo100 ? '●' : '', 'Indexed to 100') +
+      row('log', log ? '●' : '', 'Logarithmic', 'Alt+L') + '<div class="sep"></div>' +
       row('view', '', 'Reset chart view', 'Alt+R');
     menu.hidden = false;
     const w = menu.offsetWidth, h = menu.offsetHeight;
@@ -336,6 +388,8 @@
     const b = ev.target.closest('button');
     if (!b) return;
     ({ reset: resetScale, auto: () => setAuto(!ps0().options().autoScale), regular: () => setLog(false),
+       percent: () => { ps0().applyOptions({ mode: MODE.Percentage, autoScale: true }); later(); },
+       indexed: () => { ps0().applyOptions({ mode: MODE.IndexedTo100, autoScale: true }); later(); },
        log: () => setLog(true), view: resetView })[b.dataset.a]();
     hideMenu();
   });
@@ -386,4 +440,13 @@
     P.document.addEventListener('keydown', onKey);
     window.addEventListener('keydown', onKey);
   } catch (e) { /* a page that is not ours: no shortcut */ }
+
+  // ── what the strip (studies.js) and the drawing tools (tools.js) build on ──
+  window.AN = {
+    LW, chart, K, p, title, el, wrapEl, mk, fmtPx, fmtVol, legend: leg0, paneLegend: leg1, home, later,
+    getMain: () => candles, onMain,
+    sizePanes: () => { sizePanes(); placePaneLegend(); requestAnimationFrame(() => requestAnimationFrame(placePaneLegend)); },
+    type: () => chartType,
+    setType: (t) => { chartType = t; try { localStorage.setItem(TYPE_KEY, t); } catch (e) { /* blocked */ } buildMain(t); later(); },
+  };
 })();

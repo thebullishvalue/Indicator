@@ -76,9 +76,29 @@ html body .st-key-toolbar { background: var(--surface-1); border: 1px solid var(
 
 /* the app's own controls: refresh (icon only) beside Settings */
 .st-key-tb_actions { flex-wrap: nowrap !important; gap: 6px !important; width: auto !important; }
-.st-key-tb_refresh button { width: 32px !important; min-width: 32px; padding: 0 !important; justify-content: center; }
-.st-key-tb_refresh button [data-testid="stIconMaterial"] { margin: 0 !important; }
-.st-key-tb_refresh button p:empty, .st-key-tb_refresh [data-testid="stMarkdownContainer"]:empty { display: none; }
+.st-key-tb_refresh button, .st-key-tb_search button, .st-key-tb_compare button, .st-key-tb_star button {
+  width: 32px !important; min-width: 32px; padding: 0 !important; justify-content: center; }
+.st-key-tb_refresh button [data-testid="stIconMaterial"], .st-key-tb_search button [data-testid="stIconMaterial"],
+.st-key-tb_compare button [data-testid="stIconMaterial"], .st-key-tb_star button [data-testid="stIconMaterial"] { margin: 0 !important; }
+.st-key-tb_refresh button p:empty, .st-key-tb_refresh [data-testid="stMarkdownContainer"]:empty,
+.st-key-tb_search [data-testid="stMarkdownContainer"]:empty, .st-key-tb_compare [data-testid="stMarkdownContainer"]:empty,
+.st-key-tb_star [data-testid="stMarkdownContainer"]:empty { display: none; }
+
+/* symbol search and compare dialogs */
+.st-key-srch_hits { max-height: 52vh; overflow-y: auto; gap: 2px !important; }
+.st-key-srch_hits [data-testid="stButton"] button { justify-content: flex-start; text-align: left; border: none; background: transparent; }
+.st-key-srch_hits [data-testid="stButton"] button:hover { background: var(--surface-2); }
+.st-key-srch_hits [data-testid="stButton"] button > div { justify-content: flex-start !important; width: 100%; }
+.st-key-srch_hits [data-testid="stButton"] button p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;
+  text-transform: none !important; letter-spacing: 0 !important; font-family: var(--sans) !important; font-size: var(--fs-sm) !important; }
+.st-key-srch_hits [data-testid="stHorizontalBlock"] { align-items: center !important; }
+.srch-meta { font: 500 var(--fs-xs)/1.2 var(--mono); color: var(--ink-tertiary); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+
+/* the Overview's profile */
+.t-prose { padding: 14px 16px; font-size: var(--fs-sm); line-height: 1.6; color: var(--ink-secondary); }
+.t-prose .t-facts { margin-top: 10px; font: 500 var(--fs-xs)/1.4 var(--mono); color: var(--ink-tertiary); }
+.t-prose a { color: var(--accent); }
 
 /* Toasts (events: a fallback, a refresh, a symbol with no data) rise from the bottom right, clear of the toolbar */
 html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px !important; right: 16px !important; }
@@ -115,7 +135,7 @@ html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px 
    follow the iframe is what lets the page set the chart's and the watchlist's heights per screen size */
 .st-key-chartframe [data-testid="stElementContainer"] { margin: 0 !important; height: auto !important; flex: 0 0 auto !important; }
 .st-key-workspace [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(> iframe) { height: auto !important; flex: 0 0 auto !important; }
-.st-key-chartframe iframe { display: block; border: 0; height: 760px; }          /* app.py's CHART_H; smaller screens set their own below */
+.st-key-chartframe iframe { display: block; border: 0; height: 796px; }          /* app.py's CHART_H; smaller screens set their own below */
 
 /* rail panels: no outer margin (the column's 12px gap spaces them), a fixed header height so the rail's height is
    exact arithmetic, and their bodies on the same 16px inset as their headers */
@@ -276,7 +296,7 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
   [data-testid="stMain"] .st-key-workspace [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(2):last-child) > [data-testid="stColumn"]:nth-child(2) {
     flex: 1 1 100% !important; flex-basis: 100% !important; width: 100% !important; }
   .st-key-workspace [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; row-gap: 12px !important; }
-  .st-key-chartframe iframe { height: 640px !important; }
+  .st-key-chartframe iframe { height: 676px !important; }
   .st-key-workspace [class*="st-key-panel-watch"] iframe { height: 420px !important; }
   /* the Symbol box takes the command bar's details, in two columns: eight rows as four */
   .st-key-panel-details .kv .kv-row.kv-x, .st-key-panel-details .kv .kv-row.kv-p { display: flex; }
@@ -357,7 +377,7 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
   .st-key-toolbar [data-testid="stButton"] button [data-testid="stMarkdownContainer"] { display: none !important; }   /* an empty label still took the 8px gap and pushed the icon off centre */
   .st-key-toolbar [data-testid="stButton"] [data-testid="stIconMaterial"] { margin: 0 !important; }
 
-  .st-key-chartframe iframe { height: 540px !important; }
+  .st-key-chartframe iframe { height: 580px !important; }
   .st-key-workspace [class*="st-key-panel-watch"] iframe { height: 340px !important; }
   [data-testid="stTabs"] [data-baseweb="tab-list"] { overflow-x: auto; scrollbar-width: none; }
   .t-table th, .t-table td { padding-left: 10px; padding-right: 10px; }
@@ -404,4 +424,10 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
     box-shadow: 1px 0 0 var(--line-faint); }
   .t-table tr.mark td:first-child { background: linear-gradient(var(--accent-fill), var(--accent-fill)), var(--surface-1);
     box-shadow: inset 2px 0 0 var(--accent), 1px 0 0 var(--line-faint); }
+}
+
+/* the Overview's eight performance cards share one row on a desktop */
+@media (min-width: 1101px) {
+  .st-key-kpi-overview [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; }
+  .st-key-kpi-overview [data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0 !important; }
 }

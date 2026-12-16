@@ -16,11 +16,13 @@ streamlit run terminal/app.py
 | Area | What it is |
 |---|---|
 | **Command bar** | The instrument, its last price and its change on the previous session's close (on every interval, as a terminal shows it), the exchange, interval, bars calculated (at most 5,000, as `calc_bars_count`), the last bar's time, when Yahoo last priced it (As of), where the profile's intrabars came from, and whether the market is open |
-| **Toolbar** | Three groups: what you are looking at (symbol search, which takes `NSE:TCS`, `AAPL`, `GC=F` or any Yahoo ticker, and the interval, 1m 5m 15m 30m 1h 4h D W M), how it is drawn (the Anumaan pane, Surprise or Proof, and volume), and the app's own controls (refresh, **Settings** and Paper / Slate). Intervals Yahoo has no bars for on this symbol are dimmed and struck through |
+| **Toolbar** | Three groups: what you are looking at (the symbol box, which takes `NSE:TCS`, `AAPL`, `GC=F` or any Yahoo ticker, and the interval, 1m 5m 15m 30m 1h 4h D W M), how it is drawn (the Anumaan pane, Surprise or Proof, and volume), and the app's own controls: **symbol search** (by name, across every market Yahoo carries), **compare**, **add to My list**, refresh, **Settings** and Paper / Slate. Intervals Yahoo has no bars for on this symbol are dimmed and struck through |
+| **Chart strip** | Above the chart: the chart type (candles, hollow candles, bars, Heikin Ashi, line, area), **Indicators**, the ranges 1D 5D 1M 3M 6M YTD 1Y 5Y All, and on the right go to a date, a snapshot (PNG) and full screen |
+| **Drawing rail** | Down the chart's left edge: the cursor, then trend line, ray, parallel channel, horizontal line, horizontal ray, vertical line, rectangle, Fibonacci retracement, long and short position, measure and text; below them the magnet, hide drawings, undo and remove all |
 | **Chart** | Candles and volume, the volume profile with its value area, POC, VWAP, Initial Balance, prior-session and naked-POC levels and their tags, the landing band, midline, stop history, pull-back marks, the forward cone with its stops, and the table. Below it, the Anumaan pane: the surprise columns against the landing band, and the four tapes with their labels. The status lines follow the crosshair |
-| **Watchlist** | The TradingView list in its own sections: India, United States, Commodities, Crypto, then ETFs (the thirty ETFs of Samhita's Summary Report), plus Recent for symbols you search. Click a row to open it; click a section's header to fold it |
+| **Watchlist** | **My list** on top (symbols you add with the bookmark, each with a × to take it off), then the TradingView list in its own sections: India, Sectors, United States, World, Commodities, Forex, Crypto, then ETFs (the thirty ETFs of Samhita's Summary Report), plus Recent for symbols you search. Click a row to open it; click a section's header to fold it |
 | **Symbol** | Exchange and type, the day's range and the 52-week range |
-| **Bottom panel** | Arranged by the questions a trader brings to the chart. **Plan**, what do I do now: a ticket after VAAYDO - your side, entry at the next open, a trailing stop at 1.5× the script's stop distance from the best close, a size from your equity and risk that the exposure dial caps, in whole lots, the range in R and the cost; the ticket on 4,000 paths of this chart's own shocks at today's risk (no drift), with how often it is stopped; its outcomes at one, two and three horizons beside the same rule replayed from every past bar of this chart; risk and exposure over time; and a level ladder of every level the script draws, the ticket's stop among them. **Forecast**, how far can it go: the four horizons as a fan and a term structure, each with its record here, and what followed the current state against every state. **Audit**, has it been honest here: calibration by horizon, risk regime and trend; every surprise in band widths; the exposure against buy and hold; the ledger. **Events**, what changed and when: every alert condition as it fired, filterable by kind |
+| **Bottom panel** | Arranged by the questions a trader brings to the chart. **Plan**, what do I do now: a ticket after VAAYDO - your side, entry at the next open, a trailing stop at 1.5× the script's stop distance from the best close, a size from your equity and risk that the exposure dial caps, in whole lots, the range in R and the cost; the ticket on 4,000 paths of this chart's own shocks at today's risk (no drift), with how often it is stopped; its outcomes at one, two and three horizons beside the same rule replayed from every past bar of this chart; risk and exposure over time; and a level ladder of every level the script draws, the ticket's stop among them. **Forecast**, how far can it go: the four horizons as a fan and a term structure, each with its record here, and what followed the current state against every state. **Audit**, has it been honest here: calibration by horizon, risk regime and trend; every surprise in band widths; the exposure against buy and hold; the ledger. **Events**, what changed and when: every alert condition as it fired, filterable by kind. **Overview**, what is this instrument: its performance over 1W to 5Y, key statistics (valuation, income, ownership, as Yahoo reports them, for stocks and funds), its profile, and technicals, ten moving averages and five oscillators read on this chart's bars |
 
 **Settings** reads its inputs from `anumaan.pine` itself: the same labels, defaults, options, limits, groups and tooltips, all 45 of
 them. The **Display** group's **Theme** behaves as in the script: on Auto it follows the terminal's appearance, which opens on
@@ -58,6 +60,42 @@ the chart in front of you are notices, under the toolbar, for as long as they ho
 **Refresh** (the ↻ beside Settings) reloads bars and quotes from Yahoo; they are otherwise kept 5 minutes (quotes 2). The symbol and
 interval live in the address bar (`?symbol=GOLD&tf=W`), so a reload keeps your place and a link opens that chart.
 
+## Chart tools
+
+**Drawings.** Pick a tool on the rail, then click once for each point or press and drag. A trend line, ray, rectangle,
+Fibonacci retracement or measure takes two points; a channel takes a third for its width; a horizontal line, ray, vertical
+line or text takes one. A **long** or **short position** opens at the price you click with its stop at the forward cone's
+stop (or 3% away when the cone is warming up) and its target at 2R; drag either edge to move it, and it shows the stop and
+target as percentages and the ratio. Click a drawing to select it: drag a handle to reshape it or its body to move it, and
+a bar over it sets the colour and width, edits a text, or deletes it. The **magnet** snaps a point to the nearest bar's
+open, high, low or close. Drawings are kept per symbol in the browser, and stay at their dates and prices when the interval
+changes.
+
+**Indicators.** Overlays on the price: moving average (SMA, EMA, WMA or RMA, on any source), Bollinger Bands, Donchian and
+Keltner channels, Supertrend and Parabolic SAR. In panes of their own below the Anumaan pane: RSI, MACD, Stochastic, ATR,
+ADX with ±DI, On Balance Volume and CCI. Each opens with the defaults of Pine's built-in of the same name. Each has
+a line in the legend with its values at the crosshair, and buttons to hide it, change its inputs and colour, or remove it.
+The set is kept in the browser and comes back on every symbol.
+
+**Compare.** Up to four symbols drawn over the price, rebased to its close at the first bar in view, so the lines start
+together and show relative performance; each one's change over the view is in the legend. Their bars are matched to this
+chart's by date (by instant, intraday).
+
+**Price scale.** Besides regular and logarithmic, the scale's menu offers **Percent** (from the first bar in view) and
+**Indexed to 100**.
+
+| Key | Does |
+|---|---|
+| Alt+T, Alt+H, Alt+J, Alt+V, Alt+F, Alt+Shift+R | Trend line, horizontal line, horizontal ray, vertical line, Fibonacci, rectangle |
+| Shift + drag | Measure, with any tool |
+| Escape | Cancel the drawing, or back to the cursor |
+| Delete, Backspace | Remove the selected drawing |
+| Ctrl+Z (Cmd+Z) | Undo |
+| Alt+G | Go to a date |
+| Shift+F | Full screen |
+
+On a phone the rail folds behind the pen at the left of the chart strip, and folds away again once a tool is picked, leaving the chart clear to draw on.
+
 ## Screens
 
 It works on any screen, and every size is organised the same way, top to bottom: the mark and the market's state, the
@@ -66,7 +104,7 @@ instrument and its quote, the toolbar, notices, the chart, the watchlist, the Sy
 | | Desktop (over 1100px) | Tablet (641-1100px) | Phone (640px and under) |
 |---|---|---|---|
 | Command bar | One line: mark, instrument, quote, details, market state | One line, as on a desktop: mark, instrument, quote, market state; the details move to the Symbol box | Two lines: mark and market state; symbol left, quote right |
-| Toolbar | One line in three groups | Two lines: search and the intervals; pane and volume on the left, refresh, Settings and appearance on the right | Three lines: search with refresh and Settings; the nine intervals across the width; pane, volume, appearance. Buttons as icons |
+| Toolbar | One line in three groups | Two lines: the symbol box and the intervals; pane and volume on the left, search, compare, My list, refresh, Settings and appearance on the right | Three lines: the symbol box with search, compare, My list, refresh and Settings; the nine intervals across the width; pane, volume, appearance. Buttons as icons |
 | Rail | Beside the chart, exactly its height | Under the chart, panels at full width; the Symbol box in two columns, carrying the command bar's details (exchange, last bar, as of, bars, currency, profile) | Under the chart; the Symbol box in one column, with the last bar and as-of too |
 | Bottom panel | Side-by-side panels with computed, flush heights | Panels stacked at full width; headline cards in one even row | Panels stacked; headline cards two to a row; wide tables scroll sideways with a shadow at the edge and the first column pinned |
 
@@ -82,7 +120,7 @@ the browser. The scale's menu opens on a
 right-click (desktop) or a long press on the price scale (touch): Reset price scale, Auto, Regular / Logarithmic, Reset chart
 view. Alt+L toggles log, Alt+R resets the chart view.
 
-**Keys and memory.** `/` jumps to the symbol search from anywhere, Escape leaves it. Folded watchlist sections are remembered
+**Keys and memory.** `/` jumps to the symbol box from anywhere, Escape leaves it. Folded watchlist sections are remembered
 in the browser. A tab that fails to draw says so in its place while the others draw; if the script itself fails on a chart,
 the terminal steps back to D, else to the last symbol that ran, and says why.
 
@@ -135,13 +173,21 @@ table's eight rows and the Data Window can be checked against the script's table
   | India | NIFTY, SENSEX, BANKNIFTY | `^NSEI`, `^BSESN`, `^NSEBANK` | |
   | | CNXMIDCAP, CNXSMALLCAP, NIFTY_MICROCAP250 | `NIFTY_MIDCAP_100.NS`, `^CNXSC`, `NIFTY_MICROCAP250.NS` | Yahoo keeps one daily bar; D, W and M are built from the hourly bars (from Dec 2023), whose closes match Yahoo's daily closes |
   | | INDIAVIX, USDINR | `^INDIAVIX`, `INR=X` | |
+  | Sectors | CNXIT, CNXFINANCE, CNXAUTO, CNXPHARMA, CNXFMCG, CNXMETAL, CNXENERGY, CNXREALTY, CNXPSUBANK, CNXINFRA, CNXMEDIA | `^CNXIT`, `NIFTY_FIN_SERVICE.NS`, `^CNXAUTO` … `^CNXMEDIA` | Nifty's sector indices |
   | United States | ES1!, US10Y, DXY | `ES=F`, `^TNX`, `DX-Y.NYB` | |
+  | | SPX, NDX, DJI, VIX | `^GSPC`, `^NDX`, `^DJI`, `^VIX` | |
+  | World | NI225, HSI, UKX, DAX | `^N225`, `^HSI`, `^FTSE`, `^GDAXI` | |
   | Commodities | CT2!, USOIL, UKOIL | `CT=F`, `CL=F`, `BZ=F` | |
   | | GOLD, SILVER | `GC=F`, `SI=F` | COMEX front-month futures stand in for spot, which Yahoo does not carry |
-  | Crypto | BTCUSD | `BTC-USD` | |
+  | | NATURALGAS, COPPER, PLATINUM | `NG=F`, `HG=F`, `PL=F` | |
+  | Forex | EURUSD, GBPUSD, USDJPY, EURINR | `EURUSD=X`, `GBPUSD=X`, `USDJPY=X`, `EURINR=X` | |
+  | Crypto | BTCUSD, ETHUSD, SOLUSD, XRPUSD | `BTC-USD`, `ETH-USD`, `SOL-USD`, `XRP-USD` | |
   | ETFs | AUTOIETF … MON100, thirty | `AUTOIETF.NS` … `MON100.NS` | The ETFs of Samhita's `Summary Report.xlsx`, in its order, by their NSE symbols |
 
-  Not on Yahoo, so not in the list: NIFTY1! (GIFT Nifty) and the MCX contracts GOLD1! and SILVER1!.
+  Not on Yahoo, so not in the list: NIFTY1! (GIFT Nifty) and the MCX contracts GOLD1! and SILVER1!. Sectors, World and Forex
+  open folded the first time a browser sees them. **My list** is kept in the browser; symbol search (`engine/data.py`,
+  `search`) uses Yahoo's search, and the Overview's statistics its quote summary, falling back to the few figures Yahoo
+  always serves when it refuses the rest.
 - **Bad prints.** Yahoo has the odd zero open, high or low (CT=F, the week of 25 May 2020, has a low of 0). Its log is minus
   infinity and would end the risk forecast for good, so a zero price is read as missing when the bars are cleaned.
 
@@ -160,6 +206,8 @@ TradingView's own. The chart library's attribution, in the footer, is the one ex
 | `engine/palette.py` | The script's palette and transparency ladder |
 | `engine/data.py` | Timeframes, symbols, Yahoo bars and intrabars |
 | `ui/chart.py`, `ui/static/chart.js` | The chart payload and its renderer |
+| `ui/static/tools.js` | The drawing rail and the drawings |
+| `ui/static/studies.js` | The chart strip: chart types, indicators, ranges, go to, snapshot, full screen, and compare |
 | `ui/inputs.py` | The settings, read from `anumaan.pine` |
 | `ui/panels.py` | The bottom panel |
 | `ui/theme.css`, `ui/theme.py`, `ui/terminal.css`, `ui/components.py` | The design system, the progress card, and the terminal's layout |

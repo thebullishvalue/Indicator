@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import html as _html
 import math
 
 import numpy as np
@@ -608,3 +609,120 @@ def events(e: dict, df: pd.DataFrame, intraday: bool, decimals: int) -> None:
                 for t_, cat, title, px_ in keep[:300]]
         if rows:
             K.table(pd.DataFrame(rows), align_left=("Time", "Kind", "Event", "What it means"))
+
+
+# ── Overview: what the instrument is, how it has done, where it stands on the usual studies ────────────────────────
+def _big(x: float | None, currency: str = "") -> str:
+    if _na(x):
+        return "—"
+    a = abs(x)
+    if currency == "INR" and a >= 1e7:            # Indian figures in crore, as Indian sites print them
+        return f"{x / 1e7:,.0f} Cr" if a >= 1e9 else f"{x / 1e7:,.2f} Cr"
+    for div, suf in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
+        if a >= div:
+            return f"{x / div:,.2f}{suf}"
+    return f"{x:,.0f}"
+
+
+def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str, decimals: int, currency: str, intraday: bool,
+             interval: str) -> None:
+    """Performance over the usual windows (from daily bars), Yahoo's key statistics and profile where it has them, and
+    where the price stands against the common moving averages and oscillators on this chart's bars."""
+    c = daily["close"].astype(float).dropna()
+    last, t_last = float(c.iloc[-1]), c.index[-1]
+
+    def back(days: int | None = None, ytd: bool = False):
+        if ytd:
+            ref = c[c.index < pd.Timestamp(year=t_last.year, month=1, day=1, tz=c.index.tz)]
+        else:
+            ref = c[c.index <= t_last - pd.Timedelta(days=days)]
+        return None if ref.empty else last / float(ref.iloc[-1]) - 1
+    perf = [("1W", back(7)), ("1M", back(30)), ("3M", back(91)), ("6M", back(182)), ("YTD", back(ytd=True)), ("1Y", back(365)),
+            ("3Y", back(3 * 365)), ("5Y", back(5 * 365))]
+    K.kpi_strip([dict(label=k, value="—" if v is None else _signed_pct(v),
+                      tone="neutral" if v is None else "success" if v > 0 else "danger" if v < 0 else "neutral",
+                      subtext="" if v is None else f"from {last / (1 + v):,.{decimals}f}")
+                 for k, v in perf], key="kpi-overview", max_cols=8)
+
+    left, right = st.columns(2, gap="small")
+    with left:
+        with K.panel("keystats", "Key statistics", context="Yahoo Finance · delayed",
+                     help="Valuation, income and ownership as Yahoo reports them. Indices, futures, currencies and coins have none."):
+            if fund:
+                cur = fund.get("currency") or currency                   # price, market cap, EV: the trading currency
+                fcur = fund.get("financialCurrency") or cur              # statements: the currency the company reports in
+                fin = lambda x: _big(x, fcur) + ("" if _na(x) or fcur == cur else f" {fcur}")
+                pct = lambda x: "—" if _na(x) else f"{100 * x:.2f}%"
+                dy = fund.get("dividendYield")
+                rows = [("Market cap", _big(fund.get("marketCap"), cur)), ("Enterprise value", _big(fund.get("enterpriseValue"), cur)),
+                        ("P/E (TTM)", _sg(fund.get("trailingPE")).lstrip("+") if fund.get("trailingPE") else "—"),
+                        ("Forward P/E", f"{fund['forwardPE']:.2f}" if fund.get("forwardPE") else "—"),
+                        ("Price / book", f"{fund['priceToBook']:.2f}" if fund.get("priceToBook") else "—"),
+                        ("EPS (TTM)", f"{fund['trailingEps']:,.2f}" if fund.get("trailingEps") is not None else "—"),
+                        ("Dividend yield", "—" if dy is None else f"{dy:.2f}%" if dy > 0.5 or dy == 0 else f"{100 * dy:.2f}%"),
+                        ("Beta", f"{fund['beta']:.2f}" if fund.get("beta") is not None else "—"),
+                        ("Revenue (TTM)", fin(fund.get("totalRevenue"))), ("Profit margin", pct(fund.get("profitMargins"))),
+                        ("Return on equity", pct(fund.get("returnOnEquity"))), ("Revenue growth", pct(fund.get("revenueGrowth"))),
+                        ("Debt / equity", f"{fund['debtToEquity'] / 100:.2f}" if fund.get("debtToEquity") is not None else "—"),
+                        ("Held by institutions", pct(fund.get("heldPercentInstitutions"))),
+                        ("Average volume", _big(fund.get("averageVolume"))),
+                        ("Shares outstanding", _big(fund.get("sharesOutstanding")))]
+                if fund.get("quoteType") in ("ETF", "MUTUALFUND"):
+                    rows = [("Fund family", fund.get("fundFamily") or "—"), ("Category", fund.get("category") or "—"),
+                            ("Total assets", _big(fund.get("totalAssets"), cur)),
+                            ("Expense ratio", f"{fund['netExpenseRatio']:.2f}%" if fund.get("netExpenseRatio") else "—"),
+                            ("Yield", pct(fund.get("yield"))), ("Beta", f"{fund['beta']:.2f}" if fund.get("beta") is not None else "—"),
+                            ("Average volume", _big(fund.get("averageVolume")))]
+                K.kv_list([r for r in rows if r[1] != "—"] or [("Statistics", "none reported")])
+                if fund_state == "failed":
+                    K.note("Yahoo turned the full statistics away just now (it rations them); these few come with the quote. Refresh in a minute for the rest.")
+            else:
+                K.note({"none": "Yahoo reports no company statistics for this kind of instrument (an index, a future, a currency or a coin).",
+                        "failed": "Yahoo did not answer for statistics just now (it limits how often they are asked for). Refresh in a minute."}
+                       .get(fund_state, "No statistics."))
+        if fund.get("longBusinessSummary") or fund.get("sector"):
+            with K.panel("profile", "Profile", context=" · ".join(x for x in (fund.get("sector"), fund.get("industry"), fund.get("country")) if x)):
+                facts = []
+                if fund.get("fullTimeEmployees"):
+                    facts.append(f"{fund['fullTimeEmployees']:,} employees")
+                if fund.get("website"):
+                    facts.append(f'<a href="{_html.escape(fund["website"])}" target="_blank" rel="noopener">{_html.escape(fund["website"].split("//")[-1].rstrip("/"))}</a>')
+                summary = fund.get("longBusinessSummary") or ""
+                st.markdown(f'<div class="t-prose">{_html.escape(summary[:1400])}{"…" if len(summary) > 1400 else ""}'
+                            + (f'<div class="t-facts">{" · ".join(facts)}</div>' if facts else "") + "</div>", unsafe_allow_html=True)
+    with right:
+        o, h, l, cc = (df[k].astype(float).to_numpy() for k in ("open", "high", "low", "close"))
+        px = cc[-1]
+        s = pd.Series(cc)
+        rows = []
+        for kind, n in (("SMA", 10), ("SMA", 20), ("SMA", 50), ("SMA", 100), ("SMA", 200), ("EMA", 10), ("EMA", 20), ("EMA", 50),
+                        ("EMA", 100), ("EMA", 200)):
+            if len(s) < n:
+                continue
+            v = float(s.rolling(n).mean().iloc[-1]) if kind == "SMA" else float(s.ewm(span=n, adjust=False, min_periods=n).mean().iloc[-1])
+            rows.append(dict(Study=f"{kind} {n}", Value=_px(v, decimals), Price=f"{'above' if px > v else 'below'} · {_signed_pct(px / v - 1)}"))
+        above = sum(r["Price"].startswith("above") for r in rows)
+        # oscillators, with Pine's seeds
+        d = s.diff()
+        rs = d.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean() / (-d.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
+        rsi = float(100 - 100 / (1 + rs.iloc[-1])) if len(s) > 15 else float("nan")
+        hh, ll = pd.Series(h).rolling(14).max(), pd.Series(l).rolling(14).min()
+        k_ = (100 * (s - ll) / (hh - ll)).rolling(1).mean()
+        stoch = float(k_.iloc[-1]) if len(s) > 14 else float("nan")
+        tp = (pd.Series(h) + pd.Series(l) + s) / 3
+        md = tp.rolling(20).apply(lambda x: np.mean(np.abs(x - x.mean())), raw=True)
+        cci = float(((tp - tp.rolling(20).mean()) / (0.015 * md)).iloc[-1]) if len(s) > 20 else float("nan")
+        macd = s.ewm(span=12, adjust=False).mean() - s.ewm(span=26, adjust=False).mean()
+        sig_ = macd.ewm(span=9, adjust=False).mean()
+        mom = float(s.iloc[-1] - s.iloc[-11]) if len(s) > 11 else float("nan")
+        osc = [("RSI 14", f"{rsi:.1f}", "overbought (70+)" if rsi >= 70 else "oversold (30−)" if rsi <= 30 else "between 30 and 70"),
+               ("Stochastic %K 14", f"{stoch:.1f}", "overbought (80+)" if stoch >= 80 else "oversold (20−)" if stoch <= 20 else "between 20 and 80"),
+               ("CCI 20", _sg(cci, ".0f"), "above +100" if cci > 100 else "below −100" if cci < -100 else "between ±100"),
+               ("MACD 12 26", _sg(float(macd.iloc[-1]), f".{min(decimals, 4)}f"), "above its signal" if macd.iloc[-1] > sig_.iloc[-1] else "below its signal"),
+               ("Momentum 10", _sg(mom, f".{min(decimals, 4)}f"), "rising" if mom > 0 else "falling")]
+        with K.panel("technicals", "Technicals", context=f"on this chart's {interval} bars · price above {above} of {len(rows)} averages",
+                     help=("Where the last close stands against ten common moving averages, and where five common oscillators read. "
+                           "A description of the chart, not a forecast: Anumaan's own forecast is in the Forecast tab.")):
+            K.table(pd.DataFrame(rows), align_left=("Study", "Price"),
+                    tone={"Price": lambda x: "#089981" if str(x).startswith("above") else "#F23645"})
+            K.table(pd.DataFrame([dict(Oscillator=a, Value=b, Reading=r) for a, b, r in osc]), align_left=("Oscillator", "Reading"))

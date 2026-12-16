@@ -18,6 +18,10 @@
                    transform: translateY(-2px) rotate(45deg); margin: 0 9px 0 1px; transition: transform .12s; }
   tr.sec.shut td .car { transform: translateY(0) rotate(-45deg); }
   tr.sec td .n { float: right; font-weight: 400; letter-spacing: .04em; }
+  td .rm { display: none; float: right; width: 18px; height: 18px; margin: -1px -6px 0 4px; border: 0; border-radius: 4px; background: none;
+           font: 600 13px/18px Inter, system-ui, sans-serif; cursor: pointer; padding: 0; }
+  tr.row:hover td .rm { display: inline-block; }
+  @media (pointer: coarse) { td .rm { display: inline-block; } }
   td .desc { display: block; font: 10px/1.3 'JetBrains Mono', monospace; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; max-width: 100%; white-space: nowrap; }
   /* The narrowest phones (a 320px screen gives this frame 298px): four columns cut the prices ("25,349…") and the
      changes. The absolute change steps aside; Chg% carries the move, in its colour. */
@@ -36,8 +40,31 @@
   let shut = new Set();
   try { shut = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch (e) {}
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify([...shut])); } catch (e) {} };
+  // Sections new to this browser start folded when the page asks (sections added after the first list).
+  const SEEN = 'anumaan.watchlist.seen';
+  let seen = null;
+  try { seen = JSON.parse(localStorage.getItem(SEEN) || 'null'); } catch (e) {}
+  // My list: the viewer's own symbols, kept in this browser and handed to the page, which quotes them.
+  const MINE = 'anumaan.watchlist.mine';
+  let synced = false;
+  const pick = (value) => send('streamlit:setComponentValue', { value: Object.assign({ nonce: Date.now() + Math.random() }, value), dataType: 'json' });
   function render(args) {
     tk = args.tokens;
+    if (args.mylist === null || args.mylist === undefined) {
+      if (!synced) {
+        synced = true;
+        let mine = [];
+        try { mine = JSON.parse(localStorage.getItem(MINE) || '[]'); } catch (e) {}
+        if (Array.isArray(mine) && mine.length) { pick({ kind: 'mine', list: mine }); }
+      }
+    } else {
+      synced = true;
+      try { localStorage.setItem(MINE, JSON.stringify(args.mylist)); } catch (e) {}
+    }
+    const secs = [...new Set(args.rows.map(r => r.section))];
+    if (seen === null) seen = secs.filter(x => !(args.folded_first || []).includes(x));     // a first visit: the original sections count as known
+    secs.forEach(x => { if (!seen.includes(x)) { if ((args.folded_first || []).includes(x)) shut.add(x); seen.push(x); } });
+    keep(); try { localStorage.setItem(SEEN, JSON.stringify(seen)); } catch (e) {}
     document.body.style.color = tk.ink;
     const th = document.querySelectorAll('th'); th.forEach(x => { x.style.color = tk.quaternary; x.style.borderBottom = '1px solid ' + tk.line; x.style.background = tk.bg; });
     const tb = document.querySelector('tbody'); tb.innerHTML = '';
@@ -57,7 +84,7 @@
       const tr = document.createElement('tr'); tr.className = 'row';
       const col = r.pct > 0.005 ? tk.up : r.pct < -0.005 ? tk.down : tk.tertiary;
       const f = (x) => x === null ? '—' : Number(x).toLocaleString('en-US', { minimumFractionDigits: r.dec, maximumFractionDigits: r.dec }).replace('-', '\u2212');
-      tr.innerHTML = `<td><span class="sym">${r.sym}</span><span class="desc" style="color:${tk.quaternary}">${r.desc}</span></td>` +
+      tr.innerHTML = `<td>${r.mine ? `<button class="rm" title="Remove from My list" style="color:${tk.tertiary}">×</button>` : ''}<span class="sym">${r.sym}</span><span class="desc" style="color:${tk.quaternary}">${r.desc}</span></td>` +
         `<td style="color:${tk.ink}">${f(r.last)}</td><td style="color:${col}">${r.chg === null ? '—' : (r.chg >= 0 ? '+' : '') + f(r.chg)}</td>` +
         `<td style="color:${col}">${r.pct === null ? '—' : (r.pct >= 0 ? '+' : '') + r.pct.toFixed(2).replace('-', '\u2212') + '%'}</td>`;
       tr.title = r.sym + ' · ' + r.desc;
@@ -65,7 +92,10 @@
       if (r.active) { tr.style.background = tk.active; tr.style.boxShadow = 'inset 2px 0 0 ' + tk.accent; }
       tr.onmouseenter = () => { if (!r.active) tr.style.background = tk.hover; };
       tr.onmouseleave = () => { if (!r.active) tr.style.background = 'transparent'; };
-      tr.onclick = () => send('streamlit:setComponentValue', { value: { symbol: r.sym, nonce: Date.now() }, dataType: 'json' });
+      tr.onclick = (ev) => {
+        if (ev.target.closest('.rm')) { pick({ kind: 'remove', symbol: r.open || r.sym }); return; }
+        pick({ kind: 'open', symbol: r.open || r.sym });
+      };
       tb.appendChild(tr);
     });
     // A long symbol (NIFTY_MICROCAP250) steps its type down to fit its column before it is cut.

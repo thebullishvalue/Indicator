@@ -12,6 +12,45 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.6.0] — 2026-12-16 — *Tools and instruments*
+### Added
+- **Drawing rail.** Down the chart's left edge: trend line, ray, parallel channel, horizontal line and ray,
+  vertical line, rectangle, Fibonacci retracement, long and short position, measure and text, with a magnet
+  that snaps to the bar's open, high, low or close, hide, undo and remove all. Click once per point or press
+  and drag. A selected drawing shows handles to reshape it and a bar to set its colour and width, edit its text
+  or delete it. A position opens with its stop at the forward cone's stop (3% away while the cone warms up)
+  and its target at 2R, and reads out both as percentages and the ratio. Drawings are kept per symbol in the
+  browser, at their dates and prices, across intervals. Keys: Alt+T, Alt+H, Alt+J, Alt+V, Alt+F, Alt+Shift+R,
+  Shift+drag to measure, Escape, Delete, Ctrl/Cmd+Z. On a phone the rail folds behind a pen in the chart strip.
+- **Chart strip.** Six chart types (candles, hollow candles, bars, Heikin Ashi, line, area), the range presets
+  1D 5D 1M 3M 6M YTD 1Y 5Y All, go to a date (Alt+G), a PNG snapshot with the symbol and interval on it, and
+  full screen (Shift+F).
+- **Thirteen indicators.** Overlays: moving average (SMA, EMA, WMA, RMA on any source), Bollinger Bands,
+  Donchian and Keltner channels, Supertrend, Parabolic SAR. In their own panes: RSI, MACD, Stochastic, ATR,
+  ADX with ±DI, OBV, CCI. Each has a legend line with its values at the crosshair and controls to hide it,
+  change its inputs and colour, or remove it; the set is kept in the browser.
+- **Price scale: Percent and Indexed to 100**, beside regular and logarithmic.
+- **Symbol search.** A dialog that finds any stock, fund, index, future, currency or coin Yahoo carries by name
+  or ticker, filtered by kind; NSE and BSE listings open under their exchange prefix.
+- **Compare.** Up to four symbols over the price, rebased to its close at the first bar in view, with each one's
+  change over the view in the legend; bars matched by date, or by instant intraday.
+- **My list.** The bookmark in the toolbar adds the symbol to a section of your own at the top of the watchlist;
+  × takes it off. Kept in the browser.
+- **Watchlist sections.** Sectors (eleven Nifty sector indices), the S&P 500, Nasdaq 100, Dow and VIX, World
+  (Nikkei, Hang Seng, FTSE, DAX), natural gas, copper and platinum, Forex (EURUSD, GBPUSD, USDJPY, EURINR) and
+  ETH, SOL and XRP. The new sections open folded the first time.
+- **Overview tab.** Performance over 1W, 1M, 3M, 6M, YTD, 1Y, 3Y and 5Y; key statistics (valuation, income,
+  ownership) for stocks and funds, in crore for Indian figures and in the company's reporting currency for its
+  statements; the company profile; and technicals, ten moving averages and five oscillators read on this
+  chart's bars. When Yahoo refuses its quote summary the few figures it always serves are shown, and the panel
+  says so.
+
+### Changed
+- The chart frame is 796px tall on a desktop (676 tablet, 580 phone) to hold the strip.
+- Search, compare, My list and refresh are icon buttons in the toolbar's last group.
+
+---
+
 ## [Terminal 1.5.6] — 2026-12-16 — *Checkbox on the line*
 ### Fixed
 - **A checkbox's box sits level with its option.** Streamlit sets the box 4px under the top of its label,

@@ -118,11 +118,14 @@ from pathlib import Path as _Path  # noqa: E402
 _WATCH = _components.declare_component("anumaan_watchlist", path=str(_Path(__file__).parent / "static" / "watchlist"))
 
 
-def watchlist(rows: list[dict], tokens: dict, cap: int = 420, key: str = "watchlist"):
-    """rows: [{sym, desc, last, chg, pct, dec, section, active}], grouped by section in order; cap: the most height it
-    takes before it scrolls. A section's header folds it.
-    Returns {symbol, nonce} for the row last clicked, or None."""
-    return _WATCH(rows=rows, tokens=tokens, cap=cap, key=key, default=None)
+def watchlist(rows: list[dict], tokens: dict, cap: int = 420, key: str = "watchlist", mylist: list | None = None,
+              folded_first: list | None = None):
+    """rows: [{sym, desc, last, chg, pct, dec, section, active, open?, mine?}], grouped by section in order; cap: the most
+    height it takes before it scrolls. A section's header folds it; sections in folded_first start folded in a browser
+    that has not seen them. mylist: My list as the page holds it, which the component keeps in the browser; None while
+    the page has not heard it yet, and the component then sends what the browser holds.
+    Returns the last action, {kind: open | remove | mine, symbol | list, nonce}, or None."""
+    return _WATCH(rows=rows, tokens=tokens, cap=cap, key=key, default=None, mylist=mylist, folded_first=folded_first or [])
 
 
 def table(df, *, fmt: dict | None = None, tone: dict | None = None, mark: int | None = None, align_left: tuple = (),

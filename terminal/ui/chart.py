@@ -197,19 +197,21 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
 NAN_ = float("nan")
 
 
-def html(p: dict, tokens: dict, title: dict, height: int = 760) -> str:
+def html(p: dict, tokens: dict, title: dict, height: int = 796) -> str:
     js = (STATIC / "lightweight-charts.standalone.production.js").read_text(encoding="utf-8")
-    app = (STATIC / "chart.js").read_text(encoding="utf-8")
+    app = "\n".join((STATIC / n).read_text(encoding="utf-8") for n in ("chart.js", "tools.js", "studies.js"))
     css = (STATIC / "chart.css").read_text(encoding="utf-8")
     data = json.dumps(_clean(dict(p=p, tokens=tokens, title=title, height=height)), allow_nan=False, default=_json_default)
     root = (f":root{{--axis:{tokens['axis']};--ink:{tokens['ink']};--mono:{tokens['monoFont']};--sans:{tokens['font']};"
             f"--panel:{tokens['panel']};--panel-edge:{tokens['panelEdge']};--accent:{tokens['accent']};"
-            f"--accent-fill:{tokens['accentFill']};--hover:{tokens['hover']};--menu-bg:{tokens['menuBg']};}}"
+            f"--accent-fill:{tokens['accentFill']};--hover:{tokens['hover']};--menu-bg:{tokens['menuBg']};--bg:{tokens['bg']};"
+            f"--border:{tokens['border']};}}"
             f" body{{background:{tokens['bg']};}}")
     fonts = ("<link rel='preconnect' href='https://fonts.googleapis.com'><link rel='stylesheet' "
              "href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap'>")
     return (f"<!doctype html><html><head><meta charset='utf-8'>{fonts}<style>{root}{css}</style></head><body>"
-            f"<div id='wrap'><div id='chart'></div></div>"
+            f"<div id='frame'><div id='strip'></div><div id='body'><div id='rail'></div>"
+            f"<div id='wrap'><div id='chart'></div></div></div></div>"
             f"<script>{js}</script><script>window.ANUMAAN={data};</script><script>{app}</script></body></html>")
 
 
