@@ -1319,11 +1319,12 @@ with rail:
                    ("As of", as_of_txt or "—", "kv-p")])
 
 # ── bottom panel ───────────────────────────────────────────────────────────
-# Two desks. Anumaan's: what do I do now, how far can it go, has it been honest here, what fired. The security's: what
-# it is, what the business earns and owes, how it moves, what is being said and what is due, and the numbers themselves.
-run.step(95, "Drawing the Desk", "plan · forecast · audit · signals · overview · financials · risk · news · data")
+# Two desks, the security's first. The security's: what it is, what the business earns and owes, how it moves, what is
+# being said and what is due, and the numbers themselves. Anumaan's: what do I do now, how far can it go, has it been
+# honest here, what fired.
+run.step(95, "Drawing the Desk", "overview · financials · risk · news · data · plan · forecast · audit · signals")
 with st.container(key="desk"):
-    tabs = st.tabs(["Plan", "Forecast", "Audit", "Signals", "Overview", "Financials", "Risk", "News", "Data"])
+    tabs = st.tabs(["Overview", "Financials", "Risk", "News", "Data", "Plan", "Forecast", "Audit", "Signals"])
 # The Overview's inputs: daily bars for performance (whatever the interval), and Yahoo's statistics for stocks and funds.
 kind_q = (meta.get("instrumentType") or "").upper()
 fund, fund_state = {}, "none"
@@ -1410,10 +1411,10 @@ def _news():
             acts = None
     DK.news(items, acts, stm.get("earnings") if stm else None, last, meta.get("currency") or "", tok, name)
 # Each tab draws on its own: one that fails says so in its place, and the others still draw.
-for tab, draw in zip(tabs, (lambda: PN.plan(e, vp, df, decimals, meta.get("currency") or "", intraday, tok),
+for tab, draw in zip(tabs, (_overview, _financials, _risk, _news, lambda: DK.data(df, e, decimals, intraday, name, ss.tf, tok),
+                            lambda: PN.plan(e, vp, df, decimals, meta.get("currency") or "", intraday, tok),
                             lambda: PN.forecast(e, df, tok, decimals), lambda: PN.audit(e, df, tok),
-                            lambda: PN.events(e, df, intraday, decimals), _overview, _financials, _risk, _news,
-                            lambda: DK.data(df, e, decimals, intraday, name, ss.tf, tok))):
+                            lambda: PN.events(e, df, intraday, decimals))):
     with tab:
         try:
             draw()

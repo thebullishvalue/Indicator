@@ -12,6 +12,11 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.4] — 2026-12-16
+### Changed
+- **The bottom panel opens on the security.** Overview, Financials, Risk, News and Data come first, then a rule, then
+  Anumaan's Plan, Forecast, Audit and Signals. The panel opens on Overview.
+
 ## [Terminal 1.9.3] — 2026-12-16
 ### Changed
 - **The toolbar's controls are one track.** Search, compare, layout, alerts, workspace, My list, refresh and settings
