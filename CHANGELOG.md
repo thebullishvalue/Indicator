@@ -12,6 +12,17 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.9] — 2026-12-16 — *Whole words on a button*
+### Fixed
+- **A button keeps its words whole.** A button's label broke anywhere once its column was narrower than one of
+  its words, so a squeezed row could read "REFRES / H", "POSITI / ONS" or "BANKNI / FTY" (the Symbol search picks, fixed in
+  1.9.8 by their own layout, are now covered for every row and dialog). A label now breaks only between words;
+  a column holding a button may still shrink, but never below that button's longest word, and when a word
+  cannot fit, the row wraps instead of squeezing it. The rule sits in the family's shared block, measured
+  under every app's theme at 320, 390, 834 and 1024px in Paper and Slate.
+
+---
+
 ## [Terminal 1.9.8] — 2026-12-16 — *Whole words on a phone*
 ### Fixed
 - **Symbol search's watchlist picks keep their tickers whole.** Four fixed columns broke "NIFTY", "BANKNIFTY" and
