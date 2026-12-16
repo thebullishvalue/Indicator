@@ -333,19 +333,29 @@ def _seasonality(c: pd.Series, tok: dict) -> None:
     z = grid.values[::-1]
     with K.panel("risk-season", "Seasonality", context=f"monthly returns · {yrs[-1]}–{yrs[0]}",
                  help="Each month's return, by year. The last two rows: the average month, and how often that month closed higher."):
-        text = [["" if _na(v) else f"{100 * v:+.1f}".replace("-", "−") for v in row] for row in z]
-        zz = np.vstack([z, [avg.values], [np.full(12, np.nan)]])
-        tt = text + [[f"{100 * v:+.1f}".replace("-", "−") if not _na(v) else "" for v in avg.values]] + [[f"{100 * v:.0f}% up" if not _na(v) else "" for v in up.values]]
-        ys = yrs + ["Average", "Up"]
+        # An HTML table, not a chart: it reads at any width (a phone scrolls it sideways with the year pinned, as every
+        # table here does), its numbers stay crisp, and Paper and Slate restyle it. A cell's fill is the chart's up or
+        # down colour, deeper as the month's return nears the 95th percentile of the grid.
         lim = float(np.nanpercentile(np.abs(z), 95)) if np.isfinite(z).any() else 0.05
-        fig = go.Figure(go.Heatmap(z=zz, x=MONTHS, y=ys, text=tt, texttemplate="%{text}", textfont=dict(size=10, family="JetBrains Mono"),
-                                   zmin=-lim, zmax=lim, zmid=0, showscale=False, xgap=2, ygap=2,
-                                   colorscale=[[0, "rgba(242,54,69,0.75)"], [0.5, "rgba(128,128,128,0.06)"], [1, "rgba(8,153,129,0.75)"]],
-                                   customdata=[[f"{mo} {y}" for mo in MONTHS] for y in ys], hovertemplate="%{customdata}: %{text}<extra></extra>"))
-        fig.update_layout(**dict(_fig(tok, 28 * len(ys) + 30), hovermode="closest"))
-        fig.update_yaxes(autorange="reversed", type="category", showgrid=False)
-        fig.update_xaxes(side="top", showgrid=False)
-        _chart(fig)
+        lim = lim if lim > 0 else 0.05
+
+        def cell(v, cls=""):
+            if _na(v):
+                return f'<td class="{cls}">·</td>'
+            share = min(abs(v) / lim, 1.0)
+            col = tok["candleUp"] if v > 0 else tok["candleDown"]
+            fill = f"color-mix(in srgb, {col} {round(6 + 50 * share)}%, transparent)"
+            txt = "0.0" if abs(100 * v) < 0.05 else f"{100 * v:+.1f}".replace("-", "−")
+            return f'<td class="{cls}" style="background:{fill}" title="{100 * v:+.2f}%">{txt}</td>'
+        head = '<th class="l">Year</th>' + "".join(f"<th>{m_}</th>" for m_ in MONTHS)
+        rows = [f'<tr><td class="l">{y}</td>{"".join(cell(v) for v in row)}</tr>' for y, row in zip(yrs, z)]
+        rows.append('<tr class="ss-gap"><td colspan="13"></td></tr>')
+        rows.append('<tr class="ss-avg"><td class="l">Average</td>' + "".join(cell(v) for v in avg.values) + "</tr>")
+        rows.append('<tr class="ss-up"><td class="l">Up</td>' + "".join(
+            "<td>·</td>" if _na(v) else f'<td title="{int(round(v * grid[i + 1].notna().sum()))} of {int(grid[i + 1].notna().sum())} years">{100 * v:.0f}%</td>'
+            for i, v in enumerate(up.values)) + "</tr>")
+        st.markdown(f'<div class="t-table t-season"><table><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>',
+                    unsafe_allow_html=True)
 
 
 # ═══ NEWS ═══════════════════════════════════════════════════════════════════

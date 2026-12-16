@@ -12,6 +12,20 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.6] — 2026-12-16
+### Fixed
+- **Overview opens for every instrument.** Indices, futures, currencies, coins and funds without Yahoo statistics no
+  longer fail with "name 'fund_kept' is not defined"; the panel draws its returns and technicals as before.
+- **Dividend yield in the right units.** Yahoo gives the yield in per cent for some names and as a fraction for
+  others; RELIANCE's 0.47% read as 47.00%. The yield is now read as per cent, with the trailing yield as a fallback.
+
+### Changed
+- **Seasonality is a table.** Monthly returns sit in a coloured grid, years down and months across, with an average
+  row and the share of up years under it. Every cell is readable on a phone, which scrolls the grid sideways instead
+  of squeezing it, and the exact return shows on hover.
+- **Key statistics say where they come from.** Beta reads "Yahoo, 5Y monthly", against the desk's own 2-year weekly
+  beta in Risk, and revenue growth reads "quarter on year".
+
 ## [Terminal 1.9.5] — 2026-12-16
 ### Changed
 - **Symbol search sits in the symbol field**, at its right end, where a search belongs, instead of first among the

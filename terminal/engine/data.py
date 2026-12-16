@@ -574,7 +574,7 @@ def fundamentals(ticker: str) -> dict:
         except Exception:
             pass
     keep = ("longName", "sector", "industry", "fullTimeEmployees", "website", "country", "longBusinessSummary", "marketCap",
-            "enterpriseValue", "trailingPE", "forwardPE", "priceToBook", "trailingEps", "forwardEps", "dividendYield", "payoutRatio",
+            "enterpriseValue", "trailingPE", "forwardPE", "priceToBook", "trailingEps", "forwardEps", "dividendYield", "trailingAnnualDividendYield", "dividendRate", "payoutRatio",
             "beta", "averageVolume", "averageVolume10days", "sharesOutstanding", "heldPercentInsiders", "heldPercentInstitutions",
             "profitMargins", "operatingMargins", "returnOnEquity", "returnOnAssets", "revenueGrowth", "earningsGrowth", "totalRevenue",
             "debtToEquity", "currentRatio", "bookValue", "fiftyDayAverage", "twoHundredDayAverage", "quoteType", "currency",

@@ -656,16 +656,20 @@ def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str,
                 fcur = fund.get("financialCurrency") or cur              # statements: the currency the company reports in
                 fin = lambda x: _big(x, fcur) + ("" if _na(x) or fcur == cur else f" {fcur}")
                 pct = lambda x: "—" if _na(x) else f"{100 * x:.2f}%"
-                dy = fund.get("dividendYield")
+                # Yahoo's dividendYield is in percent (0.47 is 0.47%), the figure its own page shows; its trailing
+                # annual yield is a fraction (0.0047), counts special dividends and is 0 for some listings, so it only
+                # stands in. Guessing the unit from the size of the number read RELIANCE's 0.47% as 47%.
+                tdy, dy = fund.get("trailingAnnualDividendYield"), fund.get("dividendYield")
+                dy_txt = f"{dy:.2f}%" if not _na(dy) else f"{100 * tdy:.2f}%" if not _na(tdy) and tdy > 0 else "—"
                 rows = [("Market cap", _big(fund.get("marketCap"), cur)), ("Enterprise value", _big(fund.get("enterpriseValue"), cur)),
                         ("P/E (TTM)", _sg(fund.get("trailingPE")).lstrip("+") if fund.get("trailingPE") else "—"),
                         ("Forward P/E", f"{fund['forwardPE']:.2f}" if fund.get("forwardPE") else "—"),
                         ("Price / book", f"{fund['priceToBook']:.2f}" if fund.get("priceToBook") else "—"),
                         ("EPS (TTM)", f"{fund['trailingEps']:,.2f}" if fund.get("trailingEps") is not None else "—"),
-                        ("Dividend yield", "—" if dy is None else f"{dy:.2f}%" if dy > 0.5 or dy == 0 else f"{100 * dy:.2f}%"),
-                        ("Beta", f"{fund['beta']:.2f}" if fund.get("beta") is not None else "—"),
+                        ("Dividend yield", dy_txt),
+                        ("Beta · Yahoo, 5Y monthly", f"{fund['beta']:.2f}" if fund.get("beta") is not None else "—"),
                         ("Revenue (TTM)", fin(fund.get("totalRevenue"))), ("Profit margin", pct(fund.get("profitMargins"))),
-                        ("Return on equity", pct(fund.get("returnOnEquity"))), ("Revenue growth", pct(fund.get("revenueGrowth"))),
+                        ("Return on equity", pct(fund.get("returnOnEquity"))), ("Revenue growth · quarter on year", pct(fund.get("revenueGrowth"))),
                         ("Debt / equity", f"{fund['debtToEquity'] / 100:.2f}" if fund.get("debtToEquity") is not None else "—"),
                         ("Held by institutions", pct(fund.get("heldPercentInstitutions"))),
                         ("Average volume", _big(fund.get("averageVolume"))),

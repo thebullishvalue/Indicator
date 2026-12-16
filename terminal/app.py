@@ -1329,7 +1329,7 @@ with st.container(key="desk"):
     tabs = st.tabs(["Overview", "Financials", "Risk", "News", "Data", "Plan", "Forecast", "Audit", "Signals"])
 # The Overview's inputs: daily bars for performance (whatever the interval), and Yahoo's statistics for stocks and funds.
 kind_q = (meta.get("instrumentType") or "").upper()
-fund, fund_state = {}, "none"
+fund, fund_state, fund_kept = {}, "none", None
 if kind_q in ("EQUITY", "ETF", "MUTUALFUND"):
     try:
         fund, fund_state = load_fundamentals(ticker), "ok"
@@ -1337,7 +1337,6 @@ if kind_q in ("EQUITY", "ETF", "MUTUALFUND"):
         fund, fund_state = (exc.args[1] if len(exc.args) > 1 else {}), "failed"
     except Exception:
         fund, fund_state = {}, "failed"
-    fund_kept = None
     if fund_state == "failed":    # Yahoo refused: the last good copy from the store, with the live quote's numbers over it
         kept, fund_kept = last_good("fundamentals", ticker)
         if kept:
