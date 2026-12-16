@@ -426,8 +426,33 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
     box-shadow: inset 2px 0 0 var(--accent), 1px 0 0 var(--line-faint); }
 }
 
-/* the Overview's eight performance cards share one row on a desktop */
+/* eight cards share one row on a desktop: the Overview's performance, the Financials' latest period, the Risk figures */
 @media (min-width: 1101px) {
-  .st-key-kpi-overview [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; }
-  .st-key-kpi-overview [data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0 !important; }
+  .st-key-kpi-overview [data-testid="stHorizontalBlock"], .st-key-kpi-fin [data-testid="stHorizontalBlock"],
+  .st-key-kpi-risk [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; }
+  .st-key-kpi-overview [data-testid="stColumn"], .st-key-kpi-fin [data-testid="stColumn"],
+  .st-key-kpi-risk [data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0 !important; }
 }
+.st-key-kpi-fin .metric-card h2, .st-key-kpi-risk .metric-card h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the bottom panel's two desks: Anumaan's four tabs, a rule, then the security's five */
+.st-key-desk [data-baseweb="tab-list"] button[data-baseweb="tab"]:nth-of-type(5) { margin-left: 17px; position: relative; overflow: visible; }
+.st-key-desk [data-baseweb="tab-list"] button[data-baseweb="tab"]:nth-of-type(5)::before {
+  content: ""; position: absolute; left: -11px; top: 28%; height: 44%; border-left: 1px solid var(--line); }
+
+/* Financials: the period switch sits above the cards */
+.st-key-fin_ctl { margin-bottom: -2px; }
+
+/* News: the headlines */
+.t-news { padding: 2px 0; }
+.t-news .nw { padding: 12px 16px; border-bottom: 1px solid var(--line-faint); }
+.t-news .nw:last-child { border-bottom: 0; }
+.t-news .nw-t { font: 500 var(--fs-sm)/1.4 var(--sans); color: var(--ink); }
+.t-news .nw-t a { color: var(--ink); text-decoration: none; }
+.t-news .nw-t a:hover { color: var(--accent); text-decoration: underline; }
+.t-news .nw-m { margin-top: 4px; font: 500 var(--fs-xs)/1.3 var(--mono); color: var(--ink-tertiary); }
+.t-news .nw-s { margin-top: 6px; font-size: var(--fs-xs); line-height: 1.5; color: var(--ink-secondary);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Data: the downloads sit inside the panel's padding */
+.st-key-data_dl { padding: 12px 16px 4px; }

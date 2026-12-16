@@ -11,6 +11,12 @@
     .forEach(k => { p[k] = U(p[k]); });
   Object.keys(p.trails).forEach(k => { p.trails[k] = U(p.trails[k]); });
   const LW = LightweightCharts;
+  // ── replay's cut: every series indexed by bar is fed through feed(), so replay can show the bars up to one bar and
+  // leave the rest as whitespace. The time scale keeps every bar's slot, so bar indices, drawings and the view hold.
+  let cut = null;                                   // null: every bar; k: bars 0..k
+  const fed = new Map();
+  const clip = (data) => cut === null ? data : data.map((d, i) => (i <= cut ? d : { time: d.time }));
+  function feed(sr, data) { fed.set(sr, data); sr.setData(clip(data)); return sr; }
   const el = document.getElementById('chart');
   el.style.height = '100%';                 // the frame's height is set by the page; the strip above takes its share
   const dec = p.decimals;
@@ -56,16 +62,16 @@
   let candles = null;
   const attachers = [];
   function buildMain(type) {
-    if (candles) chart.removeSeries(candles);
+    if (candles) { fed.delete(candles); chart.removeSeries(candles); }
     const up = K.candleUp, dn = K.candleDown;
     if (type === 'bars') {
       candles = chart.addSeries(LW.BarSeries, Object.assign({ upColor: up, downColor: dn, thinBars: false }, pf), 0);
-      candles.setData(p.bars.concat(whitespace));
+      feed(candles, p.bars.concat(whitespace));
     } else if (type === 'line' || type === 'area') {
       candles = type === 'line'
         ? chart.addSeries(LW.LineSeries, Object.assign({ color: K.accent, lineWidth: 2 }, pf), 0)
         : chart.addSeries(LW.AreaSeries, Object.assign({ lineColor: K.accent, lineWidth: 2, topColor: K.accentFill.replace(/[\d.]+\)$/, '0.32)'), bottomColor: K.accentFill.replace(/[\d.]+\)$/, '0.0)') }, pf), 0);
-      candles.setData(p.bars.map(b => ({ time: b.time, value: b.close })).concat(whitespace));
+      feed(candles, p.bars.map(b => ({ time: b.time, value: b.close })).concat(whitespace));
     } else {
       candles = chart.addSeries(LW.CandlestickSeries, Object.assign({ upColor: up, downColor: dn, borderVisible: type === 'hollow', borderUpColor: up, borderDownColor: dn,
         wickUpColor: up, wickDownColor: dn }, pf), 0);
@@ -74,7 +80,7 @@
         const c = i && b.close < p.bars[i - 1].close ? dn : up;      // colour by the close against the last; hollow when it closed up on its open
         return Object.assign({}, b, b.close >= b.open ? { color: 'rgba(0,0,0,0)', borderColor: c, wickColor: c } : { color: c, borderColor: c, wickColor: c });
       });
-      candles.setData(data.concat(whitespace));
+      feed(candles, data.concat(whitespace));
     }
     attachers.forEach(f => f(candles));
   }
@@ -83,14 +89,14 @@
   let vol = null;
   if (p.showVolume) {
     vol = chart.addSeries(LW.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false }, 0);
-    vol.setData(p.vols);
+    feed(vol, p.vols);
     chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 }, visible: false });
   }
 
   const quiet = { lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
   const addLine = (data, color, opts = {}) => {
     const sr = chart.addSeries(LW.LineSeries, Object.assign({ color, lineWidth: 1 }, quiet, opts), opts.pane || 0);
-    sr.setData(data);
+    feed(sr, data);
     return sr;
   };
   addLine(p.landU, p.landColor);
@@ -100,7 +106,34 @@
   addLine(p.midl, p.midColor);
   if (p.trails.vah) { addLine(p.trails.vah, p.trailVA); addLine(p.trails.val, p.trailVA); addLine(p.trails.poc, p.trailPOC); }
   addLine(p.vwap, p.vwapColor);
-  onMain((s) => { if (p.markers.length) LW.createSeriesMarkers(s, p.markers); });
+  // the script's marks, and in replay the paper trades' (replay.js); in replay only the marks up to the replay bar
+  let markersApi = null, extraMarkers = [];
+  const markersNow = () => {
+    const tc = cut === null ? Infinity : p.times[cut];
+    return p.markers.filter(m => m.time <= tc).concat(extraMarkers).sort((a, b) => a.time - b.time);
+  };
+  onMain((s) => { markersApi = LW.createSeriesMarkers(s, markersNow()); });
+
+  // the forward cone as the script would have drawn it standing on bar t (replay)
+  let coneCache = [null, null];
+  function coneAt(t) {
+    const cs = p.coneSeries;
+    if (!cs || t === null || t === undefined || !cs.ok[t] || cs.sig[t] === null || cs.stopL[t] === null || cs.stopS[t] === null) return { on: false };
+    if (coneCache[0] === t) return coneCache[1];
+    const Hh = cs.H, sig = cs.sig[t], qU = cs.qU[t], qD = cs.qD[t], cl = p.c[t], segs = [];
+    for (let i = 1; i <= Hh; i++) {
+      const w0 = sig * Math.sqrt(i - 1), w1 = sig * Math.sqrt(i);
+      segs.push([t + i - 1, cl * Math.exp(qU * w0), t + i, cl * Math.exp(qU * w1)]);
+      segs.push([t + i - 1, cl * Math.exp(-qD * w0), t + i, cl * Math.exp(-qD * w1)]);
+    }
+    const stopL = cs.stopL[t], stopS = cs.stopS[t];
+    const out = { on: true, segs, color: cs.color, stopL, stopS, x0: t, x1: t + Hh, stopLc: cs.stopLc, stopSc: cs.stopSc,
+      topY: Math.max(stopS, cs.upper[t] ?? stopS), botY: Math.min(stopL, cs.lower[t] ?? stopL), tagX: t + Math.min(Hh, 10), tagC: cs.tagC,
+      topTxt: 'short stop ' + fmtPx(stopS), botTxt: 'long stop ' + fmtPx(stopL) };
+    coneCache = [t, out];
+    return out;
+  }
+  const NO_PROFILE = { boxes: [], lines: [], tags: [] };
 
   // ── drawings: the profile, its levels and tags, the cone and the stops ──
   class Drawing {
@@ -109,7 +142,7 @@
     detached() {}
     updateAllViews() {}
     autoscaleInfo() {
-      const cn = this.spec.cone;
+      const cn = cut === null ? this.spec.cone : coneAt(cut);
       if (this.z === 'top' && cn && cn.on) return { priceRange: { minValue: cn.botY, maxValue: cn.topY } };
       return null;
     }
@@ -159,7 +192,8 @@
     }
     draw(ctx) {
       this.ctx = ctx;
-      const sp = this.spec;
+      // in replay the profile, its levels and tags are hidden (they are the last bar's), and the cone is the replay bar's
+      const sp = cut === null ? this.spec : { profile: NO_PROFILE, cone: coneAt(cut) };
       if (this.z === 'bottom') {                       // the value-area band sits beneath the candles
         (sp.profile.boxes || []).filter(b => b.kind === 'va').forEach(b => this.box(b));
         return;
@@ -193,11 +227,11 @@
     if (p.tapes) {
       [['tT', 'tT'], ['tL', 'tL'], ['tR', 'tR'], ['tM', 'tM']].forEach(([k]) => {
         const sr = chart.addSeries(LW.HistogramSeries, Object.assign({ base: p.tapeBase[k] }, quiet, { priceFormat: { type: 'price', precision: 2, minMove: 0.01 } }), P1);
-        sr.setData(p[k]);
+        feed(sr, p[k]);
       });
     }
     pane1Series = chart.addSeries(LW.HistogramSeries, Object.assign({ base: 0 }, quiet, { priceFormat: { type: 'price', precision: 2, minMove: 0.01 } }), P1);
-    pane1Series.setData(p.cols);
+    feed(pane1Series, p.cols);
     addLine(p.bandU, p.bandColor, { pane: P1 });
     addLine(p.bandD, p.bandColor, { pane: P1 });
     pane1Series.createPriceLine({ price: 0, color: p.zeroColor, lineWidth: 1, lineStyle: LW.LineStyle.Dotted, axisLabelVisible: false, title: '' });
@@ -208,6 +242,7 @@
       paneViews() {
         const self = this;
         return [{ zOrder: () => 'top', renderer: () => ({ draw: (t) => t.useMediaCoordinateSpace(({ context: ctx }) => {
+          if (cut !== null) return;                 // the tapes' words are the last bar's
           self.tags.forEach(g => {
             const x = self.c.timeScale().logicalToCoordinate(g.x), y = self.s.priceToCoordinate(g.y);
             if (x === null || y === null) return;
@@ -259,7 +294,8 @@
   const prevClose = (i) => (i > 0 ? p.bars[i - 1].close : p.bars[i].open);
   const byTime = new Map(p.bars.map((b, i) => [b.time, i]));
   function paintLegend(i) {
-    if (i === undefined || i === null || i < 0) i = p.bars.length - 1;
+    if (i === undefined || i === null || i < 0) i = cut === null ? p.bars.length - 1 : cut;
+    if (cut !== null && i > cut) i = cut;           // in replay nothing after the replay bar is shown
     const b = p.bars[i];
     if (!b) return;
     const ch = b.close - prevClose(i), pc = ch / prevClose(i) * 100;
@@ -304,8 +340,9 @@
   new ResizeObserver(() => { sizePanes(); placePaneLegend(); fitLegend(); }).observe(el);
 
   // ── the table (off by default) ─────────────────────────────────────────
+  let tableEl = null;
   if (p.tableOn && p.table.length) {
-    const tb = mk('ptable ' + p.tablePos.toLowerCase().replace(' ', '-'), wrapEl);
+    const tb = tableEl = mk('ptable ' + p.tablePos.toLowerCase().replace(' ', '-'), wrapEl);
     tb.innerHTML = p.table.map(r => `<div class="tr" title="${r.tip.replace(/"/g, '&quot;')}"><span class="tk">${r.key}</span>` +
       `<span class="tv" style="color:${r.color}">${r.value}</span></div>`).join('');
   }
@@ -441,10 +478,26 @@
     window.addEventListener('keydown', onKey);
   } catch (e) { /* a page that is not ours: no shortcut */ }
 
+  // ── replay: show the bars up to bar k (null: all of them) ──────────────
+  const cutListeners = [];
+  function setCut(k) {
+    cut = k === null || k === undefined ? null : Math.max(0, Math.min(p.bars.length - 1, Math.round(k)));
+    coneCache = [null, null];
+    fed.forEach((data, sr) => { try { sr.setData(clip(data)); } catch (e) { fed.delete(sr); } });
+    if (markersApi) markersApi.setMarkers(markersNow());
+    if (tableEl) tableEl.style.display = cut === null ? '' : 'none';
+    paintLegend();
+    cutListeners.forEach(f => { try { f(cut); } catch (e) { /* a listener's own trouble */ } });
+  }
+
   // ── what the strip (studies.js) and the drawing tools (tools.js) build on ──
   window.AN = {
     LW, chart, K, p, title, el, wrapEl, mk, fmtPx, fmtVol, legend: leg0, paneLegend: leg1, home, later,
     getMain: () => candles, onMain,
+    feed, unfeed: (sr) => fed.delete(sr), setCut, cut: () => cut, onCut: (f) => cutListeners.push(f),
+    lastIndex: () => (cut === null ? p.bars.length - 1 : cut), coneAt, coneNow: () => (cut === null ? p.cone : coneAt(cut)),
+    setExtraMarkers: (m) => { extraMarkers = m || []; if (markersApi) markersApi.setMarkers(markersNow()); },
+    paintLegend: () => paintLegend(),
     sizePanes: () => { sizePanes(); placePaneLegend(); requestAnimationFrame(() => requestAnimationFrame(placePaneLegend)); },
     type: () => chartType,
     setType: (t) => { chartType = t; try { localStorage.setItem(TYPE_KEY, t); } catch (e) { /* blocked */ } buildMain(t); later(); },

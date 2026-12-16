@@ -12,6 +12,45 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.7.0] — 2026-12-16 — *Replay and the security desk*
+### Added
+- **Bar replay.** Replay in the chart strip, then click or tap a bar: the chart shows the bars up to it and steps
+  forward one at a time or plays at 1, 2, 5, 10 or 20 bars a second (Shift+→, Shift+←, Shift+↓). Everything drawn
+  bar by bar follows the replay bar: candles, volume, the Anumaan pane and tapes, the script's lines and marks, the
+  indicators and compare lines, and the status lines. The script is causal, so a replay shows what it showed then.
+  With the cone on, the cone and its stops are the replay bar's (the payload now carries the cone's inputs on every
+  bar). The profile, its levels and tags, the tapes' words and the table belong to the last bar and are hidden in a
+  replay. Paper trades: Buy, Sell and Flat fill at the replay bar's close, are marked on the chart, show a price
+  line and running return, and are tallied (trades, won, compounded return); once one is placed the replay only
+  moves forward.
+- **Financials tab.** Income statement, balance sheet and cash flow, annual or quarterly, newest first: revenue,
+  gross, operating and net profit with their margins, EBITDA, EPS, growth on the same period a year before (found by
+  date, as Yahoo skips a quarter now and then), assets, liabilities, equity, debt, cash, net debt, book value a
+  share, operating and free cash flow, capex, dividends and buybacks. Negatives in parentheses, as filed; Indian
+  figures in crore. Eight cards for the latest period, revenue and profit charted, and the earnings record (estimate,
+  reported, surprise) with the next date. Where Yahoo files no EPS line, net income over shares, and labelled so.
+- **Risk tab.** Volatility over 20 days, 1 year and 5 years; the drawdown now and the 5-year worst; historical value at
+  risk and expected shortfall at 95% and 99%, over 1 day and over overlapping 10-day returns; the drawdown and
+  realised volatility charted; the spread of daily returns against a normal curve with skew and kurtosis; beta and
+  correlation against Nifty 50 (S&P 500 for symbols outside India) and the compared symbols, on two years of weekly
+  returns, because daily closes in different time zones are not simultaneous (Nifty against the S&P 500 read 0.00 on
+  same-day returns and 0.23 a day apart); and monthly seasonality over ten years with each month's average and how
+  often it rose.
+- **News tab.** Yahoo's latest headlines with source, age and summary; a calendar of the next and last earnings, the
+  last dividend and the trailing year's dividends with their yield, and the last split; the dividend history with
+  each change, and every split.
+- **Data tab.** The last 120 bars with the surprise, exposure, risk, cone and stops beside each, and two downloads:
+  every bar with Anumaan's series, or the bars alone, as CSV.
+
+### Changed
+- **One interval control.** The chart strip's row of ranges (1D to All) read as a second interval bar beside the
+  toolbar's. The ranges now sit in one **Range** menu with go to a date (Alt+G); the interval is chosen only in the
+  toolbar.
+- **The bottom panel is two desks.** Anumaan's tabs (Plan, Forecast, Audit, Signals, which was Events), a rule, then
+  the security's (Overview, Financials, Risk, News, Data).
+
+---
+
 ## [Terminal 1.6.0] — 2026-12-16 — *Tools and instruments*
 ### Added
 - **Drawing rail.** Down the chart's left edge: trend line, ray, parallel channel, horizontal line and ray,

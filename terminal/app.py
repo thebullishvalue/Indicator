@@ -40,7 +40,7 @@ st.set_page_config(page_title="ANUMAAN | Chart Terminal", page_icon=_FAVICON, la
 
 from engine import data as D, anumaan as P, profile as PR, table as TB  # noqa: E402
 from engine.palette import palette  # noqa: E402
-from ui import chart as C, components as K, inputs as I, panels as PN, theme  # noqa: E402
+from ui import chart as C, components as K, desk as DK, inputs as I, panels as PN, theme  # noqa: E402
 from logger_config import capture_library_output, console  # noqa: E402
 
 # The family console: third-party output (yfinance's HTTP notes, Python warnings) routed into the run as one dimmed
@@ -127,6 +127,24 @@ def load_fundamentals(ticker: str) -> dict:
     if len(f) < 8:                # Yahoo refused the statistics (it rations them): not kept, so the next visit asks again
         raise LookupError(ticker, f)
     return f
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def load_statements(ticker: str) -> dict:
+    s = D.statements(ticker)
+    if all(f.empty for p in ("annual", "quarterly") for f in s[p].values()):   # Yahoo did not answer: not kept, asked again next time
+        raise LookupError(ticker)
+    return s
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def load_actions(ticker: str) -> dict:
+    return D.corporate_actions(ticker)
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def load_news(ticker: str) -> list[dict]:
+    return D.news(ticker)
 
 
 @st.cache_data(ttl=120, show_spinner=False)
@@ -265,7 +283,7 @@ flush_notes()
 
 
 def refresh_data() -> None:
-    for f in (load_bars, load_avail, load_quotes, load_intrabars, load_fundamentals):
+    for f in (load_bars, load_avail, load_quotes, load_intrabars, load_fundamentals, load_statements, load_actions, load_news):
         f.clear()
     ss.refreshed = True          # told at the end of the run, once the new data is in, not as the reload starts
     ss.refresh_n = ss.get("refresh_n", 0) + 1
@@ -664,8 +682,10 @@ with rail:
                    ("As of", as_of_txt or "—", "kv-p")])
 
 # ── bottom panel ───────────────────────────────────────────────────────────
-# Three questions, in the order a trader asks them, and the record of what changed.
-tabs = st.tabs(["Plan", "Forecast", "Audit", "Events", "Overview"])
+# Two desks. Anumaan's: what do I do now, how far can it go, has it been honest here, what fired. The security's: what
+# it is, what the business earns and owes, how it moves, what is being said and what is due, and the numbers themselves.
+with st.container(key="desk"):
+    tabs = st.tabs(["Plan", "Forecast", "Audit", "Signals", "Overview", "Financials", "Risk", "News", "Data"])
 # The Overview's inputs: daily bars for performance (whatever the interval), and Yahoo's statistics for stocks and funds.
 kind_q = (meta.get("instrumentType") or "").upper()
 fund, fund_state = {}, "none"
@@ -678,13 +698,66 @@ if kind_q in ("EQUITY", "ETF", "MUTUALFUND"):
         fund, fund_state = {}, "failed"
 
 
+_daily = {}
+
+
+def daily_bars():
+    """This symbol's daily bars, whatever the chart's interval: performance and risk are read on daily closes."""
+    if "d" not in _daily:
+        _daily["d"] = df if ss.tf == "D" else load_bars(ticker, "D")[0]
+    return _daily["d"]
+
+
 def _overview():
-    daily_df = df if ss.tf == "D" else load_bars(ticker, "D")[0]
-    PN.overview(daily_df, df, fund, fund_state, decimals, meta.get("currency") or "", intraday, ss.tf)
+    PN.overview(daily_bars(), df, fund, fund_state, decimals, meta.get("currency") or "", intraday, ss.tf)
+
+
+is_company = kind_q == "EQUITY"
+stm, stm_state = None, "none"
+if is_company:
+    try:
+        stm, stm_state = load_statements(ticker), "ok"
+    except Exception:
+        stm, stm_state = None, "failed"
+
+
+def _financials():
+    DK.financials(stm, stm_state, fund, meta.get("currency") or "", tok, name)
+
+
+def _risk():
+    bname, btk = D.benchmark(ticker)
+    try:
+        bdf = load_bars(btk, "D")[0]
+    except Exception:
+        bdf = None
+    others = {}
+    for sym in ss.compare[:4]:
+        cn, ctk = D.resolve(sym)[:2]
+        try:
+            others[cn] = load_bars(ctk, "D")[0]
+        except Exception:
+            pass
+    DK.risk(daily_bars(), bdf, bname, others, name, tok, meta.get("currency") or "")
+
+
+def _news():
+    try:
+        items = load_news(ticker)
+    except Exception:
+        items = []
+    acts = None
+    if kind_q in ("EQUITY", "ETF", "MUTUALFUND"):
+        try:
+            acts = load_actions(ticker)
+        except Exception:
+            acts = None
+    DK.news(items, acts, stm.get("earnings") if stm else None, last, meta.get("currency") or "", tok, name)
 # Each tab draws on its own: one that fails says so in its place, and the others still draw.
 for tab, draw in zip(tabs, (lambda: PN.plan(e, vp, df, decimals, meta.get("currency") or "", intraday, tok),
                             lambda: PN.forecast(e, df, tok, decimals), lambda: PN.audit(e, df, tok),
-                            lambda: PN.events(e, df, intraday, decimals), _overview)):
+                            lambda: PN.events(e, df, intraday, decimals), _overview, _financials, _risk, _news,
+                            lambda: DK.data(df, e, decimals, intraday, name, ss.tf, tok))):
     with tab:
         try:
             draw()

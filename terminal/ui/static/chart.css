@@ -70,8 +70,6 @@ html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; h
   background: none; border: 0; border-radius: 5px; color: var(--ink); font: 500 12px/1 var(--sans); cursor: pointer; white-space: nowrap; }
 #strip button:hover { background: var(--hover); }
 #strip button.on { color: var(--accent); background: var(--accent-fill); }
-#strip .rb { font: 500 11.5px/1 var(--mono); color: var(--axis); padding: 0 7px; }
-#strip .rb:hover { color: var(--ink); }
 #strip .sstatus { font: 11px/1 var(--sans); color: var(--axis); padding: 0 8px; white-space: nowrap; }
 #strip .drawt { display: none; }
 #body { flex: 1 1 auto; display: flex; min-height: 0; position: relative; }
@@ -159,3 +157,34 @@ html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; h
   #rail { position: absolute; left: 0; top: 0; bottom: 0; z-index: 14; display: none; box-shadow: 4px 0 14px rgba(0,0,0,.15); }
   body.rail-open #rail { display: flex; }
 }
+
+/* the range menu: presets in a grid above go to */
+.spop .rgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 0 6px 4px; }
+.spop .rgrid .rb { height: 30px; background: none; border: 0; border-radius: 5px; font: 500 12px/1 var(--mono); color: var(--ink); cursor: pointer; }
+.spop .rgrid .rb:hover { background: var(--hover); color: var(--accent); }
+
+/* bar replay: the control bar over the plot's foot, the pick guide and its hint */
+.rbar { position: absolute; left: 8px; right: calc(var(--psw, 60px) + 8px); bottom: 40px; width: fit-content; margin: 0 auto; z-index: 13;
+  display: flex; align-items: center; gap: 2px; flex-wrap: wrap; justify-content: center; box-sizing: border-box; padding: 4px;
+  background: var(--menu-bg); border: 1px solid var(--panel-edge); border-radius: 8px; box-shadow: 0 6px 22px rgba(0,0,0,.16);
+  font: 12px/1 var(--sans); color: var(--ink); }
+.rbar[hidden], .rguide[hidden], .rhint[hidden] { display: none; }
+.rbar button { height: 28px; min-width: 28px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; background: none;
+  border: 0; border-radius: 5px; color: var(--ink); cursor: pointer; font: 500 12px/1 var(--sans); }
+.rbar button:hover:not(:disabled) { background: var(--hover); }
+.rbar button:disabled { opacity: .35; cursor: default; }
+.rbar .ri { padding: 0; width: 28px; }
+.rbar .rs { font: 500 11.5px/1 var(--mono); color: var(--axis); min-width: 38px; }
+.rbar .rdate { font: 500 11.5px/1 var(--mono); padding: 0 8px; white-space: nowrap; }
+.rbar .rsep { width: 1px; height: 18px; background: var(--panel-edge); margin: 0 3px; }
+.rbar .rt { font-weight: 600; }
+.rbar .rt.buy:not(:disabled) { color: #089981; }
+.rbar .rt.sell:not(:disabled) { color: #F23645; }
+.rbar .rpnl { font: 500 11.5px/1 var(--mono); padding: 0 8px; white-space: nowrap; }
+.rbar .rpnl .muted { color: var(--axis); }
+.rguide { position: absolute; top: 0; bottom: 28px; width: 0; border-left: 1.5px dashed var(--accent); z-index: 12; pointer-events: none; }
+.rhint { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 13; padding: 6px 12px; border-radius: 14px;
+  background: var(--accent); color: #fff; font: 500 12px/1.2 var(--sans); pointer-events: none; white-space: nowrap; }
+body.replaying #chart { cursor: crosshair; }
+@media (pointer: coarse) { .rbar button { height: 34px; min-width: 34px; } .rbar .ri { width: 34px; } }
+@media (max-width: 640px) { .rbar { bottom: 34px; left: 6px; right: 6px; } .rbar .rsep { display: none; } .rhint { white-space: normal; text-align: center; width: max-content; max-width: 86%; } }

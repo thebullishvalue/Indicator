@@ -158,6 +158,16 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
                     stopLc=rgba(pal["DN"], 50), stopSc=rgba(pal["UP"], 50), topY=topY, botY=botY, tagX=t + vc,
                     tagC=rgba(pal["CONE"], 25), topTxt=f"short stop {stopS:.{decimals}f}", botTxt=f"long stop {stopL:.{decimals}f}")
 
+    # the cone at every bar, for replay: what the script would have drawn standing on that bar (it is causal, so the
+    # cone at bar k uses bars up to k only)
+    cone_series = None
+    if inp.cone and n:
+        cone_series = dict(sig=[_num(x) for x in s["sig"]], qU=[_num(x) for x in s["qU"]], qD=[_num(x) for x in s["qD"]],
+                           stopL=[_num(x) for x in s["stopL"]], stopS=[_num(x) for x in s["stopS"]],
+                           upper=[_num(x) for x in s["upper"]], lower=[_num(x) for x in s["lower"]],
+                           ok=[bool(x) for x in s["coneOk"]], H=H, color=cone["color"] if cone.get("on") else rgba(pal["CONE"], 55),
+                           stopLc=rgba(pal["DN"], 50), stopSc=rgba(pal["UP"], 50), tagC=rgba(pal["CONE"], 25))
+
     W = words(e, t) if n else {}
     tape_tags = []
     if vSur and inp.tapes and n:
@@ -188,7 +198,7 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
         landColor=rgba(pal["CONE"], 80), midColor=rgba(pal["CONE"], 50), stopLhColor=rgba(pal["DN"], 50), stopShColor=rgba(pal["UP"], 50),
         vwapColor=rgba(pal["VWAP"], 0), trailVA=rgba(pal["VA"], 75), trailPOC=rgba(pal["POC"], 65),
         bandColor=rgba(pal["CONE"], 40), zeroColor=rgba(pal["NEUT"], 55), proofFColor=rgba(pal["TEXT"], 0), proofHColor=rgba(pal["NEUT"], 20),
-        profile=vp["draw"] if inp.vp else dict(boxes=[], lines=[], tags=[]), cone=cone, tapeTags=tape_tags, status=status,
+        profile=vp["draw"] if inp.vp else dict(boxes=[], lines=[], tags=[]), cone=cone, coneSeries=cone_series, tapeTags=tape_tags, status=status,
         table=table_rows or [], tablePos=inp.table_pos, tableOn=inp.table, uRaw=[_num(x) for x in u],
         colours=list(colours), **packed,
     )
@@ -199,7 +209,7 @@ NAN_ = float("nan")
 
 def html(p: dict, tokens: dict, title: dict, height: int = 796) -> str:
     js = (STATIC / "lightweight-charts.standalone.production.js").read_text(encoding="utf-8")
-    app = "\n".join((STATIC / n).read_text(encoding="utf-8") for n in ("chart.js", "tools.js", "studies.js"))
+    app = "\n".join((STATIC / n).read_text(encoding="utf-8") for n in ("chart.js", "tools.js", "studies.js", "replay.js"))
     css = (STATIC / "chart.css").read_text(encoding="utf-8")
     data = json.dumps(_clean(dict(p=p, tokens=tokens, title=title, height=height)), allow_nan=False, default=_json_default)
     root = (f":root{{--axis:{tokens['axis']};--ink:{tokens['ink']};--mono:{tokens['monoFont']};--sans:{tokens['font']};"

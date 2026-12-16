@@ -5,7 +5,10 @@
     Forecast  how far can it go?         the four horizons as a fan and a term structure, and what followed this state
     Audit     has it been honest here?   calibration by horizon, regime and trend, surprises in band widths,
                                          the exposure's proof, the ledger
-    Events    what changed, and when?    every alert condition as it fired, filterable
+    Signals   what changed, and when?    every alert condition as it fired, filterable
+    Overview  what is this instrument?   performance, key statistics, profile, technicals
+
+The security's own tabs (Financials, Risk, News, Data) are in desk.py.
 """
 from __future__ import annotations
 
@@ -597,7 +600,7 @@ def events(e: dict, df: pd.DataFrame, intraday: bool, decimals: int) -> None:
     counts = {c: sum(1 for x in ev if x[1] == c) for c in dict.fromkeys(CATEGORY.values())}
     opts = [c for c in counts if counts[c]]
     default = [c for c in opts if c not in ("Misses", "Midline")] or opts
-    with K.panel("events", "Events", context="every alert condition the script defines, as it fired on this chart's closed bars",
+    with K.panel("events", "Signals", context="every alert condition the script defines, as it fired on this chart's closed bars",
                  meta=f"{len(ev):,} in all",
                  help="Titles and messages are the script's alertcondition() text; none of them is a trade signal. Misses and midline "
                       "crosses are frequent by design, so they start hidden. The latest 300 are listed."):

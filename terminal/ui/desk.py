@@ -1,0 +1,455 @@
+"""The security desk: the tabs a desk keeps on the instrument itself, beside Anumaan's own (Plan, Forecast, Audit, Signals).
+
+    Financials  what does the business earn and owe?   statements (annual / quarterly), margins, growth, earnings record
+    Risk        how does it move, and with what?       volatility, drawdowns, value at risk, beta and correlation, seasonality
+    News        what is being said, what is due?       headlines, the earnings date, dividends and splits
+    Data        the numbers themselves                  every bar with Anumaan's series, to read or download
+
+The Overview (what it is, how it has done) stays in panels.py. Every figure here is Yahoo's, delayed; where Yahoo has no
+answer the panel says so in its place.
+"""
+from __future__ import annotations
+
+import html as _html
+import math
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+from ui import components as K
+from ui.panels import _TOK, _big, _chart, _fig, _na, _px, _sg, _signed_pct
+
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def _tok(tok: dict) -> None:
+    _TOK.clear()
+    _TOK.update(tok)
+
+
+def _pc(x, dec: int = 1) -> str:
+    return "—" if _na(x) else f"{100 * x:.{dec}f}%".replace("-", "−")
+
+
+def _tone_sign(tok: dict):
+    return lambda v: None if not isinstance(v, str) or v in ("—", "") else tok["candleDown"] if v.startswith("−") else tok["candleUp"] if v.startswith("+") else None
+
+
+# ═══ FINANCIALS ═════════════════════════════════════════════════════════════
+def _line(df: pd.DataFrame, *names) -> pd.Series:
+    for n in names:
+        if n in df.index:
+            return pd.to_numeric(df.loc[n], errors="coerce")
+    return pd.Series(np.nan, index=df.columns, dtype=float)
+
+
+def _periods(inc: pd.DataFrame, bal: pd.DataFrame) -> list:
+    """The periods with a revenue or net income line (or, with no income statement, total assets): Yahoo carries an
+    older column with almost nothing filed in it, which is dropped."""
+    keep = set()
+    if not inc.empty:
+        key = pd.concat([_line(inc, "Total Revenue", "Operating Revenue"), _line(inc, "Net Income", "Net Income Common Stockholders")], axis=1)
+        keep |= set(key.index[key.notna().any(axis=1)])
+    if not keep and not bal.empty:
+        a = _line(bal, "Total Assets")
+        keep |= set(a.index[a.notna()])
+    return sorted(keep, reverse=True)[:6]
+
+
+def financials(stm: dict | None, state: str, fund: dict, currency: str, tok: dict, name: str) -> None:
+    """The statements as an analyst reads them: the lines that matter, newest period first, with margins and growth."""
+    _tok(tok)
+    if state == "none":
+        K.note("Statements are filed by companies: an index, a future, a currency, a coin or a fund has none.")
+        return
+    parts = [] if not stm else [f for p in ("annual", "quarterly") for f in stm[p].values()]
+    if not parts or all(f.empty for f in parts):
+        K.note("Yahoo did not answer for the statements just now. Refresh in a minute.")
+        return
+    fcur = fund.get("financialCurrency") or currency
+    money = lambda x: _big(x, fcur)
+    # statements write a negative in parentheses, as filed: (122,916 Cr)
+    acct = lambda x: "—" if _na(x) else f"({_big(-x, fcur)})" if x < 0 else _big(x, fcur)
+    with st.container(key="fin_ctl"):
+        period = st.segmented_control("Period", ["Annual", "Quarterly"], default="Annual", key="fin_period",
+                                      label_visibility="collapsed") or "Annual"
+    P = stm["annual" if period == "Annual" else "quarterly"]
+    inc, bal, cf = P["income"], P["balance"], P["cash"]
+    cols = _periods(inc, bal)
+    if not cols:
+        K.note(f"Yahoo has no {period.lower()} statements for {name}.")
+        return
+    q = period == "Quarterly"
+    lab = [pd.Timestamp(c).strftime("%b %Y") for c in cols]
+    R = lambda df, *n: _line(df, *n).reindex(cols) if not df.empty else pd.Series(np.nan, index=cols)
+    rev = R(inc, "Total Revenue", "Operating Revenue")
+    gp, op = R(inc, "Gross Profit"), R(inc, "Operating Income", "EBIT")
+    ebitda, ni = R(inc, "EBITDA", "Normalized EBITDA"), R(inc, "Net Income", "Net Income Common Stockholders")
+    eps = R(inc, "Diluted EPS", "Basic EPS")
+    eps_lab = "EPS · diluted"
+    # growth against the same period a year before, found by date: Yahoo sometimes skips a quarter
+    year_ago = {c: next((c2 for c2 in cols if abs((pd.Timestamp(c) - pd.Timestamp(c2)).days - 365) <= 45), None) for c in cols}
+    grow = lambda s: pd.Series([s[c] / s[year_ago[c]] - 1 if year_ago[c] is not None and not _na(s[year_ago[c]]) and s[year_ago[c]] > 0
+                                and not _na(s[c]) else np.nan for c in cols], index=cols)
+    assets, liab = R(bal, "Total Assets"), R(bal, "Total Liabilities Net Minority Interest")
+    equity = R(bal, "Stockholders Equity", "Common Stock Equity")
+    debt, cash = R(bal, "Total Debt"), R(bal, "Cash And Cash Equivalents", "Cash Cash Equivalents And Short Term Investments")
+    netdebt = R(bal, "Net Debt")
+    netdebt = netdebt.where(netdebt.notna(), debt - cash)
+    shares = R(bal, "Ordinary Shares Number", "Share Issued").bfill().ffill()   # a share count changes slowly: carried to periods without one
+    if eps.isna().all() and shares.notna().any():      # Yahoo files no EPS line for some companies: net income over shares
+        eps, eps_lab = ni / shares, "EPS · net income / shares"
+    ocf, capex = R(cf, "Operating Cash Flow"), R(cf, "Capital Expenditure")
+    fcf = R(cf, "Free Cash Flow")
+    fcf = fcf.where(fcf.notna(), ocf + capex)
+    divs, buyb = R(cf, "Cash Dividends Paid"), R(cf, "Repurchase Of Capital Stock")
+
+    # the latest period, on cards
+    i0 = 0
+    roe = ni.iloc[i0] / equity.iloc[i0] * (4 if q else 1) if not _na(equity.iloc[i0]) and equity.iloc[i0] else np.nan
+    card = lambda label, v, sub="", tone="neutral": dict(label=label, value=v, subtext=sub, tone=tone)
+    g0 = grow(rev).iloc[i0]
+    K.kpi_strip([
+        card(f"Revenue · {lab[0]}", money(rev.iloc[i0]), "" if _na(g0) else f"{_signed_pct(g0, 1)} on a year before",
+             "neutral" if _na(g0) else "success" if g0 > 0 else "danger"),
+        card("Net income", money(ni.iloc[i0]), "" if _na(ni.iloc[i0] / rev.iloc[i0]) else f"net margin {_pc(ni.iloc[i0] / rev.iloc[i0])}",
+             "neutral" if _na(ni.iloc[i0]) else "success" if ni.iloc[i0] > 0 else "danger"),
+        card("Operating margin", _pc(op.iloc[i0] / rev.iloc[i0])),
+        card(eps_lab.replace(" · net income / shares", ""), "—" if _na(eps.iloc[i0]) else f"{eps.iloc[i0]:,.2f}", "" if _na(grow(eps).iloc[i0]) else f"{_signed_pct(grow(eps).iloc[i0], 1)} on a year before"),
+        card("Free cash flow", money(fcf.iloc[i0]), "" if _na(fcf.iloc[i0] / rev.iloc[i0]) else f"{_pc(fcf.iloc[i0] / rev.iloc[i0])} of revenue"),
+        card("Net debt", money(netdebt.iloc[i0]), "" if _na(netdebt.iloc[i0] / equity.iloc[i0]) else f"{netdebt.iloc[i0] / equity.iloc[i0]:.2f}× equity"),
+        card("Return on equity", _pc(roe), "annualised" if q else ""),
+        card("Book value / share", "—" if _na(equity.iloc[i0] / shares.iloc[i0]) else f"{equity.iloc[i0] / shares.iloc[i0]:,.2f}", fcur),
+    ], key="kpi-fin", max_cols=8)
+
+    def table(rows):
+        out = pd.DataFrame([{"Line": r[0], **{lb: r[2](v) for lb, v in zip(lab, r[1].tolist())}} for r in rows])
+        K.table(out, align_left=("Line",), tone={lb: _tone_sign(tok) for lb in lab})
+    left, right = st.columns(2, gap="small")
+    with left:
+        with K.panel("fin-inc", "Income statement", context=f"{period.lower()} · {fcur}" + (" · growth on the same quarter a year before" if q else ""),
+                     help="The lines an analyst reads first, as Yahoo files them. Margins are on revenue; growth is on the same period a year before."):
+            table([("Revenue", rev, acct), ("Revenue growth", grow(rev), lambda x: _signed_pct(x, 1)), ("Gross profit", gp, acct),
+                   ("Gross margin", gp / rev, _pc), ("Operating income", op, acct), ("Operating margin", op / rev, _pc),
+                   ("EBITDA", ebitda, acct), ("Net income", ni, acct), ("Net margin", ni / rev, _pc),
+                   (eps_lab, eps, lambda x: "—" if _na(x) else f"{x:,.2f}"), ("EPS growth", grow(eps), lambda x: _signed_pct(x, 1))])
+        with K.panel("fin-bal", "Balance sheet", context=f"at each period's end · {fcur}"):
+            if bal.empty:
+                K.note(f"Yahoo has no {period.lower()} balance sheet for {name}.")
+            else:
+                table([("Total assets", assets, acct), ("Total liabilities", liab, acct), ("Shareholders' equity", equity, acct),
+                       ("Total debt", debt, acct), ("Cash and equivalents", cash, acct), ("Net debt", netdebt, acct),
+                       ("Debt / equity", debt / equity, lambda x: "—" if _na(x) else f"{x:.2f}"),
+                       ("Book value / share", equity / shares, lambda x: "—" if _na(x) else f"{x:,.2f}")])
+    with right:
+        with K.panel("fin-chart", "Revenue and profit", context=f"{period.lower()} · {fcur}"):
+            fig = go.Figure()
+            xs = lab[::-1]
+            for nm, s_, col in (("Revenue", rev, "rgba(76,125,240,0.75)"), ("Operating income", op, "rgba(8,153,129,0.75)"),
+                                ("Net income", ni, "rgba(242,54,69,0.55)")):
+                v = s_.tolist()[::-1]
+                fig.add_trace(go.Bar(x=xs, y=v, name=nm, marker_color=col, customdata=[f"{nm} · {x}<br>{money(y)}" for x, y in zip(xs, v)],
+                                     hovertemplate="%{customdata}<extra></extra>"))
+            fig.update_layout(**dict(_fig(tok, 262), barmode="group", bargap=0.25, hovermode="closest"))
+            fig.update_xaxes(gridcolor=tok["grid"], type="category")
+            fig.update_yaxes(gridcolor=tok["grid"], side="right", showticklabels=False)   # the figures are in the hover and the table
+            _chart(fig)
+        with K.panel("fin-cash", "Cash flow", context=f"{period.lower()} · {fcur}"):
+            if cf.empty or cf.reindex(columns=cols).isna().all().all():
+                K.note(f"Yahoo has no {period.lower()} cash flow statement for {name}.")
+            else:
+                table([("Operating cash flow", ocf, acct), ("Capital expenditure", capex, acct), ("Free cash flow", fcf, acct),
+                       ("FCF margin", fcf / rev, _pc), ("Dividends paid", divs, acct), ("Share buybacks", buyb, acct)])
+        _earnings(stm.get("earnings"), tok)
+
+
+def _earnings(ed: pd.DataFrame | None, tok: dict) -> None:
+    with K.panel("fin-eps", "Earnings", context="EPS against the analysts' estimate",
+                 help="Yahoo's earnings calendar: the estimate going in, what was reported, and the surprise. The next date is Yahoo's expectation."):
+        if ed is None or ed.empty:
+            K.note("Yahoo has no earnings calendar for this symbol.")
+            return
+        now = pd.Timestamp.now(tz="UTC")
+        rows = []
+        for t_, r in ed.sort_index(ascending=False).iterrows():
+            ts = pd.Timestamp(t_)
+            ts = ts.tz_convert("UTC") if ts.tzinfo else ts.tz_localize("UTC")
+            est, rep, sur = r.get("EPS Estimate"), r.get("Reported EPS"), r.get("Surprise(%)")
+            upcoming = ts > now and _na(rep)
+            if not upcoming and _na(rep) and _na(est):
+                continue
+            rows.append({"Date": ts.strftime("%d %b %Y") + (" · next" if upcoming else ""), "Estimate": "—" if _na(est) else f"{est:,.2f}",
+                         "Reported": "—" if _na(rep) else f"{rep:,.2f}", "Surprise": "—" if _na(sur) else _sg(float(sur), ".1f") + "%"})
+        upcoming = [r for r in rows if r["Date"].endswith("next")][-1:]
+        past = [r for r in rows if not r["Date"].endswith("next")][:7]
+        K.table(pd.DataFrame(upcoming + past), align_left=("Date",), tone={"Surprise": _tone_sign(tok)})
+
+
+# ═══ RISK ═══════════════════════════════════════════════════════════════════
+def _closes(df: pd.DataFrame) -> pd.Series:
+    c = df["close"].astype(float).dropna()
+    c = c[c > 0]
+    c.index = pd.DatetimeIndex(c.index).tz_localize(None).normalize() if c.index.tz is not None else pd.DatetimeIndex(c.index).normalize()
+    return c[~c.index.duplicated(keep="last")]
+
+
+def _bpy(c: pd.Series) -> float:
+    """Bars a year, from the last two years of this series (about 250 for a stock, 365 for a coin)."""
+    last = c.index[-1]
+    n = int((c.index > last - pd.Timedelta(days=730)).sum())
+    return max(50.0, min(366.0, n / 2 if len(c) and (last - c.index[0]).days >= 700 else 252.0))
+
+
+def _beta_corr(c: pd.Series, cb: pd.Series, years: int = 2):
+    """Beta and correlation on weekly returns (Friday to Friday) over two years, as desk terminals measure them: daily
+    returns of markets in different time zones are not taken at the same moment (Nifty closes before New York opens),
+    which drives a same-day correlation toward zero."""
+    wk = lambda x: np.log(x.resample("W-FRI").last().dropna()).diff().dropna()
+    j = pd.concat([wk(c), wk(cb)], axis=1, join="inner").dropna()
+    j = j[j.index > j.index[-1] - pd.Timedelta(days=365 * years)] if len(j) else j
+    if len(j) < 40:
+        return np.nan, np.nan, len(j)
+    a, b = j.iloc[:, 0], j.iloc[:, 1]
+    return float(a.cov(b) / b.var()), float(a.corr(b)), len(j)
+
+
+def risk(daily: pd.DataFrame, bench: pd.DataFrame | None, bench_name: str, others: dict, name: str, tok: dict, currency: str) -> None:
+    """How the instrument moves, on its daily closes: how much, how deep it has fallen, what a bad day costs, what it moves
+    with, and in which months."""
+    _tok(tok)
+    c = _closes(daily)
+    if len(c) < 60:
+        K.note("Risk needs at least 60 daily closes.")
+        return
+    bpy = _bpy(c)
+    ann = math.sqrt(bpy)
+    r = np.log(c).diff().dropna()
+    sr = c.pct_change().dropna()
+    y1 = r.iloc[-int(bpy):]
+    y3s = sr.iloc[-int(3 * bpy):]
+    vol = lambda x: float(x.std() * ann) if len(x) > 5 else np.nan
+    dd = c / c.cummax() - 1
+    c5 = c[c.index > c.index[-1] - pd.Timedelta(days=5 * 365)]
+    dd5 = c5 / c5.cummax() - 1
+    var = lambda x, a: float(-np.quantile(x, a)) if len(x) > 50 else np.nan
+    es = lambda x, a: float(-x[x <= np.quantile(x, a)].mean()) if len(x) > 50 else np.nan
+    beta, corr, _ = _beta_corr(c, _closes(bench)) if bench is not None and len(bench) > 60 else (np.nan, np.nan, 0)
+    K.kpi_strip([
+        dict(label="Vol · 20 days", value=_pc(vol(r.iloc[-20:])), subtext="annualised"),
+        dict(label="Vol · 1Y", value=_pc(vol(y1)), subtext=f"{_pc(vol(r.iloc[-int(5 * bpy):]))} over 5Y"),
+        dict(label="Drawdown now", value=_pc(dd.iloc[-1]), subtext=f"from {c.cummax().iloc[-1]:,.2f}", tone="danger" if dd.iloc[-1] < -0.1 else "neutral"),
+        dict(label="Max drawdown · 5Y", value=_pc(dd5.min()), subtext=f"bottom {dd5.idxmin():%b %Y}", tone="danger"),
+        dict(label="VaR 95% · 1 day", value=_pc(var(y3s, 0.05), 2), subtext="historical, 3Y"),
+        dict(label="Expected shortfall 95%", value=_pc(es(y3s, 0.05), 2), subtext="mean of the worst 5% of days"),
+        dict(label=f"Beta vs {bench_name}", value="—" if _na(beta) else f"{beta:.2f}", subtext="2Y of weekly returns"),
+        dict(label="Correlation", value="—" if _na(corr) else f"{corr:.2f}", subtext=f"with {bench_name} · 2Y weekly"),
+    ], key="kpi-risk", max_cols=8)
+
+    left, right = st.columns(2, gap="small")
+    with left:
+        with K.panel("risk-dd", "Drawdown", context="below the running high · 5 years",
+                     help="How far the close stood below its highest close so far, every day. The deepest fall and when it bottomed are on the card above."):
+            fig = go.Figure(go.Scatter(x=dd5.index, y=100 * dd5.values, fill="tozeroy", line=dict(color=tok["candleDown"], width=1),
+                                       fillcolor="rgba(242,54,69,0.14)", customdata=[f"{d:%d %b %Y}<br>{_pc(v)} below the high" for d, v in dd5.items()],
+                                       hovertemplate="%{customdata}<extra></extra>", showlegend=False))
+            fig.update_layout(**_fig(tok, 240))
+            fig.update_xaxes(gridcolor=tok["grid"])
+            fig.update_yaxes(gridcolor=tok["grid"], side="right", ticksuffix="%")
+            _chart(fig)
+        with K.panel("risk-dist", "Daily returns", context="3 years · against a normal curve of the same width",
+                     help="The spread of daily returns. Fat tails (kurtosis above 0) mean big days come more often than a normal curve says."):
+            x = 100 * y3s.values
+            fig = go.Figure(go.Histogram(x=x, nbinsx=60, marker_color="rgba(76,125,240,0.55)", histnorm="probability density",
+                                         hovertemplate="%{x:.2f}%<extra></extra>", showlegend=False))
+            mu, sd = float(np.mean(x)), float(np.std(x))
+            gx = np.linspace(x.min(), x.max(), 200)
+            fig.add_trace(go.Scatter(x=gx, y=np.exp(-0.5 * ((gx - mu) / sd) ** 2) / (sd * math.sqrt(2 * math.pi)), mode="lines",
+                                     line=dict(color=tok["axis"], width=1, dash="dot"), hoverinfo="skip", showlegend=False))
+            fig.update_layout(**dict(_fig(tok, 200), hovermode="closest", bargap=0.04))
+            fig.update_xaxes(gridcolor=tok["grid"], ticksuffix="%")
+            fig.update_yaxes(gridcolor=tok["grid"], showticklabels=False)
+            _chart(fig)
+            K.kv_list([("Mean day", _signed_pct(float(y3s.mean()), 3)), ("Days up", _pc(float((y3s > 0).mean()))),
+                       ("Best day", f"{_signed_pct(float(y3s.max()))} · {y3s.idxmax():%d %b %Y}"),
+                       ("Worst day", f"{_signed_pct(float(y3s.min()))} · {y3s.idxmin():%d %b %Y}"),
+                       ("Skew", f"{float(y3s.skew()):.2f}".replace("-", "−")), ("Excess kurtosis", f"{float(y3s.kurt()):.2f}".replace("-", "−"))])
+    with right:
+        with K.panel("risk-vol", "Realised volatility", context="annualised · 20 and 60 bars · 3 years",
+                     help="The standard deviation of daily log returns over a rolling window, annualised. The dotted line is its 3-year median."):
+            v20 = (r.rolling(20).std() * ann).iloc[-int(3 * bpy):]
+            v60 = (r.rolling(60).std() * ann).iloc[-int(3 * bpy):]
+            fig = go.Figure()
+            for nm, s_, col, w in (("20 bars", v20, "rgba(76,125,240,0.9)", 1.2), ("60 bars", v60, tok["ink"], 1.4)):
+                fig.add_trace(go.Scatter(x=s_.index, y=100 * s_.values, name=nm, line=dict(color=col, width=w),
+                                         customdata=[f"{nm} · {d:%d %b %Y}<br>{_pc(v)}" for d, v in s_.items()], hovertemplate="%{customdata}<extra></extra>"))
+            med = float(v60.median()) * 100 if v60.notna().any() else None
+            if med:
+                fig.add_hline(y=med, line=dict(color=tok["axis"], width=1, dash="dot"))
+            fig.update_layout(**dict(_fig(tok, 240), hovermode="closest"))
+            fig.update_xaxes(gridcolor=tok["grid"])
+            fig.update_yaxes(gridcolor=tok["grid"], side="right", ticksuffix="%")
+            _chart(fig)
+        with K.panel("risk-var", "Value at risk", context="historical · daily closes over 3 years",
+                     help="VaR: the loss a day (or ten) exceeds only 5% (or 1%) of the time. Expected shortfall: the average loss on those days. "
+                          "Ten-day figures are from overlapping ten-day returns, not scaled by √10."):
+            c3 = c.iloc[-int(3 * bpy) - 10:]
+            r10 = (c3 / c3.shift(10) - 1).dropna()
+            rows = [{"Horizon": h, "VaR 95%": _pc(var(x_, 0.05), 2), "ES 95%": _pc(es(x_, 0.05), 2), "VaR 99%": _pc(var(x_, 0.01), 2),
+                     "ES 99%": _pc(es(x_, 0.01), 2)} for h, x_ in (("1 day", y3s), ("10 days", r10))]
+            K.table(pd.DataFrame(rows), align_left=("Horizon",))
+        with K.panel("risk-corr", "Beta and correlation", context="2 years of weekly returns",
+                     help=f"Against {bench_name} and the symbols on the chart's compare. Beta: how far this moves for each 1% the other moves. "
+                          "Weekly returns, because markets in different time zones do not close at the same moment."):
+            rows = []
+            pool = ([(bench_name, bench)] if bench is not None else []) + [(k, v) for k, v in others.items() if v is not None and k != bench_name]
+            for nm, odf in pool:
+                if odf is None or len(odf) < 60:
+                    continue
+                oc = _closes(odf)
+                ro = np.log(oc).diff().dropna()
+                b_, c_, n_ = _beta_corr(c, oc)
+                o1 = oc[oc.index > oc.index[-1] - pd.Timedelta(days=365)]
+                rows.append({"Against": nm, "Beta": "—" if _na(b_) else f"{b_:.2f}", "Correlation": "—" if _na(c_) else f"{c_:.2f}",
+                             "Its 1Y": _signed_pct(float(o1.iloc[-1] / o1.iloc[0] - 1)) if len(o1) > 2 else "—",
+                             "Its vol": _pc(float(ro.iloc[-int(_bpy(oc)):].std() * math.sqrt(_bpy(oc)))), "Weeks": f"{n_:,}"})
+            c1 = c[c.index > c.index[-1] - pd.Timedelta(days=365)]
+            rows.insert(0, {"Against": f"{name} itself", "Beta": "1.00", "Correlation": "1.00",
+                            "Its 1Y": _signed_pct(float(c1.iloc[-1] / c1.iloc[0] - 1)) if len(c1) > 2 else "—", "Its vol": _pc(vol(y1)), "Weeks": "—"})
+            K.table(pd.DataFrame(rows), align_left=("Against",), tone={"Its 1Y": _tone_sign(tok)})
+    _seasonality(c, tok)
+
+
+def _seasonality(c: pd.Series, tok: dict) -> None:
+    m = c.resample("ME").last()
+    mr = m.pct_change().dropna()
+    if len(mr) < 13:
+        return
+    mr = mr[mr.index.year > mr.index[-1].year - 10]
+    grid = pd.DataFrame({"y": mr.index.year, "m": mr.index.month, "r": mr.values}).pivot(index="y", columns="m", values="r").reindex(columns=range(1, 13))
+    avg, up = grid.mean(), (grid > 0).sum() / grid.notna().sum()
+    yrs = [str(y) for y in grid.index][::-1]
+    z = grid.values[::-1]
+    with K.panel("risk-season", "Seasonality", context=f"monthly returns · {yrs[-1]}–{yrs[0]}",
+                 help="Each month's return, by year. The last two rows: the average month, and how often that month closed higher."):
+        text = [["" if _na(v) else f"{100 * v:+.1f}".replace("-", "−") for v in row] for row in z]
+        zz = np.vstack([z, [avg.values], [np.full(12, np.nan)]])
+        tt = text + [[f"{100 * v:+.1f}".replace("-", "−") if not _na(v) else "" for v in avg.values]] + [[f"{100 * v:.0f}% up" if not _na(v) else "" for v in up.values]]
+        ys = yrs + ["Average", "Up"]
+        lim = float(np.nanpercentile(np.abs(z), 95)) if np.isfinite(z).any() else 0.05
+        fig = go.Figure(go.Heatmap(z=zz, x=MONTHS, y=ys, text=tt, texttemplate="%{text}", textfont=dict(size=10, family="JetBrains Mono"),
+                                   zmin=-lim, zmax=lim, zmid=0, showscale=False, xgap=2, ygap=2,
+                                   colorscale=[[0, "rgba(242,54,69,0.75)"], [0.5, "rgba(128,128,128,0.06)"], [1, "rgba(8,153,129,0.75)"]],
+                                   customdata=[[f"{mo} {y}" for mo in MONTHS] for y in ys], hovertemplate="%{customdata}: %{text}<extra></extra>"))
+        fig.update_layout(**dict(_fig(tok, 28 * len(ys) + 30), hovermode="closest"))
+        fig.update_yaxes(autorange="reversed", type="category", showgrid=False)
+        fig.update_xaxes(side="top", showgrid=False)
+        _chart(fig)
+
+
+# ═══ NEWS ═══════════════════════════════════════════════════════════════════
+def _ago(ts) -> str:
+    if ts is None:
+        return ""
+    d = pd.Timestamp.now(tz="UTC") - ts
+    s = d.total_seconds()
+    return f"{int(s // 60)}m ago" if s < 3600 else f"{int(s // 3600)}h ago" if s < 86400 else f"{int(s // 86400)}d ago" if s < 7 * 86400 else ts.strftime("%d %b %Y")
+
+
+def news(items: list | None, actions: dict | None, earnings: pd.DataFrame | None, last: float, currency: str, tok: dict, name: str) -> None:
+    """The headlines, and the dates a holder must know: the next earnings, the dividends and the splits."""
+    _tok(tok)
+    left, right = st.columns([1.6, 1], gap="small")
+    with left:
+        with K.panel("news", "Headlines", context="Yahoo Finance · newest first", meta=f"{len(items or [])} stories"):
+            if not items:
+                K.note(f"Yahoo has no headlines for {name} just now.")
+            else:
+                html = []
+                for it in items:
+                    t = _html.escape(it["title"])
+                    head = f'<a href="{_html.escape(it["url"])}" target="_blank" rel="noopener">{t}</a>' if it["url"] else t
+                    meta = " · ".join(x for x in (_html.escape(it["publisher"] or ""), _ago(it["time"])) if x)
+                    summ = f'<div class="nw-s">{_html.escape(it["summary"])}</div>' if it["summary"] else ""
+                    html.append(f'<div class="nw"><div class="nw-t">{head}</div><div class="nw-m">{meta}</div>{summ}</div>')
+                st.markdown(f'<div class="t-news">{"".join(html)}</div>', unsafe_allow_html=True)
+    with right:
+        now = pd.Timestamp.now(tz="UTC")
+        nxt, prev = None, None
+        if earnings is not None and not earnings.empty:
+            idx = [pd.Timestamp(t).tz_convert("UTC") if pd.Timestamp(t).tzinfo else pd.Timestamp(t).tz_localize("UTC") for t in earnings.index]
+            fut = sorted(t for t in idx if t > now)
+            past = sorted(t for t in idx if t <= now)
+            nxt, prev = (fut[0] if fut else None), (past[-1] if past else None)
+        dv = (actions or {}).get("dividends")
+        sp = (actions or {}).get("splits")
+        with K.panel("cal", "Calendar", context="what is due, and what was paid"):
+            rows = [("Next earnings", f"{nxt:%d %b %Y} · in {(nxt - now).days} days" if nxt is not None else "—"),
+                    ("Last earnings", f"{prev:%d %b %Y}" if prev is not None else "—")]
+            if dv is not None and len(dv):
+                d_ix = pd.DatetimeIndex(dv.index)
+                d_ix = d_ix.tz_convert("UTC") if d_ix.tz is not None else d_ix.tz_localize("UTC")
+                ttm = float(dv[d_ix > now - pd.Timedelta(days=365)].sum())
+                rows += [("Last dividend", f"{float(dv.iloc[-1]):,.2f} {currency} · ex {d_ix[-1]:%d %b %Y}"),
+                         ("Dividends · 12 months", f"{ttm:,.2f} {currency}" + (f" · yield {_pc(ttm / last, 2)}" if last and ttm else ""))]
+            else:
+                rows.append(("Dividends", "none on record"))
+            if sp is not None and len(sp):
+                s_ix = pd.DatetimeIndex(sp.index)
+                rows.append(("Last split", f"{float(sp.iloc[-1]):g} for 1 · {s_ix[-1]:%d %b %Y}"))
+            K.kv_list(rows)
+        if dv is not None and len(dv):
+            with K.panel("divs", "Dividends", context="by ex-date · newest first", meta=f"{len(dv)} on record"):
+                d = dv.iloc[::-1].iloc[:10]
+                vals = d.values.astype(float)
+                older = dv.iloc[::-1].iloc[1:11].values.astype(float)
+                rows = [{"Ex-date": f"{pd.Timestamp(t):%d %b %Y}", "Amount": f"{v:,.2f}",
+                         "Change": _signed_pct(v / o - 1, 1) if i < len(older) and o else "—"}
+                        for i, (t, v, o) in enumerate(zip(d.index, vals, list(older) + [np.nan] * 10))]
+                K.table(pd.DataFrame(rows), align_left=("Ex-date",), tone={"Change": _tone_sign(tok)})
+        if sp is not None and len(sp):
+            with K.panel("splits", "Splits and bonus issues", context="as Yahoo records them"):
+                K.table(pd.DataFrame([{"Date": f"{pd.Timestamp(t):%d %b %Y}", "Ratio": f"{float(v):g} for 1"} for t, v in sp.iloc[::-1].items()]),
+                        align_left=("Date",))
+
+
+# ═══ DATA ═══════════════════════════════════════════════════════════════════
+def data(df: pd.DataFrame, e: dict, decimals: int, intraday: bool, name: str, interval: str, tok: dict) -> None:
+    """Every bar of this chart with Anumaan's own series beside it: the last 120 to read, all of them to download."""
+    _tok(tok)
+    s, H = e["series"], e["inputs"].H
+    out = pd.DataFrame({"open": df["open"], "high": df["high"], "low": df["low"], "close": df["close"], "volume": df["volume"]})
+    out["change_pct"] = 100 * df["close"].pct_change()
+    out["surprise"] = s["u"]
+    out["exposure_pct"] = 100 * np.asarray(s["E"], float)
+    out[f"risk_pct_{H}"] = 100 * np.asarray(s["sH"], float)
+    out[f"cone_low_{H}"], out[f"cone_high_{H}"] = s["lower"], s["upper"]
+    out["long_stop"], out["short_stop"] = s["stopL"], s["stopS"]
+    idx = df.index.tz_localize(None) if df.index.tz is not None else df.index
+    out.index = idx
+    out.index.name = "time"
+    with K.panel("data", "Bars", context=f"{name} · {interval} · {len(out):,} bars · with Anumaan's series",
+                 help=f"Open, high, low, close and volume as charted, with the surprise, the exposure, the {H}-bar risk (±%), the cone and the stops "
+                      "on each bar. The download has every bar."):
+        dl = st.container(key="data_dl")
+        c1, c2, _ = dl.columns([1, 1, 3], gap="small")
+        stamp = pd.Timestamp.now().strftime("%Y%m%d")
+        with c1:
+            st.download_button("Bars and Anumaan · CSV", out.to_csv(float_format="%.6g").encode(), f"{name}_{interval}_anumaan_{stamp}.csv",
+                               "text/csv", icon=":material/download:", key="dl_all", width="stretch")
+        with c2:
+            st.download_button("Bars only · CSV", out[["open", "high", "low", "close", "volume"]].to_csv(float_format="%.8g").encode(),
+                               f"{name}_{interval}_bars_{stamp}.csv", "text/csv", icon=":material/download:", key="dl_bars", width="stretch")
+        view = out.iloc[::-1].iloc[:120]
+        fmt_t = "%Y-%m-%d %H:%M" if intraday else "%Y-%m-%d"
+        px = lambda x: _px(x, decimals)
+        tbl = pd.DataFrame({"Time": [t.strftime(fmt_t) for t in view.index], "Open": view["open"].map(px), "High": view["high"].map(px),
+                            "Low": view["low"].map(px), "Close": view["close"].map(px),
+                            "Change": view["change_pct"].map(lambda x: "—" if _na(x) else _sg(x, ".2f") + "%"),
+                            "Volume": view["volume"].map(lambda x: "—" if _na(x) or not x else _big(x)),
+                            "Surprise": view["surprise"].map(lambda x: "—" if _na(x) else _sg(x, ".2f")),
+                            "Exposure": view["exposure_pct"].map(lambda x: "—" if _na(x) else f"{x:.0f}%"),
+                            f"Risk {H}": view[f"risk_pct_{H}"].map(lambda x: "—" if _na(x) else f"±{x:.1f}%"),
+                            "Long stop": view["long_stop"].map(px), "Short stop": view["short_stop"].map(px)})
+        K.table(tbl, align_left=("Time",), tone={"Change": _tone_sign(tok)})

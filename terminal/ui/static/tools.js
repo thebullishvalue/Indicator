@@ -398,7 +398,8 @@
     if (t === 'text') { editText({ ...base, color: K.ink, pts: [pt] }, true); setTool('cursor'); return; }
     if (t === 'long' || t === 'short') {
       const L = toL(pt.t), t2 = toT(L + Math.max(12, Math.round(((ts().getVisibleLogicalRange() || { from: 0, to: 100 }).to - (ts().getVisibleLogicalRange() || { from: 0 }).from) / 6)));
-      const cs = p.cone && p.cone.on ? (t === 'long' ? p.cone.stopL : p.cone.stopS) : null;
+      const cn = A.coneNow ? A.coneNow() : p.cone;       // in replay, the replay bar's cone
+      const cs = cn && cn.on ? (t === 'long' ? cn.stopL : cn.stopS) : null;
       let stop = cs !== null && cs !== undefined && (t === 'long' ? cs < pt.p : cs > pt.p) ? cs : pt.p * (t === 'long' ? 0.97 : 1.03);
       const target = pt.p + 2 * (pt.p - stop);
       draft = { ...base, pts: [pt, { t: t2, p: stop }, { t: t2, p: target }] };

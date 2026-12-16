@@ -6,7 +6,7 @@
 
 Calibrated Risk · Stops · Exposure · Self-Audit · Volume Profile
 
-[![Version](https://img.shields.io/badge/version-1.6.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](terminal/requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](terminal/requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-1.7.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](terminal/requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](terminal/requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -45,15 +45,20 @@ Built with Streamlit, TradingView's open-source Lightweight Charts and Plotly. P
 bottom panel arranged by the questions a trader brings to a chart. The chart has a drawing rail (trend lines, channels,
 Fibonacci, long and short positions, measure, text and more), thirteen indicators, six chart types, range presets and
 snapshots; symbol search finds any stock, fund, index, future, currency or coin Yahoo carries, up to four symbols can be
-compared on the chart, and My list keeps your own symbols at the top of the watchlist.
+compared on the chart, and My list keeps your own symbols at the top of the watchlist. Bar replay plays the chart forward
+from any bar, with the script as it stood then, and paper trades.
 
 | Tab | Question | Contents |
 |---|---|---|
 | **Plan** | What do I do now? | A ticket after VAAYDO: side, entry at the next open, a trailing stop on the script's stop, size, range in R · the ticket on 4,000 paths at today's risk · its outcomes beside its record on this chart · risk and exposure over time · the level ladder |
 | **Forecast** | How far can it go? | The four horizons as a fan and a term structure · the stops' record here · what followed the current state |
 | **Audit** | Has it been honest here? | Calibration by horizon, risk regime and trend · every surprise in band widths · the exposure against buy and hold · the ledger |
-| **Events** | What changed, and when? | Every alert condition as it fired, filterable by kind |
+| **Signals** | What changed, and when? | Every alert condition as it fired, filterable by kind |
 | **Overview** | What is this instrument? | Performance 1W to 5Y · key statistics · profile · technicals on this chart's bars |
+| **Financials** | What does the business earn and owe? | Income statement, balance sheet, cash flow (annual or quarterly) · margins and growth · the earnings record and next date |
+| **Risk** | How does it move, and with what? | Volatility · drawdowns · value at risk and expected shortfall · beta and correlation · return spread · seasonality |
+| **News** | What is said, and what is due? | Headlines · the earnings calendar · dividends and splits |
+| **Data** | The numbers themselves | The bars with Anumaan's series beside them, and every bar as a CSV |
 
 Its settings are read from `anumaan.pine` itself, all 45 inputs. The [terminal's page](terminal/README.md) covers every
 screen size, what it does when something does not go as asked, and how faithful the port is.

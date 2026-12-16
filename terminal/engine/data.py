@@ -463,3 +463,83 @@ def align_close(chart_index: pd.DatetimeIndex, other: pd.DataFrame, intraday: bo
     right = right.drop_duplicates("k", keep="last").sort_values("k")
     m = pd.merge_asof(left.reset_index().sort_values("k"), right, on="k", direction="backward").sort_values("index")
     return [None if (v != v) else float(v) for v in m["c"].to_numpy()]
+
+
+# ── the security's records: statements, earnings, corporate actions, news ─────────────────────────────────────────
+def statements(ticker: str) -> dict:
+    """Income statement, balance sheet and cash flow, annual and quarterly, as Yahoo files them (rows: line items, columns:
+    period ends, newest first), and the earnings calendar (EPS estimate, reported, surprise). Each part on its own: a part
+    Yahoo does not answer is an empty frame."""
+    import yfinance as yf
+    t = yf.Ticker(ticker)
+
+    def get(attr):
+        try:
+            v = getattr(t, attr)
+            return v if isinstance(v, pd.DataFrame) else pd.DataFrame()
+        except Exception:
+            return pd.DataFrame()
+    out = {"annual": {"income": get("income_stmt"), "balance": get("balance_sheet"), "cash": get("cashflow")},
+           "quarterly": {"income": get("quarterly_income_stmt"), "balance": get("quarterly_balance_sheet"), "cash": get("quarterly_cashflow")}}
+    try:
+        ed = t.get_earnings_dates(limit=16)
+        out["earnings"] = ed if isinstance(ed, pd.DataFrame) else pd.DataFrame()
+    except Exception:
+        out["earnings"] = pd.DataFrame()
+    return out
+
+
+def corporate_actions(ticker: str) -> dict:
+    """Dividends and splits, each a Series by ex-date, newest last."""
+    import yfinance as yf
+    t = yf.Ticker(ticker)
+    out = {}
+    for k, attr in (("dividends", "dividends"), ("splits", "splits")):
+        try:
+            v = getattr(t, attr)
+            out[k] = v if isinstance(v, pd.Series) else pd.Series(dtype=float)
+        except Exception:
+            out[k] = pd.Series(dtype=float)
+    return out
+
+
+def news(ticker: str, n: int = 12) -> list[dict]:
+    """Yahoo's latest headlines for a symbol: [{title, publisher, time (UTC), url, summary}], newest first."""
+    import yfinance as yf
+    try:
+        raw = yf.Ticker(ticker).get_news(count=n) or []
+    except Exception:
+        try:
+            raw = yf.Ticker(ticker).news or []
+        except Exception:
+            raw = []
+    out = []
+    for it in raw:
+        c = it.get("content") if isinstance(it.get("content"), dict) else it
+        title = c.get("title")
+        if not title:
+            continue
+        prov = c.get("provider") or {}
+        url = ((c.get("canonicalUrl") or {}).get("url") or (c.get("clickThroughUrl") or {}).get("url") or c.get("link") or "")
+        when = c.get("pubDate") or c.get("displayTime")
+        try:
+            ts = pd.Timestamp(when) if when else pd.Timestamp(int(c.get("providerPublishTime")), unit="s", tz="UTC")
+            ts = ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
+        except Exception:
+            ts = None
+        out.append(dict(title=title, publisher=prov.get("displayName") if isinstance(prov, dict) else c.get("publisher") or "",
+                        time=ts, url=url if str(url).startswith("http") else "", summary=(c.get("summary") or "")[:400]))
+    out.sort(key=lambda x: x["time"] or pd.Timestamp(0, tz="UTC"), reverse=True)
+    return out
+
+
+def benchmark(ticker: str) -> tuple[str, str]:
+    """The index a symbol's beta and correlation are measured against: Nifty 50 for Indian listings and indices, the
+    S&P 500 otherwise; a benchmark is measured against the other one."""
+    t = ticker.upper()
+    indian = t.endswith((".NS", ".BO")) or t.startswith(("^NSE", "^BSE", "^CNX", "^INDIA", "NIFTY")) or t == "INR=X"
+    if t == "^NSEI":
+        return "SPX", "^GSPC"
+    if t == "^GSPC":
+        return "NIFTY", "^NSEI"
+    return ("NIFTY", "^NSEI") if indian else ("SPX", "^GSPC")

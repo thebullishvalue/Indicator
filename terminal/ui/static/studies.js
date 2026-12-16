@@ -122,7 +122,7 @@
     const osc = list.filter(x => !DEF[x.kind].over && !x.hidden);
     return 2 + osc.indexOf(s);
   }
-  function detach(s) { (s._s || []).forEach(sr => { try { chart.removeSeries(sr); } catch (e) { /* gone */ } }); s._s = []; }
+  function detach(s) { (s._s || []).forEach(sr => { A.unfeed(sr); try { chart.removeSeries(sr); } catch (e) { /* gone */ } }); s._s = []; }
   function draw(s) {
     detach(s);
     if (s.hidden) return;
@@ -135,12 +135,12 @@
       if (pl.hist) {
         sr = chart.addSeries(LW.HistogramSeries, Object.assign({}, quiet, fmtOpt), pane);
         const a = s._v[pl.k];
-        sr.setData(T.map((t, k2) => a[k2] === null ? { time: t } : { time: t, value: a[k2], color: a[k2] >= 0 ? (k2 && a[k2] < a[k2 - 1] ? 'rgba(8,153,129,0.45)' : '#089981') : (k2 && a[k2] > a[k2 - 1] ? 'rgba(242,54,69,0.45)' : '#F23645') }));
+        A.feed(sr, T.map((t, k2) => a[k2] === null ? { time: t } : { time: t, value: a[k2], color: a[k2] >= 0 ? (k2 && a[k2] < a[k2 - 1] ? 'rgba(8,153,129,0.45)' : '#089981') : (k2 && a[k2] > a[k2 - 1] ? 'rgba(242,54,69,0.45)' : '#F23645') }));
       } else {
         sr = chart.addSeries(LW.LineSeries, Object.assign({ color: pl.color, lineWidth: pl.w || 1.5, lastValueVisible: !d.over || k === 0, priceLineVisible: false, crosshairMarkerVisible: false },
           pl.dots ? { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5 } : {}, fmtOpt), pane);
         const a = s._v[pl.k];
-        sr.setData(pl.gaps ? T.map((t, k2) => a[k2] === null ? { time: t } : { time: t, value: a[k2] }) : lineData(a));
+        A.feed(sr, pl.gaps ? T.map((t, k2) => a[k2] === null ? { time: t } : { time: t, value: a[k2] }) : lineData(a));
       }
       s._s.push(sr);
       // a new pane takes the price chart's scale mode (logarithmic by default): an oscillator's is always regular
@@ -181,7 +181,7 @@
   };
   function row(s) {
     const d = DEF[s.kind];
-    return `<div class="srow${s.hidden ? ' off' : ''}" data-id="${s.id}"><span class="sname">${d.label(s.inputs)}</span><span class="svals">${valueAt(s, crossI ?? N - 1)}</span>` +
+    return `<div class="srow${s.hidden ? ' off' : ''}" data-id="${s.id}"><span class="sname">${d.label(s.inputs)}</span><span class="svals">${valueAt(s, at(crossI))}</span>` +
       `<span class="sbtn"><button type="button" data-x="eye" title="${s.hidden ? 'Show' : 'Hide'}">${BTN.eye}</button>` +
       `<button type="button" data-x="gear" title="Settings">${BTN.gear}</button><button type="button" data-x="rm" title="Remove">${BTN.x}</button></span></div>`;
   }
@@ -205,11 +205,13 @@
     const off = list.filter(s => !DEF[s.kind].over && s.hidden);
     if (off.length) legBox0.insertAdjacentHTML('beforeend', off.map(row).join(''));
   }
+  // the bar a status line shows: the crosshair's, else the last; in replay never one after the replay bar
+  const at = (i) => { const li = A.lastIndex(); return i === null || i === undefined || i > li ? li : i; };
   function paintValues(i) {
     crossI = i;
     document.querySelectorAll('.srow').forEach(r => {
       const s = list.find(x => x.id === r.dataset.id);
-      if (s) r.querySelector('.svals').innerHTML = valueAt(s, i ?? N - 1);
+      if (s) r.querySelector('.svals').innerHTML = valueAt(s, at(i));
     });
     cmpValues(i);
   }
@@ -296,24 +298,35 @@
   const DAY = 86400;
   const RANGES = [['1D', DAY], ['5D', 5 * DAY], ['1M', 30.4 * DAY], ['3M', 91 * DAY], ['6M', 182 * DAY], ['YTD', 'ytd'], ['1Y', 365 * DAY], ['5Y', 5 * 365 * DAY], ['All', 'all']];
   function setRange(spec) {
-    const last = T[N - 1];
+    const li = A.lastIndex(), last = T[li];          // the last bar shown: in replay, the replay bar
     let from = 0;
     if (spec === 'ytd') { const d = new Date(last * 1000); spec = last - Date.UTC(d.getUTCFullYear(), 0, 1) / 1000; }
-    if (spec !== 'all') { const t0 = last - spec; let k = N - 1; while (k > 0 && T[k - 1] >= t0) k--; from = k; }
-    from = Math.min(from, Math.max(0, N - 8));
-    chart.timeScale().setVisibleLogicalRange({ from: from - 0.5, to: N - 1 + Math.min(58, Math.max(5, (N - from) * 0.3)) });   // room for the profile and cone
+    if (spec !== 'all') { const t0 = last - spec; let k = li; while (k > 0 && T[k - 1] >= t0) k--; from = k; }
+    from = Math.min(from, Math.max(0, li - 7));
+    chart.timeScale().setVisibleLogicalRange({ from: from - 0.5, to: li + Math.min(58, Math.max(5, (li + 1 - from) * 0.3)) });   // room for the profile and cone
     chart.priceScale('right', 0).applyOptions({ autoScale: true });
     A.later();
   }
-  // ── go to a date ────────────────────────────────────────────────────────
-  function openGoto(anchor) {
-    const d = new Date(T[N - 1] * 1000).toISOString().slice(0, 10), d0 = new Date(T[0] * 1000).toISOString().slice(0, 10);
-    pop.innerHTML = `<div class="ptitle">Go to</div><div class="pform"><label>Date<input type="date" value="${d}" min="${d0}" max="${d}"></label></div>` +
+  // ── the range menu: the presets, then go to a date ──────────────────────
+  // One control: the interval is chosen in the page's toolbar, and how much of it is in view here.
+  const RTIP = { '1D': 'the last day', '5D': 'the last 5 days', '1M': 'the last month', '3M': 'the last 3 months', '6M': 'the last 6 months',
+                 YTD: 'the year to date', '1Y': 'the last year', '5Y': 'the last 5 years', All: 'every bar' };
+  function openGoto(anchor, focusDate) {
+    const li = A.lastIndex();
+    const d = new Date(T[li] * 1000).toISOString().slice(0, 10), d0 = new Date(T[0] * 1000).toISOString().slice(0, 10);
+    pop.innerHTML = `<div class="ptitle">Show</div><div class="rgrid">` +
+      RANGES.map(([k]) => `<button type="button" class="rb" data-r="${k}" title="Show ${RTIP[k]}">${k}</button>`).join('') + '</div>' +
+      `<div class="ptitle">Go to</div><div class="pform"><label>Date<input type="date" value="${d}" min="${d0}" max="${d}"></label></div>` +
       `<div class="pbtns"><button type="button" class="pri" data-b="go">Go to</button></div>`;
     place(anchor);
+    pop.querySelector('.rgrid').addEventListener('click', (ev) => {
+      const b = ev.target.closest('.rb'); if (!b) return;
+      setRange(RANGES.find(r => r[0] === b.dataset.r)[1]); closePop();
+    });
+    if (focusDate) pop.querySelector('input').focus();
     const go = () => {
       const v = pop.querySelector('input').value; if (!v) return;
-      const t = Date.parse(v + 'T00:00:00Z') / 1000; let k = 0; while (k < N - 1 && T[k] < t) k++;
+      const t = Date.parse(v + 'T00:00:00Z') / 1000; let k = 0; while (k < A.lastIndex() && T[k] < t) k++;
       const r = chart.timeScale().getVisibleLogicalRange(), w = r ? r.to - r.from : 120;
       chart.timeScale().setVisibleLogicalRange({ from: k - w / 2, to: k + w / 2 });
       closePop();
@@ -373,7 +386,7 @@
       let j = k; while (j < N - 1 && c.c[j] === null) j++;
       const f = c.c[j] ? C[j] / c.c[j] : 1;
       c.k = j; c.f = f;
-      c.sr.setData(T.map((t, q) => c.c[q] === null ? { time: t } : { time: t, value: c.c[q] * f }));
+      A.feed(c.sr, T.map((t, q) => c.c[q] === null ? { time: t } : { time: t, value: c.c[q] * f }));
     });
     if (k0 !== k) { /* the view starts before a compared symbol's history: rebased where both exist */ }
   }
@@ -381,7 +394,7 @@
     return cmp.map(c => `<div class="crow"><span class="cdot" style="background:${c.color}"></span><span class="sname">${c.name}</span><span class="cval" data-c="${c.name}"></span></div>`).join('');
   }
   function cmpValues(i) {
-    const k = i ?? N - 1;
+    const k = at(i);
     cmp.forEach(c => {
       const elx = legBox0.querySelector(`.cval[data-c="${CSS.escape(c.name)}"]`);
       if (!elx) return;
@@ -398,6 +411,7 @@
   // ── the strip ───────────────────────────────────────────────────────────
   const SI = {
     fx: '<path d="M3 15c3 0 3-12 6-12M5 8h5M11 9l5 6M16 9l-5 6"/>',
+    replay: '<path d="M3.5 9a5.5 5.5 0 1 0 1.6-3.9"/><path d="M3 2.8v3.4h3.4"/><path d="M8 6.6v4.8l3.6-2.4z" fill="currentColor"/>',
     cal: '<rect x="2.5" y="3.5" width="13" height="12" rx="1.5"/><path d="M2.5 7.5h13M6 2v3M12 2v3"/>',
     cam: '<path d="M2.5 6h3l1.5-2h4l1.5 2h3v8.5h-13z"/><circle cx="9" cy="10" r="2.6"/>',
     full: '<path d="M2.5 6.5v-4h4M11.5 2.5h4v4M15.5 11.5v4h-4M6.5 15.5h-4v-4"/>',
@@ -407,8 +421,9 @@
   strip.innerHTML = `<div class="sg"><button type="button" class="ib drawt" data-s="draw" title="Drawing tools">${si('pen')}</button>` +
     `<button type="button" class="ib" data-s="type" title="Chart type"></button>` +
     `<button type="button" class="tb" data-s="ind" title="Indicators">${si('fx')}<span>Indicators</span></button></div>` +
-    `<div class="sg ranges">${RANGES.map(([k]) => `<button type="button" class="rb" data-r="${k}" title="Show ${k === 'All' ? 'every bar' : k === 'YTD' ? 'the year to date' : 'the last ' + k}">${k}</button>`).join('')}</div>` +
-    `<div class="sg end"><span class="sstatus"></span><button type="button" class="ib" data-s="goto" title="Go to date · Alt+G">${si('cal')}</button>` +
+    `<div class="sg"><button type="button" class="tb" data-s="goto" title="Range and go to date · Alt+G">${si('cal')}<span>Range</span></button>` +
+    `<button type="button" class="tb" data-s="replay" title="Bar replay: play the chart forward from any bar, with paper trades">${si('replay')}<span>Replay</span></button></div>` +
+    `<div class="sg end"><span class="sstatus"></span>` +
     `<button type="button" class="ib" data-s="snap" title="Snapshot: save the chart as a PNG">${si('cam')}</button>` +
     `<button type="button" class="ib" data-s="full" title="Full screen · Shift+F">${si('full')}</button></div>`;
   function syncStrip() {
@@ -418,7 +433,7 @@
   strip.addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
     const s = b.dataset.s;
-    if (b.dataset.r) { setRange(RANGES.find(r => r[0] === b.dataset.r)[1]); return; }
+    if (s === 'replay') { closePop(); if (A.replay) A.replay.toggle(); return; }
     if (!pop.hidden && pop.dataset.for === s) { closePop(); return; }
     closePop(); pop.dataset.for = s || '';
     if (s === 'type') openTypes(b);
@@ -435,13 +450,15 @@
   function onKey(ev) {
     const t = ev.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
     if (typing) return;
-    if (ev.altKey && ev.code === 'KeyG') { ev.preventDefault(); openGoto(strip.querySelector('[data-s="goto"]')); }
+    if (ev.altKey && ev.code === 'KeyG') { ev.preventDefault(); closePop(); pop.dataset.for = 'goto'; openGoto(strip.querySelector('[data-s="goto"]'), true); }
     if (ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.code === 'KeyF') { ev.preventDefault(); fullscreen(); }
     if (ev.key === 'Escape') closePop();
   }
   window.addEventListener('keydown', onKey);
   try { const P = window.parent; if (P.__anumaanStripKeys) P.document.removeEventListener('keydown', P.__anumaanStripKeys); P.__anumaanStripKeys = onKey; P.document.addEventListener('keydown', onKey); } catch (e) { /* not ours */ }
 
+  A.onCut(() => paintValues(crossI));
+  A.setRangeSpec = (k) => { const r = RANGES.find(x => x[0] === k); if (r) setRange(r[1]); };
   syncStrip();
   redrawAll();
   rebase();
