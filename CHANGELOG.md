@@ -12,6 +12,14 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.3] — 2026-12-16
+### Changed
+- **The toolbar's controls are one track.** Search, compare, layout, alerts, workspace, My list, refresh and settings
+  sit in a single bordered strip drawn as the interval and pane controls are, each a cell that lights on hover, instead
+  of eight separate boxes. On a phone the symbol field has its own line and the eight controls run across the next,
+  evenly, as the intervals do below; on a touch screen the cells are 34px in a 40px track.
+- On a desktop the 32px tracks are centred on the 40px symbol field (they sat on its bottom edge).
+
 ## [Terminal 1.9.2] — 2026-12-16
 ### Changed
 - A workspace is committed to the repository only once it holds something worth keeping (a drawing, an indicator, a
