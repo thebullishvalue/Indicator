@@ -12,6 +12,31 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.0] — 2026-12-16 — *Warm starts*
+### Added
+- **Daily bars kept in the store** (`bars/1d/<ticker>.parquet`, on disk and in anumaan-data). A cold start asks Yahoo
+  only for the sessions since the kept copy (a month's request, longer if the copy is further behind) and splices them
+  on, once the overlap agrees to within 0.3%; a split or an adjustment fetches the whole history again. The repository
+  copy is refreshed every five new sessions, or when the early history changed. Weekly and monthly bars roll up from it.
+- **The chart opens when Yahoo cannot be reached** on a symbol whose history is kept, and says to which date.
+- The run card's **History** line: Yahoo in full, the store and Yahoo for the sessions since, or the store alone.
+- **Drawing the Desk** is its own step in the console run, so its time is no longer counted as the watchlist's.
+
+### Changed
+- **The watchlist is quoted 20 symbols a request** from Yahoo's batch quote, on the rule the repaired chart follows (the
+  market's own price, against the last session before the market's date); under a second for 77 symbols, from 7–11
+  seconds. A symbol the batch cannot settle is quoted from its daily bars as before.
+- **Key statistics and statements** are served from the store's copy while it is recent (a day; three days), asked for
+  again in the background once older than an hour (a day), and otherwise asked for as soon as the bars are in, so they
+  arrive while the engine, profile and watchlist run. Refresh asks Yahoo directly.
+- Hourly bars are asked for only when the daily series is behind the market's date (NSE and BSE indices), not on every
+  daily request.
+- Cold start on RELIANCE · D, page complete: about 6 seconds, from 11–15.
+
+### Fixed
+- A refusal of the key statistics was never cached, so Yahoo was asked again (two to three seconds) on every rerun;
+  it is now asked again after five minutes.
+
 ## [Terminal 1.8.0] — 2026-12-16 — *Layouts and the workspace*
 ### Added
 - **Chart layouts.** One, two side by side, two stacked, three or four charts, each on its own symbol and interval and

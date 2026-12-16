@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import logging
 import os
@@ -41,6 +42,7 @@ API = "https://api.github.com"
 _TIMEOUT = 30
 PUSH_DELAY = 20.0                  # seconds a workspace's edits gather before one commit
 SNAPSHOT_EVERY = 24 * 3600         # a snapshot is uploaded again at most daily (it is a fallback, not a feed)
+BARS_EVERY_SESSIONS = 5            # the repository's copy of a history is refreshed once it is this many sessions behind
 MAX_VALUE = 512 * 1024             # one key's value, as the browser stores it
 MAX_DOC = 4 * 1024 * 1024          # one workspace
 ID_RE = re.compile(r"^[a-z0-9]{16,48}$")
@@ -167,6 +169,14 @@ def newer(theirs: dict, mine: dict) -> dict:
     return {k: d for k, d in theirs.items() if k not in mine or d["t"] > mine[k]["t"]}
 
 
+def _old_digest(f, k: int | None = None) -> str:
+    """A digest of the first k closes of a bar history (default: its older half): it changes when Yahoo restates
+    history (a split), not when sessions are added."""
+    k = len(f) // 2 if k is None else k
+    half = f["close"].iloc[:k].round(4).to_numpy().tobytes() if len(f) >= k else b"short"
+    return hashlib.sha1(half).hexdigest()[:16]
+
+
 def _encode(ws: str, docs: dict) -> bytes:
     return json.dumps({"format": 1, "id": ws, "saved": now_ms(), "docs": docs}, sort_keys=True, separators=(",", ":")).encode()
 
@@ -204,6 +214,8 @@ class Store:
         self._lock = threading.Lock()
         self._push_lock = threading.Lock()        # one commit at a time: concurrent ones race the branch
         self._snap: dict[str, tuple[float, str]] = {}   # snapshot path -> (uploaded at, content hash)
+        self._bars_busy: set[str] = set()                # bars uploads under way
+        self._threads: list[threading.Thread] = []
 
     # ── where things live ──
     def _disk(self, rel: str) -> Path:
@@ -309,7 +321,9 @@ class Store:
                 log.error(f"Workspace save failed: {e}")
 
     def flush(self) -> None:
-        """Upload every workspace now (tests, shutdown)."""
+        """Upload every workspace now, and wait for uploads under way (tests, shutdown)."""
+        while self._threads:
+            self._threads.pop(0).join(30)
         for ws, s in list(self._ws.items()):
             if s.timer is not None:
                 s.timer.cancel()
@@ -320,6 +334,101 @@ class Store:
         return {"repo": self.remote.repo if self.remote else None, "disk": str(self.root),
                 "loaded": bool(s and s.loaded), "keys": len(s.docs) if s else 0,
                 "pending": bool(s and s.dirty), "saved_at": s.saved_at if s else None, "error": s.error if s else None}
+
+    # ── bars: Yahoo's daily history, so a cold start asks Yahoo only for what is new ──
+    # bars/<interval>/<ticker>.parquet, the instrument's metadata in the frame's attrs. The disk copy is rewritten as
+    # new sessions arrive; the repository's at most once every BARS_EVERY_SESSIONS sessions (the recent ones are asked of
+    # Yahoo anyway), or at once when the older history changed (a split). What the repository holds is remembered on
+    # disk beside the copy (<ticker>.repo.json), so a server that restarts on the same disk does not upload it again.
+    @staticmethod
+    def _bars_rel(interval: str, ticker: str) -> str:
+        safe = re.sub(r"[^A-Za-z0-9._=^&\-]", "_", ticker)[:120]
+        return f"bars/{re.sub(r'[^a-z0-9]', '', interval)}/{safe}.parquet"
+
+    def bars_get(self, interval: str, ticker: str):
+        """The kept bars (a DataFrame, its metadata in attrs), from disk or else the repository; None if none."""
+        import pandas as pd
+        rel = self._bars_rel(interval, ticker)
+        raw = self._read_disk(rel)
+        if raw is None and self.remote is not None:
+            try:
+                raw, sha = self.remote.fetch(rel)
+            except StoreError as e:
+                log.error(f"Bars restore failed ({rel}): {e}")
+                raw = None
+            if raw is not None:
+                self._write_disk(rel, raw)
+                try:
+                    f = pd.read_parquet(io.BytesIO(raw))
+                    self._bars_note(rel, f, sha)
+                except Exception:  # noqa: BLE001 - a copy that cannot be read is no copy
+                    return None
+                return f
+        if raw is None:
+            return None
+        try:
+            return pd.read_parquet(io.BytesIO(raw))
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _bars_note(self, rel: str, f, sha: str | None) -> None:
+        """Remember what the repository holds: its sha, last session, length and a digest of its older half."""
+        state = {"sha": sha, "last": str(f.index[-1]) if len(f) else None, "n": len(f), "old": _old_digest(f)}
+        self._write_disk(rel + ".repo.json", json.dumps(state).encode())
+
+    def _bars_repo(self, rel: str) -> dict | None:
+        raw = self._read_disk(rel + ".repo.json")
+        try:
+            return json.loads(raw) if raw else None
+        except ValueError:
+            return None
+
+    def bars_put(self, interval: str, ticker: str, f, meta: dict | None = None) -> None:
+        """Keep ``f``: on disk now; in the repository when it is new there, BARS_EVERY_SESSIONS sessions ahead of the
+        repository's copy, or its older history changed."""
+        import pandas as pd
+        if f is None or not len(f):
+            return
+        rel = self._bars_rel(interval, ticker)
+        f = f.copy()
+        f.attrs = {k: v for k, v in (meta or {}).items() if isinstance(v, (str, int, float)) and not isinstance(v, bool)}
+        buf = io.BytesIO()
+        f.to_parquet(buf, compression="zstd")
+        data = buf.getvalue()
+        self._write_disk(rel, data)
+        if self.remote is None:
+            return
+        repo = self._bars_repo(rel)
+        if repo is not None:
+            ahead = int((f.index > pd.Timestamp(repo["last"])).sum()) if repo.get("last") else len(f)
+            if ahead < BARS_EVERY_SESSIONS and repo.get("old") == _old_digest(f, int(repo.get("n") or 0) // 2):
+                return
+        with self._lock:
+            if rel in self._bars_busy:
+                return
+            self._bars_busy.add(rel)
+
+        def up():
+            try:
+                with self._push_lock:
+                    sha = (repo or {}).get("sha")
+                    for _ in range(3):
+                        try:
+                            sha = self.remote.put(rel, data, sha, f"Anumaan: bars {interval} {ticker} ({len(f):,} to {f.index[-1]:%d %b %Y})")
+                            break
+                        except StoreConflict:
+                            _, sha = self.remote.fetch(rel)     # another server kept it first: ours is as new or newer
+                    else:
+                        raise StoreError(f"{rel} kept changing in the repository")
+                    self._bars_note(rel, f, sha)
+            except StoreError as e:
+                log.error(f"Bars save failed ({rel}): {e}")
+            finally:
+                with self._lock:
+                    self._bars_busy.discard(rel)
+        t = threading.Thread(target=up, daemon=True, name="anumaan-bars")
+        self._threads.append(t)
+        t.start()
 
     # ── snapshots: the last good copy of what Yahoo rations ──
     @staticmethod
@@ -349,7 +458,9 @@ class Store:
                 except StoreError as e:
                     self._snap.pop(rel, None)
                     log.error(f"Snapshot save failed ({rel}): {e}")
-        threading.Thread(target=up, daemon=True, name="anumaan-snapshot").start()
+        t = threading.Thread(target=up, daemon=True, name="anumaan-snapshot")
+        self._threads.append(t)
+        t.start()
 
     def snapshot_get(self, kind: str, key: str):
         """``(obj, saved epoch ms)`` of the last good copy, from disk or else the repository; ``(None, None)`` if none."""

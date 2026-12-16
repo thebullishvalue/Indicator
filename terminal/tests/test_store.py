@@ -138,3 +138,103 @@ def test_snapshots(tmp_path):
     data, saved = b.snapshot_get("fundamentals", "TCS.NS")
     assert data == {"pe": 30.1} and saved
     assert b.snapshot_get("fundamentals", "NOPE") == (None, None)
+
+
+# ── bars: the kept daily history, and Yahoo asked only for what is new ─────────────────────────────────────────────
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+from engine import data as D  # noqa: E402
+
+
+def bars(start, n, base=100.0, tz="Asia/Kolkata"):
+    idx = pd.DatetimeIndex(pd.bdate_range(start, periods=n, tz=tz), freq=None)
+    c = base + np.arange(n, dtype=float)
+    return pd.DataFrame({"open": c, "high": c + 1, "low": c - 1, "close": c, "volume": 1e6}, index=idx)
+
+
+def test_bars_round_trip_with_meta_and_upload_policy(tmp_path):
+    gh = FakeGitHub()
+    a = mk(tmp_path, gh, "a")
+    f = bars("2020-01-01", 300)
+    a.bars_put("1d", "TCS.NS", f, {"longName": "Tata Consultancy", "priceHint": 2, "patched": {"x": 1}})
+    a.flush()
+    assert gh.puts == ["bars/1d/TCS.NS.parquet"]
+    b = mk(tmp_path, gh, "b")                               # a fresh disk restores from the repository
+    got = b.bars_get("1d", "TCS.NS")
+    assert len(got) == 300 and got.attrs["longName"] == "Tata Consultancy" and "patched" not in got.attrs
+    assert str(got.index.tz) == "Asia/Kolkata"
+    b.bars_put("1d", "TCS.NS", bars("2020-01-01", 302))     # two sessions more: disk only
+    b.flush()
+    assert len(gh.puts) == 1
+    b.bars_put("1d", "TCS.NS", bars("2020-01-01", 306))     # six more: the repository's copy is refreshed
+    b.flush()
+    assert len(gh.puts) == 2
+    split = bars("2020-01-01", 306, base=50.0)               # older history restated: uploaded at once
+    b.bars_put("1d", "TCS.NS", split)
+    b.flush()
+    assert len(gh.puts) == 3
+    assert mk(tmp_path, gh, "c").bars_get("1d", "NOPE") is None
+
+
+def test_daily_from_splices_a_tail(monkeypatch):
+    kept = bars("2024-01-01", 400)
+    full_calls = []
+
+    def fake_daily(ticker, period="max"):
+        if period == "max":
+            full_calls.append(period)
+            return bars("2024-01-01", 410), {"longName": "X"}
+        return bars("2024-01-01", 410).iloc[-25:], {"longName": "X"}
+    monkeypatch.setattr(D, "daily", fake_daily)
+    now = kept.index[-1] + pd.Timedelta(days=14)
+    out, meta, keep, how = D.daily_from("X", kept, now)
+    assert how == "tail" and len(out) == 410 and len(keep) == 410 and not full_calls
+    assert out.close.iloc[-1] == 509.0 and out.index.is_monotonic_increasing and not out.index.duplicated().any()
+
+
+def test_daily_from_refetches_on_a_restatement_and_keeps_patched_sessions_out(monkeypatch):
+    kept = bars("2024-01-01", 400)
+    full_calls = []
+
+    def fake_daily(ticker, period="max"):
+        f = bars("2024-01-01", 410, base=50.0)               # every close moved: a split
+        if period == "max":
+            full_calls.append(period)
+            return f, {"patched": {"after": f.index[-2], "sessions": [f.index[-1]]}}
+        return f.iloc[-25:], {}
+    monkeypatch.setattr(D, "daily", fake_daily)
+    out, meta, keep, how = D.daily_from("X", kept, kept.index[-1] + pd.Timedelta(days=14))
+    assert how == "full" and full_calls and len(out) == 410 and len(keep) == 409     # the patched session is not kept
+
+
+def test_daily_from_uses_the_kept_history_when_yahoo_fails(monkeypatch):
+    kept = bars("2024-01-01", 400)
+    kept.attrs = {"longName": "X Ltd", "currency": "INR"}
+
+    def down(ticker, period="max"):
+        raise ConnectionError("Yahoo refused")
+    monkeypatch.setattr(D, "daily", down)
+    out, meta, keep, how = D.daily_from("X", kept, kept.index[-1] + pd.Timedelta(days=3))
+    assert how == "kept" and len(out) == 400 and keep is None and meta["longName"] == "X Ltd" and meta["kept"] == kept.index[-1]
+    with pytest.raises(ConnectionError):
+        D.daily_from("X", None)
+
+
+def test_spark_quote_follows_the_repaired_chart():
+    from engine import data as D
+    day = 86400
+    off = 19800
+    base = 1797000000 - (1797000000 + off) % day + 3 * 3600     # a session open, IST
+    ts = [base + i * day for i in range(4)]
+    # the daily series is current: change against the session before
+    cur = dict(meta=dict(regularMarketPrice=105.0, regularMarketTime=ts[-1] + 3600, gmtoffset=off), timestamp=ts,
+               indicators=dict(quote=[dict(close=[100.0, 101.0, 100.0, 105.0])]))
+    last, ch, pct = D._spark_quote(cur)
+    assert (last, ch) == (105.0, 5.0) and abs(pct - 5.0) < 1e-9
+    # a session behind (an NSE index): the market's date is past the last bar, so the change is against that bar
+    lag = dict(cur, meta=dict(cur["meta"], regularMarketTime=ts[-1] + day + 3600))
+    assert D._spark_quote(lag)[:2] == (105.0, 0.0)
+    # one bar: left to the daily bars
+    one = dict(cur, timestamp=ts[-1:], indicators=dict(quote=[dict(close=[105.0])]))
+    assert D._spark_quote(one) is None

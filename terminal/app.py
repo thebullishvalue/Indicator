@@ -136,11 +136,29 @@ STORE = _configure_store()
 
 # ── data ───────────────────────────────────────────────────────────────────
 @st.cache_data(ttl=300, show_spinner=False)
+def load_daily(ticker: str):
+    """Daily bars from the history the store keeps and a short request to Yahoo for what came since (D.daily_from);
+    the history is kept again (disk now, anumaan-data every few sessions). A cold server asks Yahoo for a month, not
+    for decades, and a chart still opens from the kept history when Yahoo refuses."""
+    kept = STORE.bars_get("1d", ticker)
+    df, meta, keep, how = D.daily_from(ticker, kept)
+    if keep is not None:
+        STORE.bars_put("1d", ticker, keep, {k: meta.get(k) for k in D.KEEP_META})
+    meta["barsFrom"] = how
+    return df, meta
+
+
+@st.cache_data(ttl=300, show_spinner=False)
 def load_bars(ticker: str, tfk: str):
-    df, meta = D.fetch(ticker, D.TIMEFRAMES[tfk])
+    tf_ = D.TIMEFRAMES[tfk]
+    if tf_.yf in ("1d", "1wk", "1mo"):          # D, and W and M rolled up from it, as D.fetch does
+        d_, meta = load_daily(ticker)
+        df = d_ if tf_.yf == "1d" else D._rollup(d_, tf_.yf)
+    else:
+        df, meta = D.fetch(ticker, tf_)
     keep = {k: meta.get(k) for k in ("priceHint", "exchangeName", "fullExchangeName", "longName", "shortName", "currency",
                                      "exchangeTimezoneName", "instrumentType", "builtFrom", "patched", "regularMarketTime",
-                                     "currentTradingPeriod")}
+                                     "currentTradingPeriod", "kept", "barsFrom")}
     keep["fetchedAt"] = pd.Timestamp.now(tz="UTC")
     return df.iloc[-P.CALC_BARS:], keep
 
@@ -161,8 +179,14 @@ def load_search(query: str) -> list[dict]:
     return D.search(query)
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
-def load_fundamentals(ticker: str) -> dict:
+# Statistics and statements change slowly and cost Yahoo two or three seconds a symbol (when it answers at all), so a
+# copy the store kept recently is served as it is: FRESH is how old it may be, and one older than REFRESH is asked for
+# again in the background, so the next cold start finds it current.
+FRESH = {"fundamentals": 24 * 3600, "statements": 3 * 86400}
+REFRESH = {"fundamentals": 3600, "statements": 86400}
+
+
+def _fetch_fundamentals(ticker: str) -> dict:
     f = D.fundamentals(ticker)
     if len(f) < 8:                # Yahoo refused the statistics (it rations them): not kept, so the next visit asks again
         raise LookupError(ticker, f)
@@ -170,13 +194,110 @@ def load_fundamentals(ticker: str) -> dict:
     return f
 
 
-@st.cache_data(ttl=6 * 3600, show_spinner=False)
-def load_statements(ticker: str) -> dict:
+def _fetch_statements(ticker: str) -> dict:
     s = D.statements(ticker)
     if all(f.empty for p in ("annual", "quarterly") for f in s[p].values()):   # Yahoo did not answer: not kept, asked again next time
         raise LookupError(ticker)
     STORE.snapshot_put("statements", ticker, D.statements_pack(s))
     return s
+
+
+_FETCH = {"fundamentals": _fetch_fundamentals, "statements": _fetch_statements}
+
+
+def _recent(kind: str, ticker: str):
+    """(the store's copy, its age in seconds) if it is younger than FRESH, else None."""
+    try:
+        obj, saved = STORE.snapshot_get(kind, ticker)
+    except Exception:
+        return None
+    if obj is None or not saved:
+        return None
+    age = (SX.now_ms() - saved) / 1000
+    if not 0 <= age < FRESH[kind] or (kind == "fundamentals" and len(obj) < 8):
+        return None
+    return (D.statements_unpack(obj) if kind == "statements" else obj), age
+
+
+class Ahead:
+    """Yahoo's slow per-symbol answers (statistics, statements: two or three seconds each, often refused), asked for in
+    the background as soon as the bars are in, so they arrive while the engine, the profile and the watchlist run; and
+    served from the store's copy while that is recent.
+
+    It is also their cache. An answer is kept for TTL; a refusal for RETRY, after which it is asked again. (A refusal
+    raised out of st.cache_data is not cached at all, so it was asked again on every rerun.) Kept across sessions by
+    st.cache_resource; `clear()` is the Refresh button's, and makes the next ask go to Yahoo."""
+    TTL = {"fundamentals": 3600, "statements": 6 * 3600}
+    RETRY = 300
+
+    def __init__(self) -> None:
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        self.pool = ThreadPoolExecutor(4, thread_name_prefix="anumaan-ahead")
+        self.jobs: dict = {}
+        self.refreshing: set = set()
+        self.live_next: set = set()
+        self.lock = threading.Lock()
+
+    def _fetch(self, kind: str, ticker: str, live: bool):
+        got = None if live else _recent(kind, ticker)
+        if got is None:
+            return _FETCH[kind](ticker)
+        obj, age = got
+        with self.lock:
+            again = age > REFRESH[kind] and (kind, ticker) not in self.refreshing
+            if again:
+                self.refreshing.add((kind, ticker))
+        if again:
+            self.pool.submit(self._refresh, kind, ticker)
+        return obj
+
+    def _refresh(self, kind: str, ticker: str) -> None:
+        try:
+            _FETCH[kind](ticker)
+        except Exception:
+            pass
+        finally:
+            with self.lock:
+                self.refreshing.discard((kind, ticker))
+
+    def start(self, kind: str, ticker: str):
+        import time
+        with self.lock:
+            j = self.jobs.get((kind, ticker))
+            if j is not None:
+                at, fut = j
+                age = time.time() - at
+                stale = age > self.TTL[kind] or (fut.done() and fut.exception() is not None and age > self.RETRY)
+                if not stale:
+                    return fut
+            live = (kind, ticker) in self.live_next
+            self.live_next.discard((kind, ticker))
+            fut = self.pool.submit(self._fetch, kind, ticker, live)
+            self.jobs[(kind, ticker)] = (time.time(), fut)
+            return fut
+
+    def get(self, kind: str, ticker: str):
+        """The answer, waiting for it if it is still on its way; raises as the fetch did."""
+        return self.start(kind, ticker).result(timeout=60)
+
+    def clear(self) -> None:
+        with self.lock:
+            self.live_next |= set(self.jobs)
+            self.jobs.clear()
+
+
+@st.cache_resource(show_spinner=False)
+def ahead() -> Ahead:
+    return Ahead()
+
+
+def load_fundamentals(ticker: str) -> dict:
+    return ahead().get("fundamentals", ticker)
+
+
+def load_statements(ticker: str) -> dict:
+    return ahead().get("statements", ticker)
 
 
 def last_good(kind: str, ticker: str):
@@ -203,11 +324,9 @@ def load_news(ticker: str) -> list[dict]:
 
 @st.cache_data(ttl=120, show_spinner=False)
 def load_quotes(tickers: tuple[str, ...]):
-    """{ticker: (last, change, change %)} off the same repaired daily bars the chart draws (D.quote)."""
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(8) as ex:
-        got = list(ex.map(D.quote, tickers))
-    return {tk: q for tk, q in zip(tickers, got) if q}
+    """{ticker: (last, change, change %)} on the rules the repaired chart follows: Yahoo's batch quote, 20 symbols a
+    request, with the daily bars (D.quote) for what it cannot settle."""
+    return D.quotes(tickers)
 
 
 # ── settings: every input of the script, as the script words it ────────────
@@ -337,8 +456,9 @@ flush_notes()
 
 
 def refresh_data() -> None:
-    for f in (load_bars, load_avail, load_quotes, load_intrabars, load_fundamentals, load_statements, load_actions, load_news):
+    for f in (load_bars, load_daily, load_avail, load_quotes, load_intrabars, load_actions, load_news):
         f.clear()
+    ahead().clear()
     ss.refreshed = True          # told at the end of the run, once the new data is in, not as the reload starts
     ss.refresh_n = ss.get("refresh_n", 0) + 1
 
@@ -898,6 +1018,12 @@ def engine_failed(stage: str, exc: Exception) -> None:
     st.stop()
 
 
+# The desk's slow answers are asked for now, to arrive while the engine, the profile and the watchlist run.
+if (meta.get("instrumentType") or "").upper() in ("EQUITY", "ETF", "MUTUALFUND"):
+    ahead().start("fundamentals", ticker)
+    if (meta.get("instrumentType") or "").upper() == "EQUITY":
+        ahead().start("statements", ticker)
+
 run.step(35, "Running Anumaan", "risk forecast · cone · stops · exposure · tapes · alerts")
 try:
     e = P.run(df, inp)
@@ -970,6 +1096,9 @@ if pt and not intraday:
 if meta.get("builtFrom") and not intraday:
     notices.append(("info", f"Yahoo keeps a single daily bar for {ticker}: its {ss.tf} bars are built from its hourly bars, which "
                             f"start {df.index[0]:%d %b %Y}."))
+if meta.get("kept") is not None:
+    notices.append(("warn", f"Yahoo could not be reached for {ticker}: the chart is the history kept in the store, to "
+                            f"{pd.Timestamp(meta['kept']):%d %b %Y}. Refresh in a few minutes for the sessions since."))
 sig_last = e["series"]["sig"][-1]
 if sig_last != sig_last:
     need = 252 + int(inp.H)
@@ -1138,6 +1267,7 @@ with rail:
 # ── bottom panel ───────────────────────────────────────────────────────────
 # Two desks. Anumaan's: what do I do now, how far can it go, has it been honest here, what fired. The security's: what
 # it is, what the business earns and owes, how it moves, what is being said and what is due, and the numbers themselves.
+run.step(95, "Drawing the Desk", "plan · forecast · audit · signals · overview · financials · risk · news · data")
 with st.container(key="desk"):
     tabs = st.tabs(["Plan", "Forecast", "Audit", "Signals", "Overview", "Financials", "Risk", "News", "Data"])
 # The Overview's inputs: daily bars for performance (whatever the interval), and Yahoo's statistics for stocks and funds.
@@ -1256,6 +1386,8 @@ run.finish({
     "Symbol": f"{name} · {ex_name or exchange or '—'} · {ss.tf}",
     "Last": f"{last:,.{decimals}f} ({(last / prev - 1) * 100:+.2f}%)",
     "Bars": f"{len(df):,} of {P.CALC_BARS:,} · last {df.index[-1]:%d %b %Y}",
+    "History": {"full": "Yahoo, in full", "tail": "the store, and Yahoo for the sessions since",
+                "kept": "the store only (Yahoo refused)"}.get(meta.get("barsFrom"), "Yahoo"),
     "Exposure": "warming up" if warm else f"{100 * s_['E'][t_]:.0f}%",
     "Risk": "warming up" if warm else f"±{100 * s_['sH'][t_]:.1f}% over {inp.H} bars",
     "Cone": "warming up" if warm else f"{s_['lower'][t_]:,.{decimals}f} – {s_['upper'][t_]:,.{decimals}f}",

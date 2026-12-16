@@ -205,17 +205,21 @@ def daily(ticker: str, period: str = "max") -> tuple[pd.DataFrame, dict]:
     df = _clean(t.history(period=period, interval="1d", auto_adjust=False, actions=False))
     meta = _meta(t)
     short = len(df) < (60 if period == "max" else 3)
-    try:      # secondary: a fund has daily bars only, and yfinance raises on its hourly request
-        hourly = _clean(t.history(period="730d" if short and period == "max" else "5d", interval="60m", auto_adjust=False, actions=False))
-    except Exception:
-        hourly = _clean(None)
+
+    def hourly_bars(hperiod: str) -> pd.DataFrame:
+        try:      # a fund has daily bars only, and yfinance raises on its hourly request
+            return _clean(t.history(period=hperiod, interval="60m", auto_adjust=False, actions=False))
+        except Exception:
+            return _clean(None)
     if short:
-        built = _rollup(hourly, "1d")
+        built = _rollup(hourly_bars("730d" if period == "max" else "5d"), "1d")
         if len(built) > len(df):
             df, meta["builtFrom"] = built, "60m"
         return df, meta
+    # The hourly bars are asked for only when the daily series is behind the market's own date: most symbols' daily
+    # bars are current, and one request instead of two is what makes the watchlist quick.
     rmt, rmp = meta.get("regularMarketTime"), meta.get("regularMarketPrice")
-    if not len(df) or not len(hourly) or rmt is None:
+    if not len(df) or rmt is None:
         return df, meta
     try:
         mkt_day = pd.Timestamp(rmt).tz_convert(df.index.tz).normalize() if df.index.tz is not None else pd.Timestamp(rmt).normalize()
@@ -223,6 +227,9 @@ def daily(ticker: str, period: str = "max") -> tuple[pd.DataFrame, dict]:
         return df, meta
     last_day = df.index[-1].normalize()
     if mkt_day <= last_day:
+        return df, meta
+    hourly = hourly_bars("5d")
+    if not len(hourly):
         return df, meta
     hd = _rollup(hourly, "1d")
     hd = hd[(hd.index > last_day) & (hd.index <= mkt_day)]
@@ -235,6 +242,67 @@ def daily(ticker: str, period: str = "max") -> tuple[pd.DataFrame, dict]:
         hd.loc[i, "low"] = min(hd.loc[i, "low"], float(rmp))
     meta["patched"] = dict(after=last_day, sessions=[d for d in hd.index])
     return pd.concat([df, hd]).sort_index(), meta
+
+
+# ── the daily history kept in the store: Yahoo asked only for what is new ─────────────────────────────────────────
+KEEP_META = ("priceHint", "exchangeName", "fullExchangeName", "longName", "shortName", "currency", "exchangeTimezoneName",
+             "instrumentType")
+
+
+def _raw(df: pd.DataFrame, meta: dict) -> pd.DataFrame:
+    """Yahoo's own daily bars, without the sessions built from hourly bars (those are provisional: rebuilt every time)."""
+    pt = meta.get("patched")
+    return df[df.index <= pt["after"]] if pt else df
+
+
+def daily_from(ticker: str, kept: pd.DataFrame | None, now: pd.Timestamp | None = None):
+    """Daily bars as `daily()` gives them, from the history the store keeps (``kept``: Yahoo's raw daily bars) and a
+    short request for what came since. Returns (bars, meta, history to keep or None, how: "full" | "tail" | "kept").
+
+    The kept history is used only where Yahoo's recent bars agree with it: the request reaches back over at least
+    three kept sessions, and a close that moved by more than 0.3% there (a split, a dividend adjustment, a revision)
+    means the whole history is asked for again. If Yahoo cannot be reached, the kept history is the chart, and meta
+    says so (``kept``: the last kept session)."""
+    def offline():
+        meta = {**{k: kept.attrs.get(k) for k in KEEP_META if kept.attrs.get(k) is not None}, "kept": kept.index[-1]}
+        return kept, meta, None, "kept"
+
+    def full():
+        try:
+            df, meta = daily(ticker, "max")
+        except Exception:
+            if kept is not None and len(kept) >= 60:
+                return offline()
+            raise
+        if not len(df) and kept is not None and len(kept) >= 60:
+            return offline()
+        keep = None if meta.get("builtFrom") or len(df) < 60 else _raw(df, meta)
+        return df, meta, keep, "full"
+    if kept is None or len(kept) < 60:
+        return full()
+    now = now if now is not None else pd.Timestamp.now(tz=kept.index.tz)
+    behind = (now - kept.index[-1]).days
+    period = "1mo" if behind <= 20 else "3mo" if behind <= 75 else "1y" if behind <= 330 else None
+    if period is None:
+        return full()
+    try:
+        tail, meta = daily(ticker, period)
+    except Exception:
+        tail, meta = _clean(None), {}
+    if not len(tail):
+        return offline()
+    raw = _raw(tail, meta)
+    common = kept.index.intersection(raw.index)
+    if len(raw) == 0 or raw.index[0] > kept.index[-1] or len(common) < 3:
+        return full()
+    drift = (raw.close.reindex(common) / kept.close.reindex(common) - 1).abs().max()
+    if not drift < 0.003:
+        return full()
+    head = kept[kept.index < raw.index[0]]
+    bars = pd.concat([head, tail]).sort_index()
+    keep = pd.concat([head, raw]).sort_index()
+    bars, keep = bars[~bars.index.duplicated(keep="last")], keep[~keep.index.duplicated(keep="last")]
+    return bars, meta, keep, "tail"
 
 
 def _meta(t) -> dict:
@@ -275,6 +343,74 @@ def quote(ticker: str) -> tuple[float, float, float] | None:
         return None
     c = d.close
     return float(c.iloc[-1]), float(c.iloc[-1] - c.iloc[-2]), float(c.iloc[-1] / c.iloc[-2] - 1) * 100
+
+
+SPARK = "https://query1.finance.yahoo.com/v7/finance/spark"
+
+
+def _spark_quote(r: dict) -> tuple[float, float, float] | None:
+    """(last, change, change %) from one symbol of Yahoo's spark answer, on the rules `daily()` repairs by: the last
+    price is the market's own (regularMarketPrice), and the change is against the last session before the market's
+    date. A daily series a session behind (NSE and BSE indices) then gives the same numbers as the repaired chart."""
+    m = r.get("meta") or {}
+    ts = r.get("timestamp") or []
+    closes = ((r.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+    last, rmt, off = m.get("regularMarketPrice"), m.get("regularMarketTime"), m.get("gmtoffset") or 0
+    if not isinstance(last, (int, float)) or last <= 0 or rmt is None or len(ts) != len(closes):
+        return None
+    day = (rmt + off) // 86400
+    prev = [c for t, c in zip(ts, closes) if c is not None and (t + off) // 86400 < day]
+    if not prev or len(ts) < 2:      # one bar (an index built from hourly bars) or nothing before today: ask in full
+        return None
+    p = float(prev[-1])
+    return float(last), float(last) - p, (float(last) / p - 1) * 100
+
+
+def quotes(tickers, chunk: int = 20) -> dict:
+    """{ticker: (last, change, change %)} for many symbols in a few requests: Yahoo's spark endpoint answers 20 symbols
+    at once in about a third of a second, where `quote()` takes one or two history requests a symbol. Symbols the batch
+    cannot settle (no answer, a single bar) fall back to `quote()`."""
+    from concurrent.futures import ThreadPoolExecutor
+    tickers = list(dict.fromkeys(tickers))
+    out: dict = {}
+
+    def ask(syms: list[str]) -> list:
+        """The endpoint needs no crumb: a plain request first (yfinance's session sends its crumb, and a crumb Yahoo has
+        refused turns the answer into a 401), then yfinance's session, whose browser fingerprint some hosts need."""
+        params = dict(symbols=",".join(syms), range="5d", interval="1d")
+        try:
+            import requests
+            r = requests.get(SPARK, params=params, headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
+            if r.status_code == 200:
+                return (r.json().get("spark") or {}).get("result") or []
+        except Exception:
+            pass
+        try:
+            from yfinance.data import YfData
+            r = YfData().get(SPARK, params=params, timeout=8)
+            return (r.json().get("spark") or {}).get("result") or []
+        except Exception:
+            return []
+
+    def batch(syms: list[str]) -> dict:
+        res = ask(syms)
+        got = {}
+        for x in res:
+            try:
+                q = _spark_quote((x.get("response") or [{}])[0])
+            except Exception:
+                q = None
+            if q:
+                got[x.get("symbol")] = q
+        return got
+    with ThreadPoolExecutor(6) as ex:
+        for got in ex.map(batch, [tickers[i:i + chunk] for i in range(0, len(tickers), chunk)]):
+            out.update({k: v for k, v in got.items() if k in tickers})
+    rest = [t for t in tickers if t not in out]
+    if rest:
+        with ThreadPoolExecutor(12) as ex:
+            out.update({t: q for t, q in zip(rest, ex.map(quote, rest)) if q})
+    return out
 
 
 # Which of the toolbar's intervals Yahoo has for a symbol: one short request per intraday resolution.

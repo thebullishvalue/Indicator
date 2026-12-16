@@ -52,12 +52,14 @@ the chart in front of you are notices, under the toolbar, for as long as they ho
 | An interval with too few bars to calculate | Falls back to D, with a toast |
 | A symbol Yahoo does not have | Stays on the last symbol that loaded, with a toast saying why; for TradingView symbols Yahoo lacks (NIFTY1!, GOLD1!, SILVER1!, XAUUSD), what to open instead. TradingView prefixes work: `NSE:NIFTY`, `TVC:GOLD` |
 | Yahoo unreachable, or no data on a first visit | An error panel with the reason and **Try again** |
-| Yahoo's daily bars a session behind (NSE and BSE indices: on 23 Nov NIFTY's daily bars stopped at 20 Nov, its hourly bars and quote did not) | The missing session is built from the hourly bars and closes at the official close (`regularMarketPrice`); a notice says so. Weekly and monthly bars are rolled up from these daily bars, and the watchlist quotes the same bars, so chart and watchlist agree |
+| Yahoo's daily bars a session behind (NSE and BSE indices: on 23 Nov NIFTY's daily bars stopped at 20 Nov, its hourly bars and quote did not) | The missing session is built from the hourly bars and closes at the official close (`regularMarketPrice`); a notice says so. Weekly and monthly bars are rolled up from these daily bars, and the watchlist quotes on the same rule (the market's own price, against the last session before the market's date), so chart and watchlist agree |
 | A chart too short for the risk forecast (fewer than 252 + H bars) | A notice: the cone, stops and exposure are warming up, and which interval has enough |
 | The market is open but the last bar is old | A notice: the feed is behind |
 | No volume (yields, some indices), no intraday bars for the profile, intrabars failing to load | A notice each |
 | Settings applied, defaults restored, data refreshed | A toast |
 | Yahoo refuses the key statistics or the statements | The last good copy from the store, with a notice saying from when |
+| Yahoo unreachable on a symbol whose history the store keeps | The chart opens on the kept daily history, with a notice saying to when |
+| Yahoo's batch quote unavailable for a symbol | That symbol is quoted from its daily bars, as before 1.9.0 |
 | A chart in a layout whose symbol or interval has no data | That chart says why in its place; the others draw |
 | The workspace repository unreachable | The disk copy carries on; the Workspace dialog shows the error, and the next edit tries again |
 
@@ -79,7 +81,21 @@ Vyapti's archive:
   the version it last saw; if the file moved (another server, another device), GitHub refuses, the two are merged and the merge
   goes up.
 - **Last good copies.** Yahoo rations key statistics and statements (it often answers 401 or 429). Each good answer is kept
-  under `snapshots/`; when Yahoo refuses, Overview and Financials show the kept copy and say from when.
+  under `snapshots/`; when Yahoo refuses, Overview and Financials show the kept copy and say from when. A copy younger than a
+  day (statistics) or three days (statements) is served as it is, without asking Yahoo, and asked for again in the background
+  once it is an hour (a day) old; the Refresh button asks Yahoo directly.
+- **Daily bars.** Each symbol's daily history is kept as `bars/1d/<ticker>.parquet` (Yahoo's own bars, without the
+  sessions built from hourly bars, which are rebuilt every time). A cold start asks Yahoo only for the last month (three
+  months, a year, as far as the copy is behind) and splices it on, after checking that the two agree where they overlap: a
+  close that moved by more than 0.3% there (a split, an adjustment) fetches the whole history again. The repository copy
+  is refreshed every five new sessions, or at once when the early history changed. If Yahoo cannot be reached, the chart
+  opens on the kept history and says to when. Weekly and monthly bars are rolled up from these.
+
+**Cold start.** Measured on RELIANCE · D, from a restarted server with the store on disk: the chart in about 2.5–3.5
+seconds, the whole page in about 6 (it was 11–15 before 1.9.0). What went: the watchlist's 77 symbols are quoted 20 at a
+time from Yahoo's batch quote (under a second, from 7–11 seconds of one or two requests a symbol); the statistics and
+statements are served from the store or asked for while the chart is built; and the bars come from the store with one short
+request.
 
 To keep the store in the repository, add to the app's secrets (`.streamlit/secrets.toml`, or the Secrets box on Streamlit
 Community Cloud) a fine-grained token for that repository only, with Contents read and write:
@@ -265,9 +281,9 @@ TradingView's own. The chart library's attribution, in the footer, is the one ex
 | `ui/static/studies.js` | The chart strip: chart types, indicators, ranges, go to, snapshot, full screen, and compare |
 | `ui/static/replay.js` | Bar replay and its paper trades |
 | `ui/desk.py` | The security's tabs: Financials, Risk, News, Data |
-| `engine/store.py` | The workspace store and last good copies: disk first, a private GitHub repository behind it |
+| `engine/store.py` | The workspace store, last good copies and kept daily bars: disk first, a private GitHub repository behind it |
 | `ui/static/bridge/index.html` | The bridge: the browser's workspace to the store and back, and the charts' requests to the page |
-| `tests/test_store.py` | The store's tests: merges, conflicts, an unreachable repository, snapshots (`pytest terminal/tests`) |
+| `tests/test_store.py` | The store's tests: merges, conflicts, an unreachable repository, snapshots, kept bars and the splice, batch quotes (`pytest terminal/tests`) |
 | `ui/inputs.py` | The settings, read from `anumaan.pine` |
 | `ui/panels.py` | The bottom panel |
 | `ui/theme.css`, `ui/theme.py`, `ui/terminal.css`, `ui/components.py` | The design system, the progress card, and the terminal's layout |
