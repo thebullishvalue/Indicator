@@ -60,9 +60,14 @@ def _stamp(ts, intraday: bool) -> str:
     return ts.strftime("%Y-%m-%d %H:%M" if intraday else "%Y-%m-%d")
 
 
+def _unsigned_zero(s: str) -> str:
+    """A figure that rounds to zero carries no sign: "−0.0%" reads "0.0%", as the family's tables and hovers print it."""
+    return s[1:] if s[:1] in ("+", "-", "−") and not any(c in "123456789" for c in s) else s
+
+
 def _px(x, dec):
     # the typographic minus here as well as at the markdown layer: chart hovers (customdata) do not pass through it
-    return "—" if _na(x) else f"{x:,.{dec}f}".replace("-", "−")
+    return "—" if _na(x) else _unsigned_zero(f"{x:,.{dec}f}".replace("-", "−"))
 
 
 def _sg(x, spec: str = ".2f") -> str:
@@ -115,11 +120,30 @@ def _is_intraday(idx) -> bool:
     return len(idx) > 1 and (idx[-1] - idx[-2]).total_seconds() < 86400
 
 
+def _dated(x) -> bool:
+    """Whether a trace's x values are dates (Plotly keeps a DatetimeIndex as datetime64 or as Timestamps)."""
+    if x is None or not len(x):
+        return False
+    a = np.asarray(x)
+    return a.dtype.kind == "M" or isinstance(a.flat[0], (pd.Timestamp, np.datetime64)) or hasattr(a.flat[0], "year")
+
+
 def _chart(fig) -> None:
     # Every axis names its own colours. Streamlit's Plotly template paints tick labels, axis titles and the zero line
     # from its static dark base, over the layout's font: on Paper the labels were a faint near-white and the zero line
     # near-black. The axis tone is the page's (Paper #5E6979, Slate #8B95A6); the zero line is the panel's hairline.
     tone = _TOK.get("axis", "#8B95A6")
+    if fig.layout.hovermode in ("x unified", "y unified"):
+        # A series' line in a unified hover reads "Name: value", as every member's: a template with no <extra> left
+        # Plotly to print the name itself, as "Median here : −0.01R", a space before the colon.
+        for tr in fig.data:
+            t = getattr(tr, "hovertemplate", None)
+            if isinstance(t, str) and "<extra>" not in t and getattr(tr, "name", None):
+                tr.hovertemplate = "%{fullData.name}: " + t + "<extra></extra>"
+        # The hover's header is the bar's date, as the family writes one, unless the axis names its own format.
+        for ax in [fig.layout[k] for k in fig.layout if k.startswith("xaxis")]:
+            if not ax.hoverformat and any(_dated(getattr(tr, "x", None)) for tr in fig.data):
+                ax.hoverformat = "%d %b %Y"
     for upd in (fig.update_xaxes, fig.update_yaxes):
         upd(tickfont=dict(color=tone), title_font=dict(color=tone), zerolinecolor=_TOK.get("border", "rgba(15,23,42,0.12)"),
             showline=False)           # gridlines only, as every member's charts
@@ -262,7 +286,7 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
                 fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.74, 0.26], vertical_spacing=0.06)
                 acc = "rgba(76,125,240,{a})"
                 # R values as finished strings: Plotly's own %{y:.2f} signs a loss with a hyphen.
-                _r = lambda a: [f"{v:.2f}".replace("-", "\u2212") for v in np.asarray(a, dtype=float)]
+                _r = lambda a: [_unsigned_zero(f"{v:.2f}".replace("-", "\u2212")) for v in np.asarray(a, dtype=float)]
                 fig.add_trace(go.Scatter(x=x, y=q[4], line=dict(width=0), hoverinfo="skip", showlegend=False), 1, 1)
                 fig.add_trace(go.Scatter(x=x, y=q[0], line=dict(width=0), fill="tonexty", fillcolor=acc.format(a=0.10),
                                          name="80% of paths", customdata=_r(q[0]), hovertemplate="%{customdata}R"), 1, 1)

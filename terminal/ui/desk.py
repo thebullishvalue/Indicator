@@ -19,7 +19,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ui import components as K
-from ui.panels import _TOK, _big, _chart, _fig, _na, _px, _sg, _signed_pct
+from ui.panels import _TOK, _big, _chart, _fig, _na, _px, _sg, _signed_pct, _unsigned_zero
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -30,7 +30,7 @@ def _tok(tok: dict) -> None:
 
 
 def _pc(x, dec: int = 1) -> str:
-    return "—" if _na(x) else f"{100 * x:.{dec}f}%".replace("-", "−")
+    return "—" if _na(x) else _unsigned_zero(f"{100 * x:.{dec}f}%".replace("-", "−"))
 
 
 def _tone_sign(tok: dict):
@@ -255,7 +255,7 @@ def risk(daily: pd.DataFrame, bench: pd.DataFrame | None, bench_name: str, other
         with K.panel("risk-dd", "Drawdown", context="below the running high · 5 years",
                      help="How far the close stood below its highest close so far, every day. The deepest fall and when it bottomed are on the card above."):
             fig = go.Figure(go.Scatter(x=dd5.index, y=100 * dd5.values, fill="tozeroy", line=dict(color=tok["candleDown"], width=1),
-                                       fillcolor="rgba(242,54,69,0.14)", customdata=[f"{d:%d %b %Y}<br>{_pc(v)} below the high" for d, v in dd5.items()],
+                                       fillcolor="rgba(242,54,69,0.14)", customdata=[f"{_pc(v)} below the high" for v in dd5.values],   # the date is the header
                                        hovertemplate="%{customdata}<extra></extra>", showlegend=False))
             fig.update_layout(**_fig(tok, 240))
             fig.update_xaxes(gridcolor=tok["grid"])
@@ -264,8 +264,14 @@ def risk(daily: pd.DataFrame, bench: pd.DataFrame | None, bench_name: str, other
         with K.panel("risk-dist", "Daily returns", context="3 years · against a normal curve of the same width",
                      help="The spread of daily returns. Fat tails (kurtosis above 0) mean big days come more often than a normal curve says."):
             x = 100 * y3s.values
-            fig = go.Figure(go.Histogram(x=x, nbinsx=60, marker_color="rgba(76,125,240,0.55)", histnorm="probability density",
-                                         hovertemplate="%{x:.2f}%<extra></extra>", showlegend=False))
+            # Binned here, so a bar's hover names its range and its count with a typographic minus; Plotly's own
+            # histogram hover gave one hyphen-signed edge, "-0.75%".
+            dens, edges = np.histogram(x, bins=60, density=True)
+            cnt, _ = np.histogram(x, bins=edges)
+            _e = lambda v: _sg(v, ".2f") + "%"
+            fig = go.Figure(go.Bar(x=(edges[:-1] + edges[1:]) / 2, y=dens, width=np.diff(edges), marker_color="rgba(76,125,240,0.55)",
+                                   customdata=[f"{_e(a)} to {_e(b)}<br>{k:,} day{'s' if k != 1 else ''}" for a, b, k in zip(edges[:-1], edges[1:], cnt)],
+                                   hovertemplate="%{customdata}<extra></extra>", showlegend=False))
             mu, sd = float(np.mean(x)), float(np.std(x))
             gx = np.linspace(x.min(), x.max(), 200)
             fig.add_trace(go.Scatter(x=gx, y=np.exp(-0.5 * ((gx - mu) / sd) ** 2) / (sd * math.sqrt(2 * math.pi)), mode="lines",

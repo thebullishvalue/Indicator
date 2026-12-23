@@ -12,6 +12,19 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.10] — 2026-12-24 — *Hovers in the family's hand*
+### Fixed
+- **A chart's hover reads as the family writes.** A series in a shared hover read "Median here : −0.01R",
+  Plotly naming it with a space before the colon; it now reads "Median here: −0.01R", as in every member. A
+  dated hover's header gives the day, "24 Jun 2022": the Drawdown chart's header gave only "Jun 2022" and
+  repeated the day below it. A value that rounds to zero carries no sign: "−0.0%" and "−0.00R" read "0.0%" and
+  "0.00R". From the family's Health-chart fixes (Vaaydo 7.5.1, the members' shared helpers in their releases
+  of 23 Dec).
+- **Daily returns names each bar's range.** The Risk tab's histogram hovered one bin edge signed with a
+  hyphen, "-0.75%"; a bar now reads "−1.12% to −0.81%" and its number of days.
+
+---
+
 ## [Terminal 1.9.9] — 2026-12-16 — *Whole words on a button*
 ### Fixed
 - **A button keeps its words whole.** A button's label broke anywhere once its column was narrower than one of
