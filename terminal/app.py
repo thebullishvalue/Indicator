@@ -15,6 +15,7 @@ import html as H
 import json
 import math
 import sys
+import uuid
 import warnings
 from pathlib import Path
 
@@ -141,6 +142,7 @@ ss.setdefault("ws_local", {})       # key -> when this browser last wrote it
 ss.setdefault("ws_pinned", {})      # copies handed to a chart this session: the same copy every time, so it does not reload
 ss.setdefault("ws_pending", {})     # page-made writes before the key is known
 ss.setdefault("ws_error", None)
+ss.setdefault("sess", uuid.uuid4().hex)   # this server session's name: a page that reconnects to a new one is told so
 if "booted" not in ss:              # a link or a reload opens the chart in the address bar: ?symbol=GOLD&tf=W
     ss.booted = True
     ss.url_symbol = bool(st.query_params.get("symbol"))
@@ -666,7 +668,7 @@ def bridge_fragment() -> None:
     if isinstance(msg, dict) and msg.get("nonce") is not None and msg.get("nonce") != ss.ws_ack:
         ss.ws_ack = msg["nonce"]
         _on_bridge(msg)
-    K.bridge(use=ss.ws_use, apply=ss.ws_apply or None, apply_seq=ss.ws_apply_seq, ack=ss.ws_ack, key="bridge")
+    K.bridge(use=ss.ws_use, apply=ss.ws_apply or None, apply_seq=ss.ws_apply_seq, ack=ss.ws_ack, sess=ss.sess, key="bridge")
 
 
 def chart_ws(ticker_: str) -> dict:

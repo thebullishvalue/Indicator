@@ -12,6 +12,18 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.12] — 2026-12-24 — *Back where you left it*
+### Fixed
+- **A page left in the background comes back with its layout.** A browser tab left alone loses its connection;
+  after a couple of minutes the server drops the page's session, and on return the page joins a new one. The
+  new session started on one chart and was never told which workspace the browser holds, because the bridge
+  introduced the browser once per page, not once per session. Four charts became one, and the alerts and My
+  list on the page went with them until a reload. The page now names its session; a new name has the bridge
+  introduce the browser again, and the layout, alerts and My list come back from the workspace. Checked by
+  restarting the server under an open page of four charts: before, one chart; now, the same four.
+
+---
+
 ## [Terminal 1.9.11] — 2026-12-24 — *A hover by default*
 ### Fixed
 - **A chart without a hover gets the family's.** Every chart in the Terminal writes its own hover; a chart

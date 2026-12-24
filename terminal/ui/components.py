@@ -154,8 +154,9 @@ def table(df, *, fmt: dict | None = None, tone: dict | None = None, mark: int | 
 _BRIDGE = _components.declare_component("anumaan_bridge", path=str(_Path(__file__).parent / "static" / "bridge"))
 
 
-def bridge(*, use: str | None, apply: dict | None, apply_seq: int, ack, key: str = "bridge"):
+def bridge(*, use: str | None, apply: dict | None, apply_seq: int, ack, sess: str = "", key: str = "bridge"):
     """A component with no face (ui/static/bridge). use: a workspace key to switch this browser to; apply: the
-    workspace's copies to write into this browser; ack: the nonce of the last message the page handled.
+    workspace's copies to write into this browser; ack: the nonce of the last message the page handled; sess: this
+    server session's name (a new one, after a reconnect, has the bridge say hello again).
     Returns the last message: {kind: hello | push | cmd, id, docs | cmd fields, nonce}, or None."""
-    return _BRIDGE(use=use, apply=apply, apply_seq=apply_seq, ack=ack, key=key, default=None)
+    return _BRIDGE(use=use, apply=apply, apply_seq=apply_seq, ack=ack, sess=sess, key=key, default=None)

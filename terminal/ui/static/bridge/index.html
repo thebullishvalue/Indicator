@@ -4,7 +4,10 @@
 <script>
 /* The bridge between this browser and the terminal's workspace store: a Streamlit component with no face.
 
-   - hello: once per page, this browser's workspace key and every stamped key it holds ({key: {v, t}}).
+   - hello: once per server session, this browser's workspace key and every stamped key it holds ({key: {v, t}}).
+     A page left in the background loses its connection; after a while the server drops its session, and the page
+     reconnects to a new one that knows nothing of this browser. The page names its session (args.sess); a new name
+     means the hello is due again, or the new session would stay on its defaults (one chart, no alerts).
    - docs: what changed since, gathered for a moment - the charts, the watchlist and the strip write to localStorage in
      this origin, and the 'storage' event tells this frame which keys.
    - cmds: the charts' requests to the page (make this chart the active one, set an alert), sent on the channel
@@ -36,7 +39,7 @@ function snapshot() {
 // What the page has not acknowledged yet travels in one envelope: the hello (until handled), every key changed since,
 // and the charts' requests. Each send carries all of it, so a send the page never read loses nothing: the next one has
 // it too. An acknowledgement (the envelope's nonce) clears what that envelope held.
-let id = get(IDK), helloDue = true, applied = 0, timer = null, sent = null, sentAt = 0, cmdSeq = 0;
+let id = get(IDK), helloDue = true, applied = 0, timer = null, sent = null, sentAt = 0, cmdSeq = 0, sess = null;
 const docs = {}, cmds = [];
 function envelope() {
   if (!id) return;
@@ -70,6 +73,11 @@ try {
 
 function render(args) {
   send('streamlit:setFrameHeight', { height: 0 });
+  // a new server session (the page reconnected after its old one was dropped): say hello to it
+  if (args.sess && args.sess !== sess) {
+    if (sess !== null) { helloDue = true; sent = null; applied = 0; }
+    sess = args.sess;
+  }
   // a new key: joining another device's workspace, or starting a new one
   if (args.use && args.use !== id) { id = args.use; put(IDK, id); helloDue = true; sent = null; }
   if (!id) { id = newId(); put(IDK, id); }
