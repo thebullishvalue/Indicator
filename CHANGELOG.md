@@ -12,6 +12,21 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.13] — 2026-12-24 — *A dialog left alone*
+### Fixed
+- **An open dialog is no longer closed by the workspace arriving.** When a page has just loaded or rejoined, the
+  browser says which workspace it holds a moment later (longer on a cold start after a reboot). When it did, the
+  page was redrawn with your saved layout and theme, and a dialog open at that moment closed: the Chart layout
+  dialog lost the symbols picked in it before Apply. While a dialog is open the redraw now waits: Apply keeps what
+  you picked, and closing the dialog any other way shows the workspace. All six dialogs mark themselves open.
+- **A change made before the workspace arrives is kept.** A layout applied, or a theme, Volume, pane or Settings
+  change made in those first seconds was replaced by the workspace's older copy when it arrived. It is now held
+  and saved over it.
+- Checked by loading the bridge 25 s late: a dialog opened before it stayed open through its arrival; Apply
+  before it kept SENSEX on one chart; Escape after it showed the workspace's four charts.
+
+---
+
 ## [Terminal 1.9.12] — 2026-12-24 — *Back where you left it*
 ### Fixed
 - **A page left in the background comes back with its layout.** A browser tab left alone loses its connection;

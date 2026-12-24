@@ -12,6 +12,7 @@ bar, drawn on TradingView's open-source Lightweight Charts library.
 from __future__ import annotations
 
 import html as H
+import functools
 import json
 import math
 import sys
@@ -143,6 +144,7 @@ ss.setdefault("ws_pinned", {})      # copies handed to a chart this session: the
 ss.setdefault("ws_pending", {})     # page-made writes before the key is known
 ss.setdefault("ws_error", None)
 ss.setdefault("sess", uuid.uuid4().hex)   # this server session's name: a page that reconnects to a new one is told so
+ss.dialog_open = False      # a full run closes any dialog; one opened in this run marks itself (dialog below)
 if "booted" not in ss:              # a link or a reload opens the chart in the address bar: ?symbol=GOLD&tf=W
     ss.booted = True
     ss.url_symbol = bool(st.query_params.get("symbol"))
@@ -156,6 +158,19 @@ if "booted" not in ss:              # a link or a reload opens the chart in the 
         del st.query_params["ws"]
 
 ICONS = dict(info=":material/info:", ok=":material/check_circle:", warn=":material/warning:", error=":material/error:")
+
+
+def dialog(title: str, **kw):
+    """st.dialog that marks itself open while it is on screen, and reruns the page when dismissed. While one is open,
+    a change that would redraw the whole page from outside it (the workspace arriving, a chart's request) waits:
+    redrawing the page closes the dialog, and what you had picked in it was lost."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def inner(*a, **k):
+            ss.dialog_open = True
+            return fn(*a, **k)
+        return st.dialog(title, on_dismiss="rerun", **kw)(inner)
+    return deco
 
 
 def notify(msg: str, kind: str = "info") -> None:
@@ -382,7 +397,7 @@ def load_quotes(tickers: tuple[str, ...]):
 
 
 # ── settings: every input of the script, as the script words it ────────────
-@st.dialog("Anumaan · Settings", width="large")
+@dialog("Anumaan · Settings", width="large")
 def settings_dialog():
     specs = I.load()
     cur = ss.inputs
@@ -410,6 +425,7 @@ def settings_dialog():
     c1, c2, c3 = st.container(key="set_foot").columns([1, 1, 1])
     if c1.button("Defaults", width="stretch"):
         ss.inputs = P.Inputs().as_dict()
+        _mine(PREFS_KEY)
         for k in list(ss.keys()):
             if str(k).startswith("set_"):
                 del ss[k]
@@ -420,6 +436,7 @@ def settings_dialog():
     if c3.button("Ok", type="primary", width="stretch"):
         changed = sum(new[k] != cur[k] for k in new)
         ss.inputs = new
+        _mine(PREFS_KEY)
         notify(f"Settings applied · {changed} changed." if changed else "No settings changed.", "ok" if changed else "info")
         st.rerun()
 
@@ -433,7 +450,7 @@ def _open(symbol: str) -> None:
     st.rerun()
 
 
-@st.dialog("Symbol search", width="large")
+@dialog("Symbol search", width="large")
 def search_dialog():
     q = st.text_input("Search", key="srch_q", placeholder="Name or ticker: reliance, tcs, apple, gold, bitcoin",
                       label_visibility="collapsed")
@@ -467,7 +484,7 @@ def search_dialog():
 COMPARE_COLORS = ["#FF6D00", "#AB47BC", "#00897B", "#E91E63"]
 
 
-@st.dialog("Compare symbols")
+@dialog("Compare symbols")
 def compare_dialog():
     st.caption("Draw up to four symbols on this chart, rebased to its price at the left edge of the view, as TradingView "
                "compares. Their status lines give each one's change across the view against this chart's.")
@@ -561,9 +578,28 @@ def _layout_doc() -> dict:
     return {"layout": ss.layout, "panes": ss.panes, "active": ss.active, "sync": ss.sync}
 
 
+def _held(key: str, doc) -> bool:
+    """Before the browser has said which workspace it holds (a page that has just loaded or rejoined), a change you
+    made is held as pending: when the workspace arrives it is newer than the workspace's copy and is kept, not
+    replaced by it. A value the page merely started with is not: the workspace's copy wins over a default. True if
+    there is no workspace key yet (nothing more to do)."""
+    if ss.ws_id:
+        return False
+    if key in ss.get("ws_mine", ()):
+        ws_put(key, doc)
+    return True
+
+
+def _mine(key: str) -> None:
+    """Mark a page key as changed by you (see _held)."""
+    ss.ws_mine = set(ss.get("ws_mine", ())) | {key}
+
+
 def _save_layout() -> None:
     doc = _layout_doc()
-    if ss.ws_id and doc != ss.get("layout_saved"):
+    if _held(LAYOUT_KEY, doc):
+        return
+    if doc != ss.get("layout_saved"):
         ss.layout_saved = json.loads(json.dumps(doc))
         ws_put(LAYOUT_KEY, doc)
 
@@ -577,7 +613,7 @@ def _save_prefs() -> None:
     background, a reload, another device) opens as you left it. Left unwritten while they are the defaults and the
     workspace holds none, so a visitor who changes nothing adds nothing."""
     doc = _prefs_doc()
-    if not ss.ws_id or doc == ss.get("prefs_saved"):
+    if _held(PREFS_KEY, doc) or doc == ss.get("prefs_saved"):
         return
     ss.prefs_saved = json.loads(json.dumps(doc))
     if doc == DEFAULT_PREFS and PREFS_KEY not in (ss.ws_docs or {}):
@@ -659,7 +695,7 @@ def _hello(ws: str, local: dict) -> bool:
     try:
         server = STORE.load(ws)
         mine = SX.merge(local, ss.ws_pending)
-        ss.ws_pending = {}
+        ss.ws_pending, ss.ws_mine = {}, set()
         up = SX.newer(mine, server)
         ss.ws_docs = STORE.save(ws, up) if up else server
         ss.ws_error = None
@@ -710,8 +746,10 @@ def _on_bridge(msg: dict) -> None:
             add_alert(str(c.get("symbol") or c["ticker"]), str(c["ticker"]), float(c["px"]))
             again = True
     ss.cmd_seen = seen[-50:]
-    if again:
+    if again and not ss.get("dialog_open"):
         st.rerun(scope="app")
+    # with a dialog open the new state is already in the session: it shows when the dialog closes (Apply, Cancel or
+    # dismissing it all rerun the page), and what the dialog applies wins
 
 
 @st.fragment
@@ -783,7 +821,7 @@ def alerts_for(tk: str) -> list[dict]:
     return [{"px": a["px"], "op": a["op"], "hit": bool(a.get("hit"))} for a in ss.alerts if a["t"] == tk]
 
 
-@st.dialog("Alerts", width="large")
+@dialog("Alerts", width="large")
 def alerts_dialog():
     st.caption("Price alerts on any symbol, kept in your workspace. They are checked against Yahoo's quotes on every "
                "page load and once a minute while the terminal is open; a right-click on a chart adds one at that price.")
@@ -822,7 +860,7 @@ def alerts_dialog():
         st.rerun()
 
 
-@st.dialog("Chart layout", width="large")
+@dialog("Chart layout", width="large")
 def layout_dialog():
     keys = list(LAYOUTS)
     lay = st.segmented_control("Layout", keys, default=ss.layout, key="lay_pick", label_visibility="collapsed",
@@ -845,13 +883,14 @@ def layout_dialog():
             "interval": c[3].toggle("Interval", value=ss.sync["interval"], key="lay_int", help="Every chart shows the active chart's interval.")}
     if st.button("Apply", type="primary"):
         ss.layout, ss.panes, ss.sync = lay, panes, sync
+        _mine(LAYOUT_KEY)
         ss.active = min(ss.active, n - 1)
         ss.symbol, ss.tf = ss.panes[ss.active]["s"], ss.panes[ss.active]["tf"]
         _save_layout()
         st.rerun()
 
 
-@st.dialog("Workspace", width="large")
+@dialog("Workspace", width="large")
 def workspace_dialog():
     stt = STORE.status(ss.ws_id)
     docs = ss.ws_docs or {}
@@ -1006,15 +1045,18 @@ def _set_tf():
 def _set_pane():
     if ss.pane_seg:
         ss.inputs = {**ss.inputs, "pane": ss.pane_seg}
+        _mine(PREFS_KEY)
 
 
 def _set_appearance():
     if ss.ap_seg:
         ss.appearance = ss.ap_seg
+        _mine(PREFS_KEY)
 
 
 def _set_volume():
     ss.volume = "Volume" in (ss.vol_seg or [])
+    _mine(PREFS_KEY)
 
 
 with st.container(key="toolbar"):
