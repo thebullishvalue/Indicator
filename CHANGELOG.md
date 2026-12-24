@@ -12,6 +12,16 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.11] — 2026-12-24 — *A hover by default*
+### Fixed
+- **A chart without a hover gets the family's.** Every chart in the Terminal writes its own hover; a chart
+  added without one would have taken Plotly's raw hover: a hyphen for a minus, no thousands separator, and a
+  bar lying down headed by its own length. The chart finisher now gives such a trace the members' default:
+  "Close: 1,274.00", "0.00" for a zero, and a bar lying down named by its category, "RELIANCE: −0.28", hovered
+  one bar at a time. Hand-written hovers are untouched; nothing on screen changes today.
+
+---
+
 ## [Terminal 1.9.10] — 2026-12-24 — *Hovers in the family's hand*
 ### Fixed
 - **A chart's hover reads as the family writes.** A series in a shared hover read "Median here : −0.01R",

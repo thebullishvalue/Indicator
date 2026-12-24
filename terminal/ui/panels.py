@@ -128,7 +128,40 @@ def _dated(x) -> bool:
     return a.dtype.kind == "M" or isinstance(a.flat[0], (pd.Timestamp, np.datetime64)) or hasattr(a.flat[0], "year")
 
 
+def _default_hover(fig) -> None:
+    """A hover for any trace that brings none of its own, in the family's hand, as the members' shared default.
+
+    Every chart here writes its own hover; this is the net under one added without: Plotly's raw hover signs a loss
+    with a hyphen, drops the thousands separator, and heads a bar lying down with its own length. The figure is
+    finished here ("1,274.00", "−0.28", "0.00" for a zero); a bar lying down reads its figure from x and is named
+    by its category ("RELIANCE: −0.28"), and a chart of nothing else hovers one bar, not an x slice."""
+    for tr in fig.data:
+        if getattr(tr, "hoverinfo", None) in ("skip", "none") or getattr(tr, "hovertemplate", None):
+            continue
+        if getattr(tr, "customdata", None) is not None or not hasattr(tr, "y"):
+            continue                                  # a trace with data of its own, or not an x-y trace: left alone
+        lying = getattr(tr, "type", "") == "bar" and getattr(tr, "orientation", None) == "h"
+        vals = getattr(tr, "x" if lying else "y", None)
+        if vals is None:
+            continue
+        cd = []
+        for v in vals:
+            try:
+                f = float(v)
+                cd.append("—" if f != f else _unsigned_zero(f"{f:,.2f}".replace("-", "−")))
+            except (TypeError, ValueError):
+                cd.append("—")
+        tr.customdata = cd
+        tr.hovertemplate = ("%{y}: %{customdata}" if lying else
+                            "%{fullData.name}: %{customdata}" if getattr(tr, "name", None) else "%{customdata}") + "<extra></extra>"
+    shown = [tr for tr in fig.data if getattr(tr, "hoverinfo", None) != "skip"]
+    if fig.layout.hovermode in ("x", "x unified") and shown and all(
+            getattr(tr, "type", "") == "bar" and getattr(tr, "orientation", None) == "h" for tr in shown):
+        fig.layout.hovermode = "closest"
+
+
 def _chart(fig) -> None:
+    _default_hover(fig)
     # Every axis names its own colours. Streamlit's Plotly template paints tick labels, axis titles and the zero line
     # from its static dark base, over the layout's font: on Paper the labels were a faint near-white and the zero line
     # near-black. The axis tone is the page's (Paper #5E6979, Slate #8B95A6); the zero line is the panel's hairline.
