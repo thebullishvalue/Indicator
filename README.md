@@ -47,7 +47,7 @@ Fibonacci, long and short positions, measure, text and more), thirteen indicator
 snapshots; symbol search finds any stock, fund, index, future, currency or coin Yahoo carries, up to four symbols can be
 compared on the chart, and My list keeps your own symbols at the top of the watchlist. Bar replay plays the chart forward
 from any bar, with the script as it stood then, and paper trades. Up to four charts share the screen, each on its own symbol and interval with the crosshair synced, and
-price alerts ring on any symbol. Drawings (per symbol), indicators, layout, My list and alerts are kept in a workspace that
+price alerts ring on any symbol. Drawings (per symbol), indicators, layout, theme, Settings, My list and alerts are kept in a workspace that
 opens on any device, stored in a private repository, anumaan-data, which also keeps each symbol's daily history so a cold start asks Yahoo only for what is new.
 
 | Tab | Question | Contents |

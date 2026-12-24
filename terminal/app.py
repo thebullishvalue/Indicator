@@ -130,7 +130,7 @@ ss.setdefault("panes", [{"s": ss.symbol, "tf": ss.tf}] + [{"s": x, "tf": "D"} fo
 ss.setdefault("active", 0)
 ss.setdefault("sync", {"cross": True, "range": False, "symbol": False, "interval": False})
 ss.setdefault("alerts", [])         # price alerts: [{id, s, t, op: above | below, px, note, made, hit}]
-# The workspace (engine/store.py): this browser's drawings, indicators, chart settings, My list, layout and alerts,
+# The workspace (engine/store.py): this browser's drawings, indicators, chart settings, My list, layout, theme, Settings and alerts,
 # kept beyond the browser under a key the browser makes and the bridge component reports.
 ss.setdefault("ws_id", None)        # this browser's workspace key, once the bridge has said it
 ss.setdefault("ws_use", None)       # a key to switch this browser to (a link from another device, or a new workspace)
@@ -520,7 +520,9 @@ def refresh_data() -> None:
 
 # ── the workspace: what this browser keeps, kept beyond it ─────────────────
 LAYOUT_KEY, ALERTS_KEY, MINE_KEY = "anumaan.layout.v1", "anumaan.alerts.v1", "anumaan.watchlist.mine"
-PAGE_KEYS = (LAYOUT_KEY, ALERTS_KEY)          # kept by the page, not the browser
+PREFS_KEY = "anumaan.prefs.v1"                # Paper or Slate, the Volume toggle, the Settings panel
+PAGE_KEYS = (LAYOUT_KEY, ALERTS_KEY, PREFS_KEY)   # kept by the page, not the browser
+DEFAULT_PREFS = {"appearance": "Paper", "volume": True, "inputs": P.Inputs().as_dict()}
 LAYOUTS = {   # the charts in each column, top to bottom; a column of two splits the height
     "1": ("One chart", ":material/crop_square:", [[0]]),
     "2": ("Two, side by side", ":material/view_column_2:", [[0], [1]]),
@@ -566,6 +568,48 @@ def _save_layout() -> None:
         ws_put(LAYOUT_KEY, doc)
 
 
+def _prefs_doc() -> dict:
+    return {"appearance": ss.appearance, "volume": bool(ss.volume), "inputs": dict(ss.inputs)}
+
+
+def _save_prefs() -> None:
+    """The theme, the Volume toggle and the Settings panel, kept with the layout so a new session (a page left in the
+    background, a reload, another device) opens as you left it. Left unwritten while they are the defaults and the
+    workspace holds none, so a visitor who changes nothing adds nothing."""
+    doc = _prefs_doc()
+    if not ss.ws_id or doc == ss.get("prefs_saved"):
+        return
+    ss.prefs_saved = json.loads(json.dumps(doc))
+    if doc == DEFAULT_PREFS and PREFS_KEY not in (ss.ws_docs or {}):
+        return
+    ws_put(PREFS_KEY, doc)
+
+
+def _prefs_from(doc) -> dict | None:
+    """A stored prefs document, checked: a known theme, a boolean, and only the Settings the script has, each of its
+    own type (a number within its type; anything else keeps the current value)."""
+    if not isinstance(doc, dict):
+        return None
+    cur = _prefs_doc()
+    ap = doc.get("appearance") if doc.get("appearance") in ("Paper", "Slate") else cur["appearance"]
+    vol = doc.get("volume") if isinstance(doc.get("volume"), bool) else cur["volume"]
+    inputs = dict(cur["inputs"])
+    for k, v in (doc.get("inputs") or {}).items() if isinstance(doc.get("inputs"), dict) else ():
+        d = DEFAULT_PREFS["inputs"].get(k)
+        if d is None:
+            continue
+        if isinstance(d, bool):
+            ok = isinstance(v, bool)
+        elif isinstance(d, (int, float)):
+            ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+            v = type(d)(v) if ok else v
+        else:
+            ok = isinstance(v, str)
+        if ok:
+            inputs[k] = v
+    return {"appearance": ap, "volume": vol, "inputs": inputs}
+
+
 def _activate(i: int) -> None:
     """Make chart i the active one: the toolbar, the watchlist and the desk now speak of it."""
     ss.panes[ss.active] = {"s": ss.symbol, "tf": ss.tf}
@@ -591,6 +635,14 @@ def _adopt(docs: dict) -> bool:
                 ss.symbol, ss.tf = ss.panes[ss.active]["s"], ss.panes[ss.active]["tf"]
             changed = True
         ss.layout_saved = json.loads(json.dumps(_layout_doc()))
+    pr = _prefs_from(_wsjson(docs, PREFS_KEY))
+    if pr is not None:
+        if pr != _prefs_doc():
+            ss.appearance, ss.volume, ss.inputs = pr["appearance"], pr["volume"], pr["inputs"]
+            for k in [k for k in ss.keys() if str(k).startswith("set_")]:
+                del ss[k]                          # the Settings dialog's fields: drawn again from the new values
+            changed = True
+        ss.prefs_saved = json.loads(json.dumps(_prefs_doc()))
     al = _wsjson(docs, ALERTS_KEY)
     if isinstance(al, list) and al != ss.alerts:
         ss.alerts, changed = [a for a in al if isinstance(a, dict) and a.get("t") and isinstance(a.get("px"), (int, float))], True
@@ -622,6 +674,8 @@ def _hello(ws: str, local: dict) -> bool:
     ss.url_symbol = False
     if not ss.get("layout_saved"):
         _save_layout()
+    if not ss.get("prefs_saved"):
+        _save_prefs()
     return adopted or any(k.startswith(("anumaan.draw.", "anumaan.studies", "anumaan.chart.")) for k in browser)
 
 
@@ -808,7 +862,7 @@ def workspace_dialog():
                     'a second or two of the page loading.</span></div>', unsafe_allow_html=True)
     elif stt["repo"] and stt.get("held"):
         st.markdown(f'<div class="notice notice-info"><span>On this server only for now: it goes to <b>{H.escape(stt["repo"])}</b> '
-                    'with the first drawing, indicator, chart setting, alert, My list symbol or layout of several charts.</span></div>',
+                    'with the first drawing, indicator, chart setting, alert, My list symbol, layout of several charts, theme or Settings change.</span></div>',
                     unsafe_allow_html=True)
     elif stt["repo"]:
         when = (pd.Timestamp(stt["saved_at"], unit="s", tz="UTC").tz_convert("Asia/Kolkata").strftime("%H:%M:%S IST")
@@ -928,6 +982,7 @@ ss.avail = avail
 # Widget state follows the app's state, set before the widgets draw: a click on the selected segment no longer
 # leaves the control with nothing selected, and a fallback to D shows on the control at once.
 ss.tf_seg, ss.pane_seg, ss.ap_seg = ss.tf, ss.inputs["pane"], ss.appearance
+ss.vol_seg = ["Volume"] if ss.volume else []
 
 # ── toolbar ────────────────────────────────────────────────────────────────
 def _set_symbol():
@@ -958,6 +1013,10 @@ def _set_appearance():
         ss.appearance = ss.ap_seg
 
 
+def _set_volume():
+    ss.volume = "Volume" in (ss.vol_seg or [])
+
+
 with st.container(key="toolbar"):
     # Three groups, left to right: what you are looking at (symbol and its search, interval), how it is drawn (pane, volume), and the
     # app's own controls (refresh, the script's inputs, appearance) - pushed right by an empty spacer column.
@@ -979,9 +1038,8 @@ with st.container(key="toolbar"):
     with tcols[2]:
         st.segmented_control("Pane", ["Surprise", "Proof"], key="pane_seg", label_visibility="collapsed", on_change=_set_pane)
     with tcols[3]:
-        vol = st.segmented_control("Volume", ["Volume"], selection_mode="multi", default=["Volume"] if ss.volume else [],
-                                   key="vol_seg", label_visibility="collapsed")
-        ss.volume = "Volume" in (vol or [])
+        st.segmented_control("Volume", ["Volume"], selection_mode="multi", key="vol_seg", label_visibility="collapsed",
+                             on_change=_set_volume)
     with tcols[5]:
         with st.container(horizontal=True, gap="small", key="tb_actions"):
             if st.button("", icon=":material/compare_arrows:", key="tb_compare",
@@ -995,7 +1053,7 @@ with st.container(key="toolbar"):
                          help=f"Alerts: {armed} armed" if armed else "Alerts: price alerts on any symbol"):
                 alerts_dialog()
             ws_icon = ":material/cloud_done:" if ss.ws_id and STORE.remote and not ss.ws_error else ":material/cloud_off:" if ss.ws_error else ":material/cloud:"
-            if st.button("", icon=ws_icon, key="tb_ws", help="Workspace: your drawings, indicators, layout, My list and alerts, "
+            if st.button("", icon=ws_icon, key="tb_ws", help="Workspace: your drawings, indicators, layout, theme and Settings, My list and alerts, "
                          "saved and opened on any device" + (" (kept in " + STORE.remote.repo + ")" if STORE.remote else " (this server's disk)")):
                 workspace_dialog()
             mine_now = any(m["s"] == ss.symbol for m in (ss.mylist or []))
@@ -1052,6 +1110,7 @@ if df is None or len(df) < 30:
 ss.last_good = ss.symbol
 ss.panes[ss.active] = {"s": ss.symbol, "tf": ss.tf}     # the active chart is what loaded
 _save_layout()
+_save_prefs()
 full_name = meta.get("longName") or meta.get("shortName")
 if ss.mylist and full_name:          # My list keeps the instrument's full name once a chart of it has loaded
     ss.mylist = [dict(m, d=full_name) if m["s"] == ss.symbol else m for m in ss.mylist]

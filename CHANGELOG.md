@@ -21,6 +21,11 @@ a chart or a number looks.
   list on the page went with them until a reload. The page now names its session; a new name has the bridge
   introduce the browser again, and the layout, alerts and My list come back from the workspace. Checked by
   restarting the server under an open page of four charts: before, one chart; now, the same four.
+- **Paper or Slate, the Volume toggle and the Settings panel are kept too.** They lived only in the server's
+  session, so a page that rejoined, a reload or another device opened on Paper with volume on and the script's
+  defaults. They are now kept in the workspace beside the layout and come back with it. Nothing is written while
+  they are the defaults, so a visitor who changes nothing adds nothing to the store. Checked the same way: Slate,
+  volume off and the Proof pane, on four charts, came back after the server restart and in a new tab.
 
 ---
 
