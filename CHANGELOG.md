@@ -12,6 +12,27 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.17.0] — 2026-12-25 — *Clean bars*
+An audit of the Board and the bottom tabs, against NSE's own prices. What was tested is in [docs/TABS.md](docs/TABS.md).
+### Added
+- **Lenders** get a lender's statements: net interest income, loans, return on assets, equity over assets.
+- A notice when an NSE share moved over 40% down or 70% up in one session and Yahoo has not adjusted for it (Vedanta's demerger).
+- The Board keeps the column you sorted by.
+### Changed
+- The Forecast's cards say what the range aims at and how often it held on this chart, in amber when that is off by more than chance. A short
+  record says so.
+- The Board's 1W, 1M, YTD and 52-week place follow the price shown beside them, and it says when a click opens another interval.
+- The month still running is shown in Seasonality and left out of its averages.
+### Fixed
+- **Bars Yahoo prints on another scale are left out.** Nifty BeES, Bank BeES and Gold BeES had two sessions at a tenth or a hundredth of their
+  price, and sixteen of the NSE shares scanned had one in July 2005. Gold BeES' exposure read 62% and is 51%; its worst fall read −99% and is −32%.
+- **Sessions Yahoo dropped from NSE's funds are built from its hourly bars**, and so is a close that never traded.
+- NSE's funds had a Financials tab that could not fill: Yahoo calls them companies.
+- "Drawdown now" was measured from the record high and "Max drawdown" over five years, so now could be deeper than the maximum.
+- A young listing's risk was labelled 5Y and 3Y whatever its age.
+- The Symbol box's 52-week range covered five years on a weekly chart.
+- Lines a company does not file are not shown as rows of dashes. Net cash is called net cash.
+
 ## [Terminal 1.16.0] — 2026-12-25 — *The whole day*
 Built from a simulated day: four screen sizes, going back, scanning a list, and no Yahoo. The plan and its measurements are in
 [docs/VISION.md](docs/VISION.md).

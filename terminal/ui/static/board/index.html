@@ -30,11 +30,14 @@
     { k: 'trend', n: 'Trend', t: 'The trend, in standard moves', w: 1 }, { k: 'ladder', n: 'Ladder', t: 'How many of the four horizons are beyond their bands', w: 1 },
     { k: 'risk', n: 'Risk', t: 'Where risk stands in its last 500 bars, and whether it is moving', w: 1 }, { k: 'exp', n: 'Exposure', t: 'The share of a full position the script would carry' }];
   let a = null, tk = {}, sort = null;
+  // the column sorted by is kept in this browser, so a list opened again reads as it was left
+  try { const x = JSON.parse(localStorage.getItem('anumaan:board-sort') || 'null'); if (x && COLS.some(c => c.k === x.k) && Math.abs(x.d) === 1) sort = x; } catch (e) { /* storage refused */ }
+  const keepSort = () => { try { localStorage.setItem('anumaan:board-sort', JSON.stringify(sort)); } catch (e) { /* storage refused */ } };
   const val = (r, c) => (c.w ? r[c.k + 'N'] : r[c.k]);
   function draw() {
     const h = document.getElementById('h'), b = document.getElementById('b'), held = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.k;
     h.innerHTML = COLS.map(c => `<th class="${c.w ? 'l' : ''}" style="background:${tk.bg};color:${tk.tertiary};border-bottom:1px solid ${tk.line}" aria-sort="${sort && sort.k === c.k ? (sort.d > 0 ? 'ascending' : 'descending') : 'none'}"><button data-k="${c.k}" title="${esc(c.t)}">${c.n}${sort && sort.k === c.k ? (sort.d > 0 ? ' \u2191' : ' \u2193') : ''}</button></th>`).join('');
-    h.querySelectorAll('button').forEach(x => { x.onclick = () => { const k = x.dataset.k, f = k === 'sym' ? 1 : -1; sort = !sort || sort.k !== k ? { k, d: f } : sort.d === f ? { k, d: -f } : null; draw(); }; if (x.dataset.k === held) x.focus(); });
+    h.querySelectorAll('button').forEach(x => { x.onclick = () => { const k = x.dataset.k, f = k === 'sym' ? 1 : -1; sort = !sort || sort.k !== k ? { k, d: f } : sort.d === f ? { k, d: -f } : null; keepSort(); draw(); }; if (x.dataset.k === held) x.focus(); });
     let rows = a.rows.slice();
     if (sort) { const c = COLS.find(x => x.k === sort.k), no = (v) => v === null || v === undefined; rows.sort((x, y) => { const p = val(x, c), q = val(y, c); return no(p) - no(q) || (no(p) ? 0 : (sort.k === 'sym' ? String(p).localeCompare(String(q)) : p - q) * sort.d); }); }
     const tone = (t) => ({ up: tk.up, down: tk.down, warn: tk.warn }[t] || tk.ink);

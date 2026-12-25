@@ -339,7 +339,7 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
             how = ("" if side > 0 or not ticker.endswith(".NS") or not share else
                    " · through its future" if by_contract else " · within the day only: it has no future")
             if kind == "INDEX":
-                how = " · through its future" if fut else " · through a future or a fund: an index is not sold"
+                how = " · for reference: NSE lists no contract on it" if ticker == "^INDIAVIX" else " · through its future" if fut else " · through a future or a fund: an index is not sold"
             r_lo, r_hi = side * (lo / c - 1) / dist, side * (hi / c - 1) / dist
             K.kv_list([
                 ("Order", f"{'Buy' if side > 0 else 'Sell'} at the next open{how} · ref. {_px(c, decimals)}"),
@@ -473,11 +473,18 @@ def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int, *, tf: str = "
     ends = [EV.horizon_end(df.index, h, tf, sec) for h in hs]
     skill = [EV.cone_skill(e, df.close.to_numpy(float), i, h) for i, h in enumerate(hs)]
     by = lambda x: x if x.endswith(("sessions", "session")) else f"by {x}"
+    held = []                                   # each horizon's (share that held here, settled forecasts)
+    for i in range(4):
+        ok = s[f"ok{i}"].astype(bool)
+        n = int(ok.sum())
+        held.append((1 - float(s[f"mU{i}"][ok].mean() + s[f"mD{i}"][ok].mean()) if n else float("nan"), n))
+    aim = lambda i: f"aims at {fmt(inp.cover, '#')}%" + ("" if _na(held[i][0]) else f", held {100 * held[i][0]:.0f}% here")
     W = words(e, t)
     K.kpi_strip([
         dict(label=f"{hs[i]} bars · {by(ends[i])}", value=f"{_px(dns[i], decimals)} – {_px(ups[i], decimals)}",
-             subtext=f"{_signed_pct(dns[i] / c - 1, 1)} to {_signed_pct(ups[i] / c - 1, 1)} · {fmt(inp.cover, '#')}% of the time",
-             tooltip="Where the close should be at the end of the horizon, this share of the time. The date counts trading days and knows no holidays.")
+             subtext=f"{_signed_pct(dns[i] / c - 1, 1)} to {_signed_pct(ups[i] / c - 1, 1)} · {aim(i)}",
+             tone="warning" if EV.off_target(held[i][0], inp.cover / 100, held[i][1], hs[i]) else "neutral",
+             tooltip="Where the close should be at the end of the horizon, this share of the time, and how often it was on this chart. Amber when that is off by more than chance. The date counts trading days and knows no holidays.")
         for i in (1, 3)] + [
         dict(label="Direction", value=_verdict(s, t), subtext=f"after {st_name(int(s['st'][t])).replace(' · ', ', ')}" if s["st"][t] >= 0 else "no state yet",
              tooltip="Whether what followed this state on this chart differs from what usually follows. Unproven is the usual answer: the script forecasts how far, not which way."),
@@ -486,6 +493,10 @@ def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int, *, tf: str = "
     ], key="kpi-forecast", max_cols=4)
     if note := _earnings_note(df.index, tf, earnings, H):
         K.note(note)
+    if held[1][1] < 20 * H:
+        sep = held[1][1] // H
+        K.note(f"Too short a record to lean on: {held[1][1]:,} forecasts of {H} bars have ended here, about {sep} separate "
+               f"{'stretch' if sep == 1 else 'stretches'}. The ranges are still learning this chart; a shorter interval has more history.")
     if any(ups[i + 1] < ups[i] or dns[i + 1] > dns[i] for i in range(3)):
         K.note("One of the longer ranges is narrower on a side than a shorter one. Each horizon learns its own width from its own misses, so they can "
                "cross; read the wider of the two.")
@@ -530,11 +541,8 @@ def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int, *, tf: str = "
                      help="Each horizon learns its own widths, so a longer one is not the shorter one scaled by the square root of time."):
             rows = []
             for i, h in enumerate(hs):
-                ok = s[f"ok{i}"].astype(bool)
-                n = int(ok.sum())
-                held = 1 - float(s[f"mU{i}"][ok].mean() + s[f"mD{i}"][ok].mean()) if n else float("nan")
                 rows.append({"Horizon": f"{h} bars", "Ends": ends[i], "Low": _px(dns[i], decimals), "High": _px(ups[i], decimals),
-                             "Width": f_pct(math.log(ups[i] / dns[i]), "#.0"), "Held here": held, "Against a plain range": skill[i]["skill"]})
+                             "Width": f_pct(math.log(ups[i] / dns[i]), "#.0"), "Held here": held[i][0], "Against a plain range": skill[i]["skill"]})
             K.table(pd.DataFrame(rows), align_left=("Horizon", "Ends"), fmt={"Held here": lambda x: "—" if _na(x) else f"{100 * x:.1f}%", "Against a plain range": _skill},
                     tone={"Against a plain range": _skill_tone})
         reg_now, tr_now = int(s["reg"][t]), int(s["trRaw"][t])
@@ -902,7 +910,7 @@ def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str,
     left, right = st.columns(2, gap="small")
     with left if company else contextlib.nullcontext():
         if company:
-            with K.panel("keystats", "Key statistics", context="Yahoo Finance · delayed",
+            with K.panel("keystats", "Key statistics", context=" · ".join(x for x in ("Yahoo Finance · delayed", {"GBp": "GBP"}.get(fund.get("currency") or currency, fund.get("currency") or currency)) if x),
                          help="Valuation, income and ownership as Yahoo reports them. Indices, futures, currencies and coins have none."):
                 if fund:
                     cur = fund.get("currency") or currency                   # price, market cap, EV: the trading currency

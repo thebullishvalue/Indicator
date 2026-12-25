@@ -227,9 +227,11 @@ def load_bars(ticker: str, tfk: str):
     else:
         df, meta = D.fetch(ticker, tf_)
     keep = {k: meta.get(k) for k in ("priceHint", "exchangeName", "fullExchangeName", "longName", "shortName", "currency",
-                                     "exchangeTimezoneName", "instrumentType", "builtFrom", "patched", "regularMarketTime",
+                                     "exchangeTimezoneName", "instrumentType", "builtFrom", "patched", "misprints", "filled", "regularMarketTime",
                                      "currentTradingPeriod", "kept", "barsFrom")}
     keep["fetchedAt"] = pd.Timestamp.now(tz="UTC")
+    if ticker in D.nse_funds():
+        keep["instrumentType"] = "ETF"
     return df.iloc[-P.CALC_BARS:], keep
 
 
@@ -504,12 +506,14 @@ def board_dialog():
     rows = []
     for (s_, n_, d_, tk), r in zip(items, read):
         lq, _, pc = q.get(tk, (None, None, None))
+        r = BD.at_price(r, lq)
         rows.append(dict(r, open=s_, sym=n_, desc=d_, last=lq, d1=pc, dec=dec.get(tk, 2 if (lq or 0) >= 10 else 4), active=tk == here))
     tone = dict(activeBg="#121824", warn="#D9A441") if ss.appearance == "Slate" else dict(activeBg="#EFF3FC", warn="#8A6414")
     got = K.board(rows, {**list_tokens(), **tone}, cap=560, key="board")
     c1, c2 = st.columns([4, 1], vertical_alignment="center")
     c1.caption("Read on daily bars with your Settings, by the same script as each one's own chart. A description of where things stand, "
-               "not a ranking of what to buy: the Audit tab says how each reading has done.")
+               "not a ranking of what to buy: the Audit tab says how each reading has done."
+               + ("" if ss.tf == "D" else f" A click opens the instrument on your {ss.tf} chart, whose own reading can differ."))
     cols = {"sym": "symbol", "last": "last", "d1": "1D %", "w1": "1W %", "m1": "1M %", "ytd": "YTD %", "pos": "52-week position %",
             "trend": "trend", "ladder": "ladder", "risk": "risk", "exp": "exposure %"}
     c2.download_button("CSV", pd.DataFrame([{v: r.get(k) for k, v in cols.items()} for r in rows]).round(4).to_csv(index=False).encode("utf-8-sig"),
@@ -1778,6 +1782,20 @@ if pt and not intraday:
 if meta.get("builtFrom") and not intraday:
     notices.append(("info", f"Yahoo keeps a single daily bar for {ticker}: its {ss.tf} bars are built from its hourly bars, which "
                             f"start {df.index[0]:%d %b %Y}."))
+if meta.get("filled") and not intraday:
+    fl = [f"{pd.Timestamp(d):%d %b}" for d in meta["filled"][-4:]]
+    notices.append(("info", f"Yahoo's daily bars for {name} are missing or wrong on {', '.join(fl)}: "
+                            f"{'that session is' if len(meta['filled']) == 1 else 'those sessions are'} built from its hourly bars, so a close can differ from the exchange's by a "
+                            "fraction of a percent."))
+shown_bad = [d for d in meta.get("misprints") or [] if d >= df.index[0]] if not intraday else []
+if shown_bad:
+    notices.append(("info", f"Yahoo misprints {name} on {', '.join(f'{pd.Timestamp(d):%d %b %Y}' for d in shown_bad[:3])}"
+                            + (f" and {len(shown_bad) - 3} more" if len(shown_bad) > 3 else "")
+                            + ": a price on another scale, back the next session. Left out of the chart and of every reading."))
+step = D.price_step(load_bars(ticker, "D")[0]) if not intraday and ticker.endswith((".NS", ".BO")) else None
+if step:
+    notices.append(("warn", f"{name} moved {'−' if step[1] < 0 else '+'}{abs(step[1]):.0%} in one session on {step[0]:%d %b %Y}, and Yahoo has not adjusted "
+                            "for it: usually a demerger or a change of ratio, not a loss. The returns, risk, ranges and stops here count it as a move."))
 if meta.get("kept") is not None:
     notices.append(("warn", f"Yahoo could not be reached for {ticker}: the chart is the history kept in the store, to "
                             f"{pd.Timestamp(meta['kept']):%d %b %Y}. Refresh in a few minutes for the sessions since."))
@@ -1951,8 +1969,11 @@ with rail:
     watch()
     unquoted = sum(tk not in load_quotes(tickers) for tk in tickers)
     with K.panel("details", "Symbol", context=ticker):
-        hi52 = df.high.iloc[-252:].max() if not intraday else df.high.max()
-        lo52 = df.low.iloc[-252:].min() if not intraday else df.low.min()
+        yr = df
+        if not intraday:            # a year of daily bars, as the Board counts it: 252 weekly bars are five years
+            yr = df if ss.tf == "D" else load_bars(ticker, "D")[0]
+            yr = yr[yr.index > yr.index[-1] - pd.DateOffset(years=1)]
+        hi52, lo52 = yr.high.max(), yr.low.min()
         kind = (meta.get("instrumentType") or "").replace("_", " ").title()
         K.kv_list([("Exchange", " · ".join(x for x in (ex_name, kind) if x) or "—"),
                    ("Day range", f"{df.low.iloc[-1]:,.{decimals}f} – {df.high.iloc[-1]:,.{decimals}f}"),

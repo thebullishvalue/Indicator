@@ -202,6 +202,76 @@ def fetch(ticker: str, tf: Timeframe) -> tuple[pd.DataFrame, dict]:
     return df, meta
 
 
+def misprints(df: pd.DataFrame, factor: float = 1.8, near: float = 1.15, most: int = 3) -> list[int]:
+    """The positions of daily bars Yahoo printed on another scale: a run of one to three whose close jumps by `factor` or
+    more, jumps back by as much, lands within 15% of where it left, and whose whole range stays clear of the bars on either
+    side. NIFTYBEES was adjusted twice for its split on 19 and 20 Dec 2019 (12 instead of 122), and 28 Jul 2005 is printed
+    unadjusted for sixteen of the NSE shares scanned. A real spike fails one of the four: it trades through the prices between."""
+    n = len(df)
+    if n < 3:
+        return []
+    c, h, l = (df[k].to_numpy(float) for k in ("close", "high", "low"))
+    r = c[1:] / c[:-1]
+    out: list[int] = []
+    for i in np.flatnonzero((r > factor) | (r < 1 / factor)) + 1:
+        if out and i <= out[-1]:
+            continue
+        up, a = c[i] > c[i - 1], i - 1
+        for j in range(i + 1, min(i + most + 1, n)):
+            back = c[j] / c[j - 1]
+            if not (back < 1 / factor if up else back > factor):
+                continue
+            if 1 / near < c[j] / c[a] < near and all(
+                    l[k] > 1.25 * max(h[a], h[j]) if up else 1.25 * h[k] < min(l[a], l[j]) for k in range(i, j)):
+                out += range(int(i), j)
+            break
+    return out
+
+
+def without_misprints(df: pd.DataFrame, meta: dict) -> pd.DataFrame:
+    """The bars without the misprinted ones, whose dates go to meta["misprints"]. Left out, not rescaled: the price they
+    should have had is not in the data."""
+    bad = misprints(df)
+    if not bad:
+        return df
+    meta["misprints"] = [df.index[i] for i in bad]
+    return df.drop(df.index[bad])
+
+
+def doubtful(df: pd.DataFrame, days: int) -> bool:
+    """Whether the last `days` of daily bars have a weekday without a bar (a holiday, or a session Yahoo dropped) or a close
+    more than 8% from the one before: worth asking the hourly bars about."""
+    d = df[df.index > df.index[-1] - pd.Timedelta(days=days)]
+    if len(d) < 2:
+        return False
+    days_ = d.index.tz_localize(None).normalize()
+    return len(pd.bdate_range(days_[0], days_[-1])) > len(days_[days_.dayofweek < 5]) or bool((d.close.pct_change().abs() > 0.08).any())
+
+
+def from_hourly(df: pd.DataFrame, hourly: pd.DataFrame, meta: dict) -> pd.DataFrame:
+    """Daily bars with the sessions the hourly bars have and they lack, and with those whose close lies over 2% outside what
+    traded that day, taken from the hourly bars. Their dates go to meta["filled"]. The last session is left to `daily()`."""
+    if not len(hourly) or not len(df):
+        return df
+    h = _rollup(hourly, "1d").iloc[1:]                 # the first may have begun before the request
+    h = h[(h.index > df.index[0].normalize()) & (h.index < df.index[-1].normalize())]
+    own = pd.Series(df.close.to_numpy(), index=df.index.normalize()).reindex(h.index)
+    use = h[own.isna() | (own > h.high * 1.02) | (own < h.low * 0.98)]
+    if not len(use):
+        return df
+    meta["filled"] = list(use.index)
+    return pd.concat([df[~df.index.normalize().isin(use.index)], use]).sort_index()
+
+
+def price_step(df: pd.DataFrame, bars: int = 1000) -> tuple[pd.Timestamp, float] | None:
+    """The latest session in the last `bars` whose close is under 0.6 or over 1.7 times the one before: on NSE a demerger or
+    a ratio Yahoo has not adjusted for, far more often than trading."""
+    c = df["close"].iloc[-bars:]
+    r = c / c.shift()
+    r = r[(r < 0.6) | (r > 1.7)]
+    return (r.index[-1], float(r.iloc[-1] - 1)) if len(r) else None
+
+
 def _official(df: pd.DataFrame, rmt, rmp) -> pd.DataFrame:
     """The last daily bar at the market's own price (regularMarketPrice), when that bar is the market's day. On the day
     itself Yahoo's bar closes at the last trade it saw (SENSEX, 24 Dec 2026: 82,179.20) and the exchange publishes
@@ -222,7 +292,7 @@ def _official(df: pd.DataFrame, rmt, rmp) -> pd.DataFrame:
 
 
 def daily(ticker: str, period: str = "max") -> tuple[pd.DataFrame, dict]:
-    """Daily bars, with two of Yahoo's gaps repaired from its hourly bars. meta gains builtFrom / patched when they apply.
+    """Daily bars, with three of Yahoo's gaps repaired from its hourly bars. meta gains builtFrom / patched / filled when they apply.
 
     1. Some NSE indices (Midcap 100, Smallcap 100, Microcap 250) carry a single daily bar but about three years of
        hourly bars: their daily bars are built from those (closes match Yahoo's own daily closes exactly, highs and
@@ -231,6 +301,8 @@ def daily(ticker: str, period: str = "max") -> tuple[pd.DataFrame, dict]:
        20 Nov while its hourly bars and quote had 23 Nov. Sessions after the last daily bar, up to the date Yahoo's own
        market time gives, are built from the hourly bars, and the last one closes at the official close
        (regularMarketPrice). Futures and crypto, whose daily bars are current, are left as they are.
+    3. NSE's funds lose whole sessions (18 and 21 Dec 2026, on ten of twelve looked at; no share did) and now and then
+       carry a close that never traded (MON100, 21 Dec 2026: 252.05, where NSE has 290.04). The hourly bars have them all.
     """
     import yfinance as yf
     t = yf.Ticker(ticker)
@@ -244,6 +316,8 @@ def daily(ticker: str, period: str = "max") -> tuple[pd.DataFrame, dict]:
             return _clean(t.history(period=hperiod, interval="60m", auto_adjust=False, actions=False))
         except Exception:
             return _clean(None)
+    if not short and ticker in nse_funds() and doubtful(df, 30 if period == "1mo" else 90):
+        df = from_hourly(df, hourly_bars("1mo" if period == "1mo" else "3mo"), meta)
     if short:
         built = _rollup(hourly_bars("730d" if period == "max" else "5d"), "1d")
         if len(built) > len(df):
@@ -297,7 +371,7 @@ def daily_from(ticker: str, kept: pd.DataFrame | None, now: pd.Timestamp | None 
     says so (``kept``: the last kept session)."""
     def offline():
         meta = {**{k: kept.attrs.get(k) for k in KEEP_META if kept.attrs.get(k) is not None}, "kept": kept.index[-1]}
-        return kept, meta, None, "kept"
+        return without_misprints(kept, meta), meta, None, "kept"
 
     def full():
         try:
@@ -309,7 +383,7 @@ def daily_from(ticker: str, kept: pd.DataFrame | None, now: pd.Timestamp | None 
         if not len(df) and kept is not None and len(kept) >= 60:
             return offline()
         keep = None if meta.get("builtFrom") or len(df) < 60 else _raw(df, meta)
-        return df, meta, keep, "full"
+        return without_misprints(df, meta), meta, keep, "full"
     if kept is None or len(kept) < 60:
         return full()
     now = now if now is not None else pd.Timestamp.now(tz=kept.index.tz)
@@ -334,7 +408,7 @@ def daily_from(ticker: str, kept: pd.DataFrame | None, now: pd.Timestamp | None 
     bars = pd.concat([head, tail]).sort_index()
     keep = pd.concat([head, raw]).sort_index()
     bars, keep = bars[~bars.index.duplicated(keep="last")], keep[~keep.index.duplicated(keep="last")]
-    return bars, meta, keep, "tail"
+    return without_misprints(bars, meta), meta, keep, "tail"
 
 
 def _meta(t) -> dict:
@@ -386,6 +460,17 @@ MARKET_TIME: dict = {}            # ticker -> when Yahoo last priced it (epoch s
 SPARK = "https://query1.finance.yahoo.com/v7/finance/spark"
 
 
+def _lost_session(r: dict) -> bool:
+    """Whether a weekday is missing just before the market's date in a spark answer: for an NSE fund, perhaps a session Yahoo dropped."""
+    m = r.get("meta") or {}
+    off, rmt = m.get("gmtoffset") or 0, m.get("regularMarketTime")
+    if rmt is None:
+        return False
+    day = (rmt + off) // 86400
+    before = [(t + off) // 86400 for t in r.get("timestamp") or [] if (t + off) // 86400 < day]
+    return bool(before) and any((d + 3) % 7 < 5 for d in range(int(before[-1]) + 1, int(day)))      # day 0 was a Thursday
+
+
 def _spark_quote(r: dict) -> tuple[float, float, float] | None:
     """(last, change, change %) from one symbol of Yahoo's spark answer, on the rules `daily()` repairs by: the last
     price is the market's own (regularMarketPrice), and the change is against the last session before the market's
@@ -435,7 +520,8 @@ def quotes(tickers, chunk: int = 20) -> dict:
         got = {}
         for x in res:
             try:
-                q = _spark_quote((x.get("response") or [{}])[0])
+                a = (x.get("response") or [{}])[0]
+                q = None if x.get("symbol") in nse_funds() and _lost_session(a) else _spark_quote(a)
             except Exception:
                 q = None
             if q:
@@ -596,6 +682,16 @@ def nse_names() -> dict[str, tuple[str, int]]:
         return {r[0]: (r[1], r[3]) for r in rows}
     except (OSError, ValueError):
         return {}
+
+
+@functools.lru_cache(maxsize=1)
+def nse_funds() -> frozenset[str]:
+    """NSE's exchange-traded funds, as Yahoo tickers. Yahoo calls every one of them a company."""
+    try:
+        rows = json.loads((Path(__file__).resolve().parents[1] / "ui" / "static" / "bridge" / "symbols.json").read_text(encoding="utf-8"))
+        return frozenset(f"{r[0]}.NS" for r in rows if r[2] == "F")
+    except (OSError, ValueError):
+        return frozenset()
 
 
 def typed(text: str, quote_of=None, search_of=None) -> str | None:

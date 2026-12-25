@@ -272,6 +272,8 @@ table's eight rows and the Data Window can be checked against the script's table
   |---|---|---|---|
   | India | NIFTY, SENSEX, BANKNIFTY | `^NSEI`, `^BSESN`, `^NSEBANK` | |
   | | CNXMIDCAP, CNXSMALLCAP, NIFTY_MICROCAP250 | `NIFTY_MIDCAP_100.NS`, `^CNXSC`, `NIFTY_MICROCAP250.NS` | Yahoo keeps one daily bar; D, W and M are built from the hourly bars (from Dec 2023), whose closes match Yahoo's daily closes |
+  | | NSE's funds | `NIFTYBEES.NS` and the rest | Yahoo drops whole sessions and prints a close that never traded now and then; those are built from the hourly bars, and the page says which |
+  | | Any | | A run of one to three daily bars on another scale (1.8 times or more, and straight back) is left out, and the page says which |
   | | INDIAVIX, USDINR | `^INDIAVIX`, `INR=X` | |
   | Sectors | CNXIT, CNXFINANCE, CNXAUTO, CNXPHARMA, CNXFMCG, CNXMETAL, CNXENERGY, CNXREALTY, CNXPSUBANK, CNXINFRA, CNXMEDIA | `^CNXIT`, `NIFTY_FIN_SERVICE.NS`, `^CNXAUTO` … `^CNXMEDIA` | Nifty's sector indices |
   | United States | ES1!, US10Y, DXY | `ES=F`, `^TNX`, `DX-Y.NYB` | |

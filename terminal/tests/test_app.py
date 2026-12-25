@@ -122,3 +122,11 @@ def test_the_board_reads_what_the_chart_reads():
     assert 0 <= r["pos"] <= 100
     short = BD.row(d.iloc[:100], P.Inputs())
     assert short["m1"] is not None and short["exp"] is None
+
+
+def test_the_boards_returns_follow_the_price_beside_them():
+    from engine import board as BD
+    r = dict(close=100.0, lo=80.0, hi=120.0, w1=10.0, m1=None, ytd=-20.0, pos=50.0)
+    got = BD.at_price(r, 110.0)
+    assert round(got["w1"], 6) == 21.0 and got["m1"] is None and round(got["ytd"], 6) == -12.0 and got["pos"] == 75.0
+    assert BD.at_price(r, 124.0)["pos"] == 100.0 and BD.at_price(r, None) is r and BD.at_price({"why": "x"}, 5.0) == {"why": "x"}

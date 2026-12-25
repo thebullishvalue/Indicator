@@ -66,7 +66,37 @@ in five would show one past two standard errors by luck, so the bar is 2.9.
 | Overview | An empty statistics panel on an index or a coin | Technicals at full width |
 | News | No stories on Reliance | Twelve |
 
+## Second round: the Board and the data underneath (1.17)
+
+Every tab opened on seventeen instruments, and the numbers checked from outside: closes and volumes against NSE's bhavcopy, and Reliance's
+volatility, drawdown, VaR, expected shortfall, beta, correlation and monthly returns recomputed separately from raw closes. All agreed but one
+fund's closes. The faults were in the bars.
+
+**1. Bars on another scale.** About 160 instruments scanned over their whole history: 72 bars on 28 of them jump by 1.8 to 109 times and
+come straight back. Two causes: a fund's split adjusted twice (19 and 20 Dec 2019), and days printed unadjusted (28 Jul 2005 on sixteen
+shares). A bar is left out only if all four hold: it jumps by 1.8 times or more, jumps back by as much within three sessions, lands within
+15% of where it left, and its whole range is clear of its neighbours'. None was flagged on VIX, UVXY, GameStop, AMC, crude oil in April
+2020, or any coin. Left out, not rescaled, because the right price is not in the data.
+
+| Daily chart | Buy and hold's worst fall | Cone against a plain range | Exposure today |
+|---|---|---|---|
+| NIFTYBEES | −89.9% → −36.3% | 23.9% worse → 7.8% worse | 85% → 85% |
+| GOLDBEES | −99.0% → −31.7% | 68.2% worse → 6.5% worse | 62% → 51% |
+| BANKBEES | −90.0% → −47.7% | 18.0% worse → 2.1% better | 90% → 90% |
+
+**2. Sessions Yahoo dropped.** Of twelve NSE funds, eleven lacked 18 Dec 2026 and ten of those 21 Dec; MON100 had 21 Dec at 252.05 where NSE has
+290.04. Of the seven shares checked, none lacked any. Yahoo's hourly bars had every one, within about 0.2% of NSE's closes on the ones compared,
+and now fill them. MON100's exposure went from 45% to 62%.
+
+**3. A label that claimed too much.** Gold's monthly chart said "80% of the time" over a range that had held 47% of the time in five separate
+stretches. The card now gives both numbers.
+
 ## Known and left
+
+- Highs and lows far from the day's trading are kept: on thin NSE funds, wicks of 10-20% can be real. Vodafone in 2007 has some that are not.
+- An unadjusted demerger is flagged, not adjusted: the value handed to holders is not in Yahoo's data.
+- "EPS · approx." is net income over the shares at the period's end, where Yahoo files no EPS line. It runs a little above the reported figure
+  when a company buys back shares or pays preferred dividends (JPMorgan 2025: 21.16 against about 19.7 from its four quarters).
 
 - Each horizon learns its width alone, so a longer range can be narrower than a shorter one on a side (1-5% of bars). The script is
   ported bar for bar, so the page flags it instead of changing it.

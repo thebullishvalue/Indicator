@@ -22,8 +22,22 @@ def window(c: pd.Series, ytd: bool = False, **ago) -> float | None:
     return since(c, pd.Timestamp(year=t.year, month=1, day=1, tz=c.index.tz) - pd.Timedelta(seconds=1) if ytd else t - pd.DateOffset(**ago))
 
 
+def at_price(r: dict, last: float | None) -> dict:
+    """A row's returns and its place in the range at the price shown beside them. The bars are read every few minutes and the
+    quote is newer: with the market open, 1D came from one price and 1W, 1M and YTD from another."""
+    c = r.get("close")
+    if not c or not last or last == c or abs(last / c - 1) > 0.25:
+        return r
+    out = dict(r, **{k: ((1 + r[k] / 100) * last / c - 1) * 100 for k in ("w1", "m1", "ytd") if r.get(k) is not None})
+    lo, hi = min(r["lo"], last), max(r["hi"], last)
+    if hi > lo:
+        out["pos"] = (last - lo) / (hi - lo) * 100
+    return out
+
+
 def row(daily: pd.DataFrame, inputs: P.Inputs) -> dict:
-    """trend, ladder, risk, exposure (with N to sort by and C for the tone), w1, m1, ytd (%), pos (0-100 in the 52-week range).
+    """trend, ladder, risk, exposure (with N to sort by and C for the tone), w1, m1, ytd (%), pos (0-100 in the 52-week range),
+    and the close, lo and hi they were read at.
     None where there is no reading yet."""
     d = daily.iloc[-P.CALC_BARS:]
     c = d["close"].astype(float).dropna()
@@ -32,8 +46,10 @@ def row(daily: pd.DataFrame, inputs: P.Inputs) -> dict:
         return out
     pct = lambda v: None if v is None else v * 100      # noqa: E731
     out.update(w1=pct(window(c, days=7)), m1=pct(window(c, months=1)), ytd=pct(window(c, ytd=True)))
+    out["close"] = float(c.iloc[-1])
     yr = d[d.index > d.index[-1] - pd.DateOffset(years=1)]
     lo, hi = float(yr.low.min()), float(yr.high.max())
+    out.update(lo=lo, hi=hi)
     if hi > lo:
         out["pos"] = min(100.0, max(0.0, (float(c.iloc[-1]) - lo) / (hi - lo) * 100))
     if len(d) < 30:

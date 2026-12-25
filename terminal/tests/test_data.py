@@ -32,3 +32,79 @@ def test_the_last_bar_closes_at_the_official_price():
 @pytest.mark.parametrize("when,px", [("2026-12-25 15:42", 97.5), ("2026-12-24 15:42", 60.0), ("2026-12-24 15:42", None)])
 def test_another_days_or_an_impossible_price_is_not_taken(when, px):
     assert D._official(bars(), pd.Timestamp(when, tz="Asia/Kolkata"), px).close.iloc[-1] == 100
+
+
+# ── bars Yahoo printed on another scale ──
+def _bars(closes, spread=0.01):
+    c = pd.Series(closes, dtype=float, index=pd.bdate_range("2019-12-02", periods=len(closes), tz="Asia/Kolkata"))
+    return pd.DataFrame(dict(open=c, high=c * (1 + spread), low=c * (1 - spread), close=c, volume=1.0))
+
+
+def test_a_misprinted_run_is_left_out():
+    split_twice = _bars([120, 121, 122, 12.2, 12.3, 122, 123])            # NIFTYBEES, 19 and 20 Dec 2019
+    assert D.misprints(split_twice) == [3, 4]
+    assert D.misprints(_bars([50, 51, 510, 52, 53])) == [2]               # EICHERMOT, 28 Jul 2005
+    meta = {}
+    out = D.without_misprints(split_twice, meta)
+    assert len(out) == 5 and len(meta["misprints"]) == 2 and out.close.pct_change().abs().max() < 0.02
+
+
+def test_real_spikes_crashes_and_splits_are_kept():
+    assert D.misprints(_bars([100, 101, 40, 41, 42, 43])) == []           # a fall that stays
+    assert D.misprints(_bars([17, 37, 30, 25, 22, 20])) == []             # a volatility index: up at once, down in steps
+    assert D.misprints(_bars([148, 347, 193, 325, 225])) == []            # GameStop: comes back elsewhere
+    assert D.misprints(_bars([100, 100, 100, 1000])) == []                # the last bar cannot be judged yet
+    traded = _bars([100, 100, 190, 100, 100])                             # up and back, but through the prices between
+    traded.iloc[2, traded.columns.get_loc("low")] = 101.0
+    assert D.misprints(traded) == []
+
+
+def test_kept_history_is_cleaned_and_kept_raw(monkeypatch):
+    raw = _bars([100.0] * 80 + [10.0, 10.0] + [100.0] * 20)
+    monkeypatch.setattr(D, "daily", lambda t, period="max": (raw.copy(), {}))
+    out, meta, keep, how = D.daily_from("X", None)
+    assert how == "full" and len(out) == 100 and len(keep) == 102 and len(meta["misprints"]) == 2
+
+
+def test_a_step_and_nses_funds():
+    at, move = D.price_step(_bars([100, 101, 35, 36]))
+    assert round(move, 2) == -0.65 and at.day == 4 and D.price_step(_bars([100, 90, 95])) is None
+    assert "NIFTYBEES.NS" in D.nse_funds() and "RELIANCE.NS" not in D.nse_funds()
+
+
+# ── sessions Yahoo dropped from NSE's funds ──
+def _hourly(days, closes):
+    at = [d + pd.Timedelta(hours=9 + k, minutes=15) for d in days for k in range(6)]
+    c = pd.Series([x for x in closes for _ in range(6)], dtype=float, index=pd.DatetimeIndex(at))
+    return pd.DataFrame(dict(open=c, high=c * 1.005, low=c * 0.995, close=c, volume=1.0))
+
+
+def test_a_dropped_session_and_a_close_that_never_traded_come_from_the_hourly_bars():
+    days = pd.bdate_range("2026-12-14", "2026-12-24", tz="Asia/Kolkata")
+    true = [297.0, 294, 292, 291.6, 292, 290.5, 287.8, 282.4, 283.5]
+    full = pd.DataFrame({k: true for k in ("open", "high", "low", "close")} | {"volume": 1.0}, index=days)
+    yahoo = full.drop(days[4])                                              # MON100: no 18 Dec, and 252.05 on 21 Dec
+    yahoo.loc[days[5], ["open", "low", "close"]] = 252.05
+    assert D.doubtful(yahoo, 30) and not D.doubtful(full, 30)
+    meta = {}
+    out = D.from_hourly(yahoo, _hourly(days, true), meta)
+    assert list(out.close) == true and meta["filled"] == [days[4], days[5]]
+    meta = {}
+    assert D.from_hourly(full, _hourly(days, true), meta) is full and not meta
+
+
+def test_a_weekday_missing_before_the_markets_day_is_noticed():
+    s = lambda *ds: [int(pd.Timestamp(d, tz="Asia/Kolkata").timestamp()) + 33300 for d in ds]
+    r = lambda *ds: dict(meta=dict(regularMarketTime=s("2026-12-22")[0], gmtoffset=19800), timestamp=s(*ds))
+    assert D._lost_session(r("2026-12-17", "2026-12-22")) and not D._lost_session(r("2026-12-21", "2026-12-22"))
+    monday = dict(meta=dict(regularMarketTime=s("2026-12-21")[0], gmtoffset=19800), timestamp=s("2026-12-18", "2026-12-21"))
+    assert not D._lost_session(monday)                                      # a weekend is not a lost session
+
+
+def test_a_lender_is_known_by_what_it_files():
+    from ui.desk import lender
+    s = lambda *v: pd.Series(v, dtype=float)
+    none = s(float("nan"), float("nan"))
+    assert lender(none, none, s(150, 140), s(3100, 2900), s(5260, 5000))            # HDFC Bank
+    assert not lender(none, none, s(-0.2, 1), s(2.8, 2.7), s(391, 380))             # HDFC Life
+    assert not lender(s(121, 112), s(270, 242), s(-11, -10), none, s(2178, 1950))   # Reliance
