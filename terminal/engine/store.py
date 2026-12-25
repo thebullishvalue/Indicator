@@ -41,6 +41,7 @@ log = logging.getLogger("anumaan.store")
 API = "https://api.github.com"
 _TIMEOUT = 30
 PUSH_DELAY = 20.0                  # seconds a workspace's edits gather before one commit
+RETRY_FIRST, RETRY_MAX = 30.0, 900.0   # a repository that did not answer is asked again: after 30 s, then twice as long each time
 SNAPSHOT_EVERY = 24 * 3600         # a snapshot is uploaded again at most daily (it is a fallback, not a feed)
 BARS_EVERY_SESSIONS = 5            # the repository's copy of a history is refreshed once it is this many sessions behind
 MAX_VALUE = 512 * 1024             # one key's value, as the browser stores it
@@ -219,6 +220,9 @@ def _decode(raw: bytes | None) -> dict:
 class _WS:
     docs: dict = field(default_factory=dict)
     loaded: bool = False
+    unread: bool = False              # the repository's copy could not be read yet: what is here may be less than it holds
+    fails: int = 0                    # failures in a row, for the wait before the next try
+    asked: float = 0.0                # when the repository was last asked for a copy it has not given (monotonic)
     sha: str | None = None            # the repository's copy as last seen
     dirty: bool = False               # holds writes the repository has not got
     timer: threading.Timer | None = None
@@ -228,9 +232,10 @@ class _WS:
 
 
 class Store:
-    def __init__(self, root: Path | str | None = None, remote: GitHubStore | None = None, push_delay: float = PUSH_DELAY):
+    def __init__(self, root: Path | str | None = None, remote: GitHubStore | None = None, push_delay: float = PUSH_DELAY,
+                 retry_first: float = RETRY_FIRST):
         self.root = Path(root or os.environ.get("ANUMAAN_STORE_DIR") or Path.home() / ".anumaan")
-        self.remote, self.push_delay = remote, push_delay
+        self.remote, self.push_delay, self.retry_first = remote, push_delay, retry_first
         self._ws: dict[str, _WS] = {}
         self._lock = threading.Lock()
         self._push_lock = threading.Lock()        # one commit at a time: concurrent ones race the branch
@@ -267,10 +272,10 @@ class Store:
             raise ValueError("not a workspace key")
         s = self._slot(ws)
         with s.lock:
-            if s.loaded:
+            if s.loaded and not (s.unread and time.monotonic() - s.asked >= min(self.retry_first, RETRY_FIRST)):
                 return dict(s.docs)
             rel = f"workspaces/{ws}.json"
-            docs = _decode(self._read_disk(rel))
+            docs = merge(_decode(self._read_disk(rel)), s.docs)
             if self.remote is not None:
                 try:
                     raw, s.sha = self.remote.fetch(rel)
@@ -278,9 +283,9 @@ class Store:
                     if newer(docs, theirs):
                         s.dirty = True               # this disk holds writes the repository never got
                     docs = merge(docs, theirs)
-                    s.error = None
+                    s.error, s.unread, s.fails = None, False, 0
                 except StoreError as e:
-                    s.error = str(e)
+                    s.error, s.unread, s.asked = str(e), True, time.monotonic()
                     log.error(f"Workspace load from the repository failed: {e}")
             s.docs, s.loaded = docs, True
             if docs:
@@ -298,20 +303,24 @@ class Store:
         with s.lock:
             if not changed:
                 return dict(s.docs)
-            s.docs = merge(s.docs, changed)
-            if len(_encode(ws, s.docs)) > MAX_DOC:
-                raise ValueError("workspace too large")
+            merged = merge(s.docs, changed)
+            # measured before it is taken in: a refused write leaves the workspace as it was, and one that makes a full
+            # workspace smaller (a drawing deleted) always goes through
+            size = len(_encode(ws, merged))
+            if size > MAX_DOC and size >= len(_encode(ws, s.docs)):
+                raise ValueError(f"This workspace is full ({MAX_DOC // 2**20} MB): the last change was not saved. Delete some drawings, then try again")
+            s.docs = merged
             self._write_disk(f"workspaces/{ws}.json", _encode(ws, s.docs))
             s.dirty = True
             self._schedule(ws, s)
             return dict(s.docs)
 
-    def _schedule(self, ws: str, s: _WS) -> None:
+    def _schedule(self, ws: str, s: _WS, delay: float | None = None) -> None:
         if self.remote is None or (s.timer is not None and s.timer.is_alive()):
             return
         if s.sha is None and not worth_keeping(s.docs):   # a passing visit: kept on disk, not committed
             return
-        s.timer = threading.Timer(self.push_delay, self._push, args=(ws,))
+        s.timer = threading.Timer(self.push_delay if delay is None else delay, self._push, args=(ws,))
         s.timer.daemon = True
         s.timer.start()
 
@@ -334,13 +343,15 @@ class Store:
                 else:
                     raise StoreError(f"{rel} kept changing in the repository")
                 with s.lock:
-                    s.sha, s.saved_at, s.error = sha, time.time(), None
+                    s.sha, s.saved_at, s.error, s.unread, s.fails = sha, time.time(), None, False, 0
                     s.docs = merge(s.docs, docs)
                     self._write_disk(rel, _encode(ws, s.docs))
                 log.info(f"Workspace {ws[:6]}… saved to {self.remote.repo} ({len(docs)} keys).")
             except StoreError as e:
                 with s.lock:
-                    s.error, s.dirty = str(e), True       # kept dirty: the next edit tries again
+                    s.error, s.dirty, s.fails = str(e), True, s.fails + 1
+                    s.timer = None                        # this one has run: the next try is set here, not left to the next edit
+                    self._schedule(ws, s, min(self.retry_first * 2 ** (s.fails - 1), RETRY_MAX))
                 log.error(f"Workspace save failed: {e}")
 
     def flush(self) -> None:

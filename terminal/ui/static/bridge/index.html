@@ -93,7 +93,7 @@ function render(args) {
   if (args.ack) acked(args.ack);
   if (helloDue && !sent) envelope();
 }
-window.addEventListener('message', (ev) => { if (ev.data && ev.data.type === 'streamlit:render') render(ev.data.args || {}); });
+window.addEventListener('message', (ev) => { if (ev.source === window.parent && ev.data && ev.data.type === 'streamlit:render') render(ev.data.args || {}); });
 send('streamlit:componentReady', { apiVersion: 1 });
 </script>
 </body></html>

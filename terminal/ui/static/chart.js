@@ -3,6 +3,8 @@
    Drawings are primitives positioned in bar indices (logical) and prices, as the Pine script positions them. */
 (function () {
   const { p, tokens: K, title, height } = window.ANUMAAN;
+  // names and symbols reach the page as text: they can come from a link or a shared workspace
+  const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // ── this browser's storage, stamped: every write records when it was made (anumaan.ts), so the page's workspace
   // store can merge this browser's copy with another device's key by key, the later write winning. The page hands the
   // chart the workspace's copies this browser lacks or holds older ones of (ANUMAAN.ws); a read takes the newer.
@@ -321,8 +323,8 @@
     const ch = b.close - prevClose(i), pc = ch / prevClose(i) * 100;
     const col = b.close >= b.open ? K.candleUp : K.candleDown;
     const v = (k, x) => `<span class="q q${k}"><span class="k">${k}</span><span class="v" style="color:${col}">${fmtPx(x)}</span></span>`;
-    row1.innerHTML = `<span class="sym">${title.name}</span><span class="dot">·</span><span class="tf">${title.tf}</span>` +
-      `<span class="dot">·</span><span class="ex">${title.exchange}</span>` +
+    row1.innerHTML = `<span class="sym">${esc(title.name)}</span><span class="dot">·</span><span class="tf">${title.tf}</span>` +
+      `<span class="dot">·</span><span class="ex">${esc(title.exchange)}</span>` +
       `<span class="ohlc">${v('O', b.open)}${v('H', b.high)}${v('L', b.low)}${v('C', b.close)}` +
       `<span class="v" style="color:${col}">${ch >= 0 ? '+' : ''}${fmtPx(ch)} (${pc >= 0 ? '+' : ''}${pc.toFixed(2).replace('-', '\u2212')}%)</span></span>`;
     row2.innerHTML = p.showVolume ? `<span class="ind">Vol</span><span class="v" style="color:${col}">${fmtVol(p.vols[i].value)}</span>` : '';
@@ -363,8 +365,8 @@
   let tableEl = null;
   if (p.tableOn && p.table.length) {
     const tb = tableEl = mk('ptable ' + p.tablePos.toLowerCase().replace(' ', '-'), wrapEl);
-    tb.innerHTML = p.table.map(r => `<div class="tr" title="${r.tip.replace(/"/g, '&quot;')}"><span class="tk">${r.key}</span>` +
-      `<span class="tv" style="color:${r.color}">${r.value}</span></div>`).join('');
+    tb.innerHTML = p.table.map(r => `<div class="tr" title="${esc(r.tip)}"><span class="tk">${esc(r.key)}</span>` +
+      `<span class="tv" style="color:${r.color}">${esc(r.value)}</span></div>`).join('');
   }
 
   // first view: the last ~150 bars and the profile beside them
@@ -579,6 +581,7 @@
 
   // ── what the strip (studies.js) and the drawing tools (tools.js) build on ──
   window.AN = {
+    esc,
     LW, LS, chart, K, p, title, el, wrapEl, mk, fmtPx, fmtVol, legend: leg0, paneLegend: leg1, home, later,
     getMain: () => candles, onMain,
     feed, unfeed: (sr) => fed.delete(sr), setCut, cut: () => cut, onCut: (f) => cutListeners.push(f),

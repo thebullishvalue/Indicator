@@ -262,3 +262,57 @@ def test_a_passing_visit_is_not_committed(tmp_path):
     st.save(WS, {"anumaan.watchlist.folded": doc('["World"]', 4)})
     st.flush()
     assert len(gh.puts) == 2
+
+
+def test_a_server_that_started_while_the_repository_was_down_reads_it_later(tmp_path):
+    gh = FakeGitHub()
+    a = mk(tmp_path / "a", gh)
+    a.save(WS, {"anumaan.draw.v1.X": doc('[{"id":"x"}]', 5)})
+    a.flush()
+    b = S.Store(tmp_path / "b", S.GitHubStore("o/r", "t", http=gh), push_delay=60, retry_first=0.0)
+    gh.fail = True
+    assert b.load(WS) == {} and b.status(WS)["error"]
+    gh.fail = False
+    assert set(b.load(WS)) == {"anumaan.draw.v1.X"} and b.status(WS)["error"] is None
+
+
+def test_a_failed_upload_tries_again_by_itself(tmp_path):
+    import time
+    gh = FakeGitHub()
+    st = S.Store(tmp_path, S.GitHubStore("o/r", "t", http=gh), push_delay=0.01, retry_first=0.05)
+    st.load(WS)
+    gh.fail = True
+    st.save(WS, {"anumaan.draw.v1.X": doc('[{"id":"x"}]', 5)})
+    time.sleep(0.12)
+    assert st.status(WS)["pending"] and not gh.files
+    gh.fail = False
+    for _ in range(60):
+        if not st.status(WS)["pending"] and gh.files:
+            break
+        time.sleep(0.05)
+    assert f"workspaces/{WS}.json" in gh.files and not st.status(WS)["pending"]
+
+
+def test_a_refused_write_leaves_a_full_workspace_usable(tmp_path):
+    import pytest
+    st = S.Store(tmp_path)
+    big = "x" * (S.MAX_VALUE - 10)
+    n = 0
+    with pytest.raises(ValueError):
+        for n in range(50):
+            st.save(WS, {f"anumaan.draw.v1.S{n}": doc(big, 5)})
+    assert f"anumaan.draw.v1.S{n}" not in st.load(WS)                    # the refused one was not taken in
+    st.save(WS, {"anumaan.alerts.v1": doc("[]", 6)})                     # a small change still fits
+    st.save(WS, {"anumaan.draw.v1.S0": doc(None, 7)})                    # and a deletion always goes through
+    assert st.load(WS)["anumaan.draw.v1.S0"]["v"] is None
+
+
+def test_stored_text_cannot_leave_the_page_script_or_the_symbol_box():
+    from engine import data as D
+    from ui import chart as C
+    note = "</script><script>window.PWN=1</script>"
+    page = C.html({}, C.tokens(False), {"name": note, "tf": "D"}, ws={"anumaan.draw.v1.X": {"v": note, "t": 1}})
+    assert "window.PWN" in page and "<script>window.PWN" not in page and page.count("</script>") == 3
+    assert D.clean_symbol("<img src=x onerror=alert(1)>") == "img src=x onerror=alert1"
+    for ok in ("NSE:TCS", "GC=F", "^NSEI", "M&M.NS", "BRK-B", "CME_MINI:ES1!", "0700.HK"):
+        assert D.clean_symbol(ok) == ok

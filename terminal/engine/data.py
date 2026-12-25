@@ -8,6 +8,7 @@ back to an even spread over the bar's range, exactly as the script does where in
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 
 import numpy as np
@@ -150,9 +151,18 @@ def hint(symbol: str) -> str:
     return UNAVAILABLE.get(s, "Try a watchlist name (NIFTY, GOLD), NSE:TCS for an NSE stock, or a Yahoo ticker (AAPL, GC=F, BTC-USD).")
 
 
+SYMBOL_MAX = 40
+
+
+def clean_symbol(symbol) -> str:
+    """A symbol as typed, linked or stored, holding only what a ticker can (letters, digits, . : = ^ & % ! _ - + / and spaces):
+    a link or a shared workspace cannot put markup on the page through it. '' when nothing is left."""
+    return re.sub(r"\s+", " ", re.sub(r"[^\w.:=^&%!+/\- ]", "", str(symbol or ""))).strip()[:SYMBOL_MAX]
+
+
 def resolve(symbol: str) -> tuple[str, str, str, str]:
     """A typed symbol to (display, Yahoo ticker, exchange, description). Accepts watchlist names, 'NSE:XYZ' and Yahoo tickers."""
-    s = symbol.strip()
+    s = clean_symbol(symbol)
     for row in WATCHLIST:
         if s.upper() in (row[0], row[1].upper()):
             return row[:4]

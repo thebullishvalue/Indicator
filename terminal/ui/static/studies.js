@@ -108,8 +108,10 @@
   // a stored study keeps only the inputs its definition knows; a missing or bad one falls back to the default
   let list = store.get(SKEY, []).filter(s => s && DEF[s.kind]).map(s => {
     const inp = {}, got = s.inputs || {};
-    DEF[s.kind].inputs.forEach(([k, , dv]) => { const v = got[k]; inp[k] = v === undefined || v === null || (typeof dv === 'number' && !Number.isFinite(+v)) ? dv : (typeof dv === 'number' ? +v : v); });
-    return { ...s, inputs: inp };
+    DEF[s.kind].inputs.forEach(([k, , dv, opt]) => { const v = got[k]; inp[k] = typeof dv === 'number' ? (v === undefined || v === null || !Number.isFinite(+v) ? dv : +v) : (Array.isArray(opt) && opt.includes(v) ? v : dv); });
+    // a stored study can come from a shared workspace: only what is known is kept, in the form it is written in
+    return { id: /^[a-z0-9]{1,16}$/i.test(s.id) ? s.id : Math.random().toString(36).slice(2, 9), kind: s.kind, inputs: inp,
+      color: /^#[0-9a-f]{3,8}$/i.test(s.color) ? s.color : PAL[0], hidden: !!s.hidden };
   });
   const saveList = () => store.set(SKEY, list.map(({ _s, _v, _legend, _pane, ...s }) => s));
 
@@ -390,7 +392,7 @@
     if (k0 !== k) { /* the view starts before a compared symbol's history: rebased where both exist */ }
   }
   function compareRows() {
-    return cmp.map(c => `<div class="crow"><span class="cdot" style="background:${c.color}"></span><span class="sname">${c.name}</span><span class="cval" data-c="${c.name}"></span></div>`).join('');
+    return cmp.map(c => `<div class="crow"><span class="cdot" style="background:${c.color}"></span><span class="sname">${A.esc(c.name)}</span><span class="cval" data-c="${A.esc(c.name)}"></span></div>`).join('');
   }
   function cmpValues(i) {
     const k = at(i);
@@ -399,7 +401,7 @@
       if (!elx) return;
       const v = c.c[k], b0 = c.c[c.k];
       elx.innerHTML = v === null || !b0 ? '∅' : `<span style="color:${c.color}">${A.fmtPx(v)}</span> <span class="v" style="color:${v >= b0 ? '#089981' : '#F23645'}">${((v / b0 - 1) * 100 >= 0 ? '+' : '−') + Math.abs((v / b0 - 1) * 100).toFixed(2)}%</span>` +
-        ` <span class="muted">vs ${A.title.name} ${(((C[k] / C[c.k]) - 1) * 100 >= 0 ? '+' : '−') + Math.abs(((C[k] / C[c.k]) - 1) * 100).toFixed(2)}%</span>`;
+        ` <span class="muted">vs ${A.esc(A.title.name)} ${(((C[k] / C[c.k]) - 1) * 100 >= 0 ? '+' : '−') + Math.abs(((C[k] / C[c.k]) - 1) * 100).toFixed(2)}%</span>`;
     });
   }
   if (cmp.length) {

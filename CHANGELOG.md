@@ -12,6 +12,27 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.10.0] — 2026-12-25 — *A link asks first*
+The whole system was audited on 25 Dec 2026. These are its findings for the terminal, fixed.
+### Security
+- **A workspace link asks before it does anything.** Opening a link with a workspace key switched your browser to that
+  workspace at once, and copied your drawings, lists and alerts into it. The page now says what the link is, and
+  nothing is read or sent until you press *Join it*. *Keep mine* leaves everything as it was.
+- **Text from a workspace or a link is only ever text.** A crafted watchlist name or indicator in a shared workspace could
+  run a script in your browser, a chart note could end the page's own script, and a `?symbol=` link could put a false
+  message on the page. Names, notes and indicators are escaped where they are shown, stored indicators are checked
+  against what the terminal knows, and a symbol keeps only the characters a ticker can have.
+### Fixed
+- **A save that failed is tried again by itself**, after 30 seconds, then less often. It used to wait for your next change.
+- **A workspace the server could not read at first is asked for again.** After one failed read it stayed empty on that
+  server until a restart.
+- **A full workspace stays usable.** One change too large was kept in memory, and then every later save was refused, even a
+  deletion. The change that does not fit is now refused alone, and the message says what to do.
+### Added
+- The tests run on GitHub on every push.
+
+---
+
 ## [Terminal 1.9.14] — 2026-12-25 — *The corner, lined up*
 ### Fixed
 - **The read card's corner lines up at tablet width.** With the rail open on a tablet, the corner (the record

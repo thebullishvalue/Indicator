@@ -135,6 +135,7 @@ ss.setdefault("alerts", [])         # price alerts: [{id, s, t, op: above | belo
 # kept beyond the browser under a key the browser makes and the bridge component reports.
 ss.setdefault("ws_id", None)        # this browser's workspace key, once the bridge has said it
 ss.setdefault("ws_use", None)       # a key to switch this browser to (a link from another device, or a new workspace)
+ss.setdefault("ws_ask", None)       # a key a link asks this browser to join: nothing is sent or read until the viewer agrees
 ss.setdefault("ws_apply", {})       # the workspace's copies this browser lacks, for the bridge to write
 ss.setdefault("ws_apply_seq", 0)
 ss.setdefault("ws_ack", None)       # the nonce of the bridge's last message handled
@@ -149,12 +150,12 @@ if "booted" not in ss:              # a link or a reload opens the chart in the 
     ss.booted = True
     ss.url_symbol = bool(st.query_params.get("symbol"))
     if st.query_params.get("symbol"):
-        ss.symbol = st.query_params["symbol"]
+        ss.symbol = D.clean_symbol(st.query_params["symbol"]) or "NIFTY"
     if st.query_params.get("tf") in D.TIMEFRAMES:
         ss.tf = st.query_params["tf"]
     ss.panes[0] = {"s": ss.symbol, "tf": ss.tf}
-    if SX.valid_id(st.query_params.get("ws")):           # a workspace link from another device: joined, then kept out of the address
-        ss.ws_use = st.query_params["ws"]
+    if SX.valid_id(st.query_params.get("ws")):           # a workspace link: kept out of the address, and joined only when the viewer says so (join_notice)
+        ss.ws_ask = st.query_params["ws"]
         del st.query_params["ws"]
 
 ICONS = dict(info=":material/info:", ok=":material/check_circle:", warn=":material/warning:", error=":material/error:")
@@ -653,12 +654,18 @@ def _activate(i: int) -> None:
     ss.symbol, ss.tf = ss.panes[i]["s"], ss.panes[i]["tf"]
 
 
+def _clean_mine(items) -> list[dict]:
+    """My list as the browser or the workspace holds it, its symbols cleaned (they can come from someone else's workspace)."""
+    return [{"s": D.clean_symbol(m["s"]), "d": str(m.get("d") or "")[:80]} for m in items or [] if isinstance(m, dict) and D.clean_symbol(m.get("s"))]
+
+
 def _adopt(docs: dict) -> bool:
     """Take the workspace's layout, alerts and My list into the page. True if the page has to be drawn again."""
     changed = False
     lay = _wsjson(docs, LAYOUT_KEY)
     if isinstance(lay, dict) and lay.get("layout") in LAYOUTS:
-        panes = [p_ for p_ in (lay.get("panes") or []) if isinstance(p_, dict) and p_.get("s") and p_.get("tf") in D.TIMEFRAMES][:4]
+        panes = [{**p_, "s": D.clean_symbol(p_["s"])} for p_ in (lay.get("panes") or [])
+                 if isinstance(p_, dict) and D.clean_symbol(p_.get("s")) and p_.get("tf") in D.TIMEFRAMES][:4]
         panes += ss.panes[len(panes):4]
         sync = {**ss.sync, **{k: bool(v) for k, v in (lay.get("sync") or {}).items() if k in ss.sync}}
         new = {"layout": lay["layout"], "panes": panes, "active": min(max(int(lay.get("active") or 0), 0), 3), "sync": sync}
@@ -684,7 +691,7 @@ def _adopt(docs: dict) -> bool:
         ss.alerts, changed = [a for a in al if isinstance(a, dict) and a.get("t") and isinstance(a.get("px"), (int, float))], True
     mine = _wsjson(docs, MINE_KEY)
     if isinstance(mine, list) and mine != ss.mylist:
-        ss.mylist, ss.mylist_from_ws, changed = [m for m in mine if isinstance(m, dict) and m.get("s")], True, True
+        ss.mylist, ss.mylist_from_ws, changed = _clean_mine(mine), True, True
     return changed
 
 
@@ -915,7 +922,7 @@ def workspace_dialog():
                     'app\'s secrets to keep it in anumaan-data.</span></div>', unsafe_allow_html=True)
     if stt.get("error") or ss.ws_error:
         st.markdown(f'<div class="notice notice-error"><span>{H.escape(stt.get("error") or ss.ws_error)}</span></div>', unsafe_allow_html=True)
-    K.kv_list([("Drawings", f"{len(draws)} {'symbol' if len(draws) == 1 else 'symbols'}" + (f" · {', '.join(draws[:6])}{'…' if len(draws) > 6 else ''}" if draws else "")),
+    K.kv_list([("Drawings", f"{len(draws)} {'symbol' if len(draws) == 1 else 'symbols'}" + (f" · {H.escape(', '.join(draws[:6]))}{'…' if len(draws) > 6 else ''}" if draws else "")),
                ("Indicators", str(len(studies))), ("My list", str(len(ss.mylist or []))),
                ("Layout", LAYOUTS[ss.layout][0]), ("Alerts", f"{sum(not a.get('hit') for a in ss.alerts)} armed of {len(ss.alerts)}")])
     st.markdown("**Open this workspace on another device**")
@@ -991,6 +998,25 @@ run = ChartRun()
 with st.container(key="bridgebox"):
     bridge_fragment()
     alerts_fragment()
+
+
+def _join(yes: bool) -> None:
+    if yes and SX.valid_id(ss.ws_ask):
+        ss.ws_use = ss.ws_ask
+    ss.ws_ask = None
+
+
+if ss.ws_ask and ss.ws_ask == ss.ws_id:
+    ss.ws_ask = None                  # the link of the workspace this browser is already in
+if ss.ws_ask:
+    with st.container(key="joinbox"):
+        st.markdown('<div class="notice notice-warn"><span><b>This link opens a shared workspace.</b> If you join it, this '
+                    'browser switches to it, and your drawings, lists, layout and alerts here are merged into it. Anyone with '
+                    'the link can then see and change them. Join only a link that is yours, or from someone you trust.</span></div>',
+                    unsafe_allow_html=True)
+        c1, c2, _ = st.columns([1, 1, 4])
+        c1.button("Join it", key="ws_yes", on_click=_join, args=(True,), width="stretch")
+        c2.button("Keep mine", key="ws_no", type="primary", on_click=_join, args=(False,), width="stretch")
 
 # ── symbol and what Yahoo has for it, before the toolbar draws ──────────────
 # The interval control dims the intervals Yahoo has no bars for, so the symbol is checked first. A symbol with no
@@ -1139,10 +1165,10 @@ if df is None or len(df) < 30:
         K.command_bar(name=name, description=description or "—", price=None, change_pct=None, decimals=2, meta=[("Interval", ss.tf)],
                       status=("No data", "danger"))
     with st.container(key="nodata"):
-        st.markdown(f'<div class="notice notice-error"><b>No chart for {name} on {ss.tf}.</b> '
-                    + (f"Yahoo could not be reached or refused the request ({err[:160]}). " if err else
-                       (f"Yahoo has no data for {ss.symbol}. " if n_got == 0 else f"Yahoo returned {n_got} bars; the script needs 30. ")
-                       + f"{D.hint(ss.symbol)} ")
+        st.markdown(f'<div class="notice notice-error"><b>No chart for {H.escape(name)} on {ss.tf}.</b> '
+                    + (f"Yahoo could not be reached or refused the request ({H.escape(err[:160])}). " if err else
+                       (f"Yahoo has no data for {H.escape(ss.symbol)}. " if n_got == 0 else f"Yahoo returned {n_got} bars; the script needs 30. ")
+                       + f"{H.escape(D.hint(ss.symbol))} ")
                     + "Yahoo serves 1m for 7 days, 5m-30m for 60 days and 1h for 730 days.</div>", unsafe_allow_html=True)
         st.button("Try again", icon=":material/refresh:", on_click=refresh_data, key="retry")
     run.stop(err[:120] if err else f"{n_got} bars for {ss.symbol}; no chart", "fail")
@@ -1406,7 +1432,7 @@ with rail:
                 ss.watch_nonce = clicked.get("nonce")
                 kind_ = clicked.get("kind", "open")
                 if kind_ == "mine" and not ss.get("mylist_from_ws"):   # the browser's My list, heard once per visit
-                    ss.mylist = [m for m in clicked.get("list") or [] if isinstance(m, dict) and m.get("s")]
+                    ss.mylist = _clean_mine(clicked.get("list"))
                     st.rerun()
                 elif kind_ == "remove":
                     ss.mylist = [m for m in (ss.mylist or []) if m["s"] != clicked.get("symbol")]

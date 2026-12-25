@@ -213,6 +213,8 @@ def html(p: dict, tokens: dict, title: dict, height: int = 796, ws: dict | None 
     app = "\n".join((STATIC / n).read_text(encoding="utf-8") for n in ("chart.js", "tools.js", "studies.js", "replay.js"))
     css = (STATIC / "chart.css").read_text(encoding="utf-8")
     data = json.dumps(_clean(dict(p=p, tokens=tokens, title=title, height=height, ws=ws or {})), allow_nan=False, default=_json_default)
+    # A note, a symbol or a workspace's value can hold "</script>": inside the page's script it is written as an escape.
+    data = data.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     root = (f":root{{--axis:{tokens['axis']};--ink:{tokens['ink']};--mono:{tokens['monoFont']};--sans:{tokens['font']};"
             f"--panel:{tokens['panel']};--panel-edge:{tokens['panelEdge']};--accent:{tokens['accent']};"
             f"--accent-fill:{tokens['accentFill']};--hover:{tokens['hover']};--menu-bg:{tokens['menuBg']};--bg:{tokens['bg']};"
