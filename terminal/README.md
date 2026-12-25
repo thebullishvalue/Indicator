@@ -205,8 +205,8 @@ What it does not know, Yahoo's search finds. A plain name works in a link and in
 | Alt+L, Alt+R, Alt+G | Logarithmic scale, reset the view, go to a date |
 | `?` | Every key, the drawing tools' and the replay's included |
 
-NSE's list is a file here (`ui/static/bridge/symbols.json`); `python scripts/update_symbols.py` renews it from NSE, and is
-worth running every few months for new listings.
+NSE's list is a file here (`ui/static/bridge/symbols.json`); GitHub renews it from NSE every Saturday
+morning (`.github/workflows/symbols.yml`) and commits it when it changed. `python scripts/update_symbols.py` does the same by hand.
 
 **Memory.** Folded watchlist sections are remembered
 in the browser. A tab that fails to draw says so in its place while the others draw; if the script itself fails on a chart,

@@ -2,7 +2,8 @@
 
     python terminal/scripts/update_symbols.py
 
-Run it now and then: a share listed since is still found, through Yahoo's search, only not as you type."""
+GitHub runs it every Saturday (.github/workflows/symbols.yml). A share listed since is still found, through Yahoo's
+search, only not as you type."""
 import csv
 import io
 import json
@@ -43,5 +44,10 @@ if __name__ == "__main__":
         if r[0] not in seen:
             seen.add(r[0])
             out.append(r + [tier.get(r[0], 2)])
+    old = {r[0] for r in json.loads(OUT.read_text(encoding="utf-8"))} if OUT.exists() else set()
+    gone, new = sorted(old - seen), sorted(seen - old)
+    if len(gone) > 0.05 * len(old):
+        raise SystemExit(f"{len(gone)} of {len(old)} names would go, which is a broken list, not delistings: the list on disk is kept")
+    print("new:", ", ".join(new) or "none", "| gone:", ", ".join(gone) or "none")
     OUT.write_text(json.dumps(sorted(out), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"{len(shares)} shares and {len(funds)} funds -> {OUT} ({OUT.stat().st_size // 1024} KB)")
