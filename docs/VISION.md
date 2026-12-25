@@ -13,8 +13,32 @@ trust that every number on the page agrees and is current.
 | 3 | **Never lose the user's place** | Bloomberg: even moving a button disrupts its users [3]; consistency and predictability first [4] | A theme change, a toggle or a refresh resets the zoom; a progress card pushes the page down on every change | Zoom kept; nothing on the page moves while a chart loads |
 | 4 | **Within the limits of attention**: 0.1 s feels instant, 1 s keeps the train of thought [5] | Nielsen Norman Group | Interval 1.3-2.0 s to idle, symbol 1.8-3.0 s, theme 1.2-1.5 s | An answer to every click in 0.1 s; a chart seen before redrawn within 1 s |
 | 5 | **One truth.** The same instrument shows one price everywhere | The exchange's official close | SENSEX 82,179.20 in the chart and 82,141.19 in the watchlist; Midcap 100 off its official close in both | The official price in the header, the chart and the watchlist |
-| 6 | **Alive.** While a market is open the page keeps itself current | Every live terminal; Streamlit's timed fragments [6], Lightweight Charts' `series.update` [7] | Prices stand still until you click | Quotes each minute, the last candle with them, new bars by themselves, never while you draw or replay |
+| 6 | **Alive.** While a market is open the page keeps itself current | Every live terminal; Streamlit's timed fragments [6], Lightweight Charts' realtime updates [7] | Prices stand still until you click | Quotes each minute, the last candle with them, new bars by themselves, never while you draw or replay |
 | 7 | **The chart first, on a phone too** | The chart is what the page is for | On an iPhone 13 the chart starts 340 px down a 664 px screen | Within 250 px |
+
+## 1.11.0, measured
+
+Both versions on the same machine, one after the other, the same steps, each on a cold start (25 Dec 2026, markets closed
+except crypto). One run each, over Yahoo's network, so read differences under 0.2 s as noise.
+
+| Until the page is idle | 1.10.0 | 1.11.0 |
+|---|---|---|
+| First chart | 5.6 s | 5.2 s |
+| Reload | 2.2 s | 1.6 s |
+| Interval | 1.3-1.8 s | 0.9-1.3 s |
+| Symbol from the watchlist, first time | 2.7-3.0 s | 1.8-1.9 s |
+| Symbol from the watchlist, seen before | 1.7 s | 1.1 s |
+| Paper / Slate | 1.2-1.4 s | 1.0-1.2 s (noise) |
+
+| | Target | Result |
+|---|---|---|
+| 1 | Search within 0.1 s, all by name | **Met** when the page is idle: 7-30 ms. While a chart is being drawn it can take up to 0.2 s. All commands and tabs open by name |
+| 2 | No dead ends | **Met.** An unknown name opens NIFTY and says so |
+| 3 | Zoom kept, nothing moves | **Met**, through theme, toggle, refresh and new bars |
+| 4 | An answer in 0.1 s; a chart seen before within 1 s | **Partly.** A bar at the top answers every symbol, interval and toolbar change at once. Seen before: 0.5-1.0 s to the chart, up to 1.2 s to idle. A new symbol's chart takes 0.6-2.1 s, most of it Yahoo |
+| 5 | One official price | **Met** on the six instruments compared |
+| 6 | Alive | **Met** on Bitcoin: the header moved and a new 1-minute bar came within 50 s; a replay and a zoomed view were left alone |
+| 7 | Phone chart within 250 px | **Met**: 242 px |
 
 ## Not done, and why
 

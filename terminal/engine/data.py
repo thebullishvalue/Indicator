@@ -7,9 +7,12 @@ back to an even spread over the bar's range, exactly as the script does where in
 """
 from __future__ import annotations
 
+import functools
+import json
 import math
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -148,7 +151,7 @@ UNAVAILABLE = {
 def hint(symbol: str) -> str:
     """Why a symbol has no data, when it is one we know about, else how to type one."""
     s = symbol.strip().upper().split(":")[-1]
-    return UNAVAILABLE.get(s, "Try a watchlist name (NIFTY, GOLD), NSE:TCS for an NSE stock, or a Yahoo ticker (AAPL, GC=F, BTC-USD).")
+    return UNAVAILABLE.get(s, "Try the company's name, or a Yahoo ticker (AAPL, GC=F).")
 
 
 SYMBOL_MAX = 40
@@ -199,6 +202,25 @@ def fetch(ticker: str, tf: Timeframe) -> tuple[pd.DataFrame, dict]:
     return df, meta
 
 
+def _official(df: pd.DataFrame, rmt, rmp) -> pd.DataFrame:
+    """The last daily bar at the market's own price (regularMarketPrice), when that bar is the market's day. On the day
+    itself Yahoo's bar closes at the last trade it saw (SENSEX, 24 Dec 2026: 82,179.20) and the exchange publishes
+    another close (82,141.19), which every quote carries: the chart and the watchlist showed two prices."""
+    if not len(df) or rmt is None or not isinstance(rmp, (int, float)) or not rmp > 0:
+        return df
+    i = df.index[-1]
+    try:
+        day = (pd.Timestamp(rmt).tz_convert(i.tz) if i.tz is not None else pd.Timestamp(rmt)).date()
+    except (TypeError, ValueError):
+        return df
+    c = float(df.at[i, "close"])
+    if day != i.date() or c == rmp or abs(rmp / c - 1) > 0.05:        # another day's price, or not this bar's
+        return df
+    df = df.copy()
+    df.loc[i, ["close", "high", "low"]] = [float(rmp), max(df.at[i, "high"], rmp), min(df.at[i, "low"], rmp)]
+    return df
+
+
 def daily(ticker: str, period: str = "max") -> tuple[pd.DataFrame, dict]:
     """Daily bars, with two of Yahoo's gaps repaired from its hourly bars. meta gains builtFrom / patched when they apply.
 
@@ -215,6 +237,7 @@ def daily(ticker: str, period: str = "max") -> tuple[pd.DataFrame, dict]:
     df = _clean(t.history(period=period, interval="1d", auto_adjust=False, actions=False))
     meta = _meta(t)
     short = len(df) < (60 if period == "max" else 3)
+    rmt, rmp = meta.get("regularMarketTime"), meta.get("regularMarketPrice")
 
     def hourly_bars(hperiod: str) -> pd.DataFrame:
         try:      # a fund has daily bars only, and yfinance raises on its hourly request
@@ -225,10 +248,9 @@ def daily(ticker: str, period: str = "max") -> tuple[pd.DataFrame, dict]:
         built = _rollup(hourly_bars("730d" if period == "max" else "5d"), "1d")
         if len(built) > len(df):
             df, meta["builtFrom"] = built, "60m"
-        return df, meta
+        return _official(df, rmt, rmp), meta
     # The hourly bars are asked for only when the daily series is behind the market's own date: most symbols' daily
     # bars are current, and one request instead of two is what makes the watchlist quick.
-    rmt, rmp = meta.get("regularMarketTime"), meta.get("regularMarketPrice")
     if not len(df) or rmt is None:
         return df, meta
     try:
@@ -237,7 +259,7 @@ def daily(ticker: str, period: str = "max") -> tuple[pd.DataFrame, dict]:
         return df, meta
     last_day = df.index[-1].normalize()
     if mkt_day <= last_day:
-        return df, meta
+        return _official(df, rmt, rmp), meta
     hourly = hourly_bars("5d")
     if not len(hourly):
         return df, meta
@@ -355,6 +377,7 @@ def quote(ticker: str) -> tuple[float, float, float] | None:
     return float(c.iloc[-1]), float(c.iloc[-1] - c.iloc[-2]), float(c.iloc[-1] / c.iloc[-2] - 1) * 100
 
 
+MARKET_TIME: dict = {}            # ticker -> when Yahoo last priced it (epoch seconds), from its latest batch quote
 SPARK = "https://query1.finance.yahoo.com/v7/finance/spark"
 
 
@@ -412,6 +435,7 @@ def quotes(tickers, chunk: int = 20) -> dict:
                 q = None
             if q:
                 got[x.get("symbol")] = q
+                MARKET_TIME[x.get("symbol")] = x["response"][0]["meta"]["regularMarketTime"]
         return got
     with ThreadPoolExecutor(6) as ex:
         for got in ex.map(batch, [tickers[i:i + chunk] for i in range(0, len(tickers), chunk)]):
@@ -449,6 +473,35 @@ def availability(ticker: str) -> dict[str, str]:
     return out
 
 
+_LO: dict = {}                    # (ticker, period, interval) -> (when asked, the answer on its way), for ask_intrabars
+_LO_POOL = None
+
+
+def _lo_bars(ticker: str, period: str, interval: str) -> pd.DataFrame:
+    import yfinance as yf
+    return _clean(yf.Ticker(ticker).history(period=period, interval=interval, auto_adjust=False, actions=False))
+
+
+def ask_intrabars(ticker: str, tf: Timeframe):
+    """Ask for the profile's intrabars now, beside the chart's own bars, instead of after them (they are the longest wait of
+    a symbol change). fetch_intrabars picks the answer up; one older than four minutes is asked for again."""
+    global _LO_POOL
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    ltf = ltf_seconds(tf.sec)
+    if ltf is None:
+        return None
+    yf_int, period, _ = _LTF_YF[ltf]
+    if _LO_POOL is None:
+        _LO_POOL = ThreadPoolExecutor(6, thread_name_prefix="anumaan-intrabars")
+    k, now = (ticker, period, yf_int), time.time()
+    for old in [x for x, (at, _f) in list(_LO.items()) if now - at > 240]:
+        _LO.pop(old, None)
+    if k not in _LO:
+        _LO[k] = (now, _LO_POOL.submit(_lo_bars, *k))
+    return _LO[k][1]
+
+
 def fetch_intrabars(ticker: str, tf: Timeframe, chart: pd.DataFrame, inp_naked_age: int) -> tuple[dict, dict]:
     """The lower-timeframe bars inside each chart bar of the profile's stretch: {bar position: DataFrame}.
 
@@ -460,9 +513,10 @@ def fetch_intrabars(ticker: str, tf: Timeframe, chart: pd.DataFrame, inp_naked_a
         return {}, info
     yf_int, period, res = _LTF_YF[ltf]
     info["yf_ltf"] = yf_int + (f"→{res}" if res else "")
-    import yfinance as yf
-    lo = yf.Ticker(ticker).history(period=period, interval=yf_int, auto_adjust=False, actions=False)
-    lo = _clean(lo)
+    try:
+        lo = ask_intrabars(ticker, tf).result(timeout=30)
+    finally:
+        _LO.pop((ticker, period, yf_int), None)          # used once: the caller keeps what it builds from it
     if res and len(lo):
         lo = _resample(lo, res)
     if not len(lo):
@@ -527,6 +581,43 @@ def _resample(df: pd.DataFrame, rule: str) -> pd.DataFrame:
 # exchange and kind of each instrument. Its kinds, grouped as the search dialog's filters.
 KINDS = {"EQUITY": "Stocks", "ETF": "Funds", "MUTUALFUND": "Funds", "INDEX": "Indices", "FUTURE": "Futures",
          "CURRENCY": "Forex", "CRYPTOCURRENCY": "Crypto"}
+
+
+@functools.lru_cache(maxsize=1)
+def nse_names() -> dict[str, tuple[str, int]]:
+    """{symbol: (company or fund, 0 in the Nifty 50, 1 in the Nifty 500, else 2)} from NSE's own lists (scripts/update_symbols.py), which the search in the browser reads too."""
+    try:
+        rows = json.loads((Path(__file__).resolve().parents[1] / "ui" / "static" / "bridge" / "symbols.json").read_text(encoding="utf-8"))
+        return {r[0]: (r[1], r[3]) for r in rows}
+    except (OSError, ValueError):
+        return {}
+
+
+def typed(text: str, quote_of=None, search_of=None) -> str | None:
+    """What a trader typed, as the symbol to open; None when nothing answers to it.
+
+    A watchlist name or anything already exact (NSE:TCS, GC=F, ^NSEI, RELIANCE.NS) is itself. Then, in order: a symbol
+    NSE lists (RELIANCE is NSE:RELIANCE), a ticker Yahoo quotes (AAPL), a company whose name begins so on NSE, and the
+    first answer of Yahoo's search. NSE comes before the same letters abroad (INFY); NYSE:INFY still opens the other."""
+    quote_of, search_of = quote_of or (lambda t: quotes((t,)).get(t)), search_of or search
+    s = clean_symbol(text)
+    up = s.upper()
+    if not s:
+        return None
+    if any(up in (r[0], r[1].upper()) for r in WATCHLIST):
+        return up
+    if re.search(r"[:=^!]|\.[A-Z]{1,3}$|-USD$", up):
+        return up
+    names = nse_names()
+    if up in names:
+        return f"NSE:{up}"
+    if " " not in s and len(up) <= 6 and quote_of(up):
+        return up
+    starts = [k for k, n in names.items() if n[0].upper().startswith(up)] if len(up) >= 3 else []
+    if starts:
+        return "NSE:" + min(starts, key=lambda k: (names[k][1], len(names[k][0]), k))
+    hits = search_of(s)
+    return hits[0]["symbol"] if hits else None
 
 
 def search(query: str, limit: int = 25) -> list[dict]:

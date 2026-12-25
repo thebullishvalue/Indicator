@@ -31,12 +31,14 @@ def command_bar(*, name: str, description: str, price: float | None, change_pct:
     meta_html = "".join(f'<div class="cb-meta {slug(k)}"><span class="k">{H.escape(k)}</span><span class="v">{H.escape(v)}</span></div>'
                         for k, v in meta if v)
     brand = '<div class="cb-brand"><span class="mark">ANU<span class="accent-ink">MAAN</span></span><span class="sub">अनुमान</span></div>'
+    # cb-state: a phone has no room for the state's own line; it sits by the name
+    state = f'<span class="cb-state {status[1]}">{H.escape(status[0].replace("Market ", ""))}</span>' if status else ""
     # cb-top: on tablets and phones the mark and the market's state get their own line above the instrument (hidden on a
     # desktop, where both sit in the one line).
     st.markdown(
         f'<div class="command-bar"><div class="cb-top">{brand}{chip(*status) if status else ""}</div><div class="cb-left">'
         f'{brand}'
-        f'<div class="cb-instrument"><span class="eyebrow">{H.escape(description)}</span><span class="sym">{H.escape(name)}</span></div>'
+        f'<div class="cb-instrument"><span class="eyebrow">{H.escape(description)}</span><span class="sym">{H.escape(name)}{state}</span></div>'
         f'{quote}</div><div class="cb-right">{meta_html}{chip(*status) if status else ""}</div></div>',
         unsafe_allow_html=True,
     )
@@ -119,13 +121,14 @@ _WATCH = _components.declare_component("anumaan_watchlist", path=str(_Path(__fil
 
 
 def watchlist(rows: list[dict], tokens: dict, cap: int = 420, key: str = "watchlist", mylist: list | None = None,
-              folded_first: list | None = None):
+              folded_first: list | None = None, sess: str = ""):
     """rows: [{sym, desc, last, chg, pct, dec, section, active, open?, mine?}], grouped by section in order; cap: the most
     height it takes before it scrolls. A section's header folds it; sections in folded_first start folded in a browser
     that has not seen them. mylist: My list as the page holds it, which the component keeps in the browser; None while
     the page has not heard it yet, and the component then sends what the browser holds.
     Returns the last action, {kind: open | remove | mine, symbol | list, nonce}, or None."""
-    return _WATCH(rows=rows, tokens=tokens, cap=cap, key=key, default=None, mylist=mylist, folded_first=folded_first or [])
+    return _WATCH(rows=rows, tokens=tokens, cap=cap, key=key, default=None, mylist=mylist, folded_first=folded_first or [],
+                  sess=sess)
 
 
 def table(df, *, fmt: dict | None = None, tone: dict | None = None, mark: int | None = None, align_left: tuple = (),
@@ -154,9 +157,9 @@ def table(df, *, fmt: dict | None = None, tone: dict | None = None, mark: int | 
 _BRIDGE = _components.declare_component("anumaan_bridge", path=str(_Path(__file__).parent / "static" / "bridge"))
 
 
-def bridge(*, use: str | None, apply: dict | None, apply_seq: int, ack, sess: str = "", key: str = "bridge"):
+def bridge(*, use: str | None, apply: dict | None, apply_seq: int, ack, sess: str = "", nav: dict | None = None, key: str = "bridge"):
     """A component with no face (ui/static/bridge). use: a workspace key to switch this browser to; apply: the
     workspace's copies to write into this browser; ack: the nonce of the last message the page handled; sess: this
     server session's name (a new one, after a reconnect, has the bridge say hello again).
     Returns the last message: {kind: hello | push | cmd, id, docs | cmd fields, nonce}, or None."""
-    return _BRIDGE(use=use, apply=apply, apply_seq=apply_seq, ack=ack, sess=sess, key=key, default=None)
+    return _BRIDGE(use=use, apply=apply, apply_seq=apply_seq, ack=ack, sess=sess, nav=nav, key=key, default=None)

@@ -11,7 +11,12 @@
   th:first-child, td:first-child { text-align: left; }
   th:first-child, td:first-child { padding-left: 16px !important; } th:last-child, td:last-child { padding-right: 16px !important; }
   td { padding: 6px 4px; text-align: right; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  tr.row { cursor: pointer; }
+  tr.row { cursor: pointer; } tr.row:focus { outline: none; } tr.row:focus-visible td { box-shadow: inset 0 1px 0 var(--acc), inset 0 -1px 0 var(--acc); }
+  th { cursor: pointer; user-select: none; } th .ar { margin-left: 3px; letter-spacing: 0; }
+  /* a price that has just moved is tinted for a moment, in the direction it moved */
+  @keyframes upf { from { background: rgba(8,153,129,.28); } } @keyframes dnf { from { background: rgba(242,54,69,.26); } }
+  td.upf { animation: upf 1.4s ease-out; } td.dnf { animation: dnf 1.4s ease-out; }
+  @media (prefers-reduced-motion: reduce) { td.upf, td.dnf { animation: none; } }
   td .sym { display: block; font: 600 12px/1.2 Inter, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   tr.sec td { font: 600 9px/1 'JetBrains Mono', monospace; letter-spacing: .12em; text-transform: uppercase; padding: 10px 6px 7px; cursor: pointer; user-select: none; }
   tr.sec td .car { display: inline-block; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
@@ -30,7 +35,7 @@
     th:nth-child(1) { width: 42%; } th:nth-child(2) { width: 32%; } th:nth-child(4) { width: 26%; }
   }
 </style></head>
-<body><div id="box"><table id="t"><thead><tr><th>Symbol</th><th>Last</th><th>Chg</th><th>Chg%</th></tr></thead><tbody></tbody></table></div>
+<body><div id="box"><table id="t"><thead><tr><th data-k="sym" title="Sort by symbol">Symbol<span class="ar"></span></th><th data-k="last" title="Sort by last price"><span class="ar"></span>Last</th><th data-k="chg" title="Sort by change"><span class="ar"></span>Chg</th><th data-k="pct" title="Sort by change %"><span class="ar"></span>Chg%</th></tr></thead><tbody></tbody></table></div>
 <script>
   // A Streamlit component in plain JavaScript: the bidirectional protocol, with no build step.
   const send = (type, data) => window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, data), '*');
@@ -51,9 +56,47 @@
   // My list: the viewer's own symbols, kept in this browser and handed to the page, which quotes them.
   const MINE = 'anumaan.watchlist.mine';
   let synced = false;
+  // Sorting, within each section: a header's first click is highest first (A to Z for symbols), then the other way, then the list's own order.
+  const SORT = 'anumaan.watchlist.sort';
+  let sort = null, now = null, prices = {}, order = [], stepT = null, stepAt = null;
+  try { sort = JSON.parse(localStorage.getItem(SORT) || 'null'); } catch (e) {}
+  const sorted = (rows) => {
+    if (!sort || !['sym', 'last', 'chg', 'pct'].includes(sort.k)) return rows;
+    const by = {}, secs = []; rows.forEach(r => { if (!by[r.section]) { by[r.section] = []; secs.push(r.section); } by[r.section].push(r); });
+    const v = (r) => r[sort.k], d = sort.d === 1 ? 1 : -1;
+    const cmp = (a, b) => (v(a) === null) - (v(b) === null) || (sort.k === 'sym' ? String(v(a)).localeCompare(String(v(b))) : v(a) - v(b)) * d;
+    return secs.flatMap(s => by[s].slice().sort(cmp));
+  };
+  document.querySelectorAll('th').forEach(th => { th.onclick = () => {
+    const k = th.dataset.k, first = k === 'sym' ? 1 : -1;
+    sort = !sort || sort.k !== k ? { k, d: first } : sort.d === first ? { k, d: -first } : null;
+    try { localStorage.setItem(SORT, JSON.stringify(sort)); stampKey(SORT); } catch (e) {}
+    if (now) render(now);
+  }; });
+  const page = (() => { try { window.parent.document; return window.parent; } catch (e) { return null; } })();
+  const hint = () => { try { page.__anumaanDesk.busy(); } catch (e) {} };
+  // a click shows at once, before the server answers
+  const light = (tr) => document.querySelectorAll('tr.row').forEach(x => { const on = x === tr; x.style.background = on ? tk.active : 'transparent'; x.style.boxShadow = on ? 'inset 2px 0 0 ' + tk.accent : ''; });
+  const open = (r, tr) => { light(tr); if (!r.active) hint(); pick({ kind: 'open', symbol: r.open || r.sym }); };
+  // Alt+arrows (from anywhere) and plain arrows (in the list) walk the rows on show; the chart follows when you stop
+  function step(d) {
+    if (!order.length) return;
+    if (stepAt === null) stepAt = order.findIndex(x => x.r.active);
+    stepAt = stepAt < 0 ? (d > 0 ? 0 : order.length - 1) : (stepAt + d + order.length) % order.length;
+    const x = order[stepAt]; light(x.tr); x.tr.scrollIntoView({ block: 'nearest' });
+    clearTimeout(stepT); stepT = setTimeout(() => { stepAt = null; if (!x.r.active) open(x.r, x.tr); }, 280);
+  }
+  if (page) page.__anumaanWatch = step;
+  window.addEventListener('keydown', (ev) => {
+    if (!ev.altKey && !ev.ctrlKey && !ev.metaKey && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) { ev.preventDefault(); step(ev.key === 'ArrowDown' ? 1 : -1); return; }
+    if (ev.key === 'Enter' && ev.target.click && ev.target.matches('tr')) { ev.preventDefault(); ev.target.click(); return; }
+    try { page.__anumaanDesk.key(ev); } catch (e) {}
+  });
+  let live = null; try { live = new BroadcastChannel('anumaan.live'); } catch (e) {}
   const pick = (value) => send('streamlit:setComponentValue', { value: Object.assign({ nonce: Date.now() + Math.random() }, value), dataType: 'json' });
   function render(args) {
-    tk = args.tokens;
+    tk = args.tokens; now = args; order = []; const top = document.getElementById('box').scrollTop;
+    document.documentElement.style.setProperty('--acc', tk.accent);
     if (args.mylist === null || args.mylist === undefined) {
       if (!synced) {
         synced = true;
@@ -70,11 +113,11 @@
     secs.forEach(x => { if (!seen.includes(x)) { if ((args.folded_first || []).includes(x)) shut.add(x); seen.push(x); } });
     keep(); try { const v = JSON.stringify(seen); if (localStorage.getItem(SEEN) !== v) { localStorage.setItem(SEEN, v); stampKey(SEEN); } } catch (e) {}
     document.body.style.color = tk.ink;
-    const th = document.querySelectorAll('th'); th.forEach(x => { x.style.color = tk.quaternary; x.style.borderBottom = '1px solid ' + tk.line; x.style.background = tk.bg; });
+    const th = document.querySelectorAll('th'); th.forEach(x => { x.style.color = tk.quaternary; x.style.borderBottom = '1px solid ' + tk.line; x.style.background = tk.bg; const on = sort && sort.k === x.dataset.k; x.querySelector('.ar').textContent = on ? (sort.d === 1 ? '\u25B4' : '\u25BE') : ''; x.setAttribute('aria-sort', on ? (sort.d === 1 ? 'ascending' : 'descending') : 'none'); if (on) x.style.color = tk.ink; });
     const tb = document.querySelector('tbody'); tb.innerHTML = '';
     const count = {}; args.rows.forEach(r => { count[r.section] = (count[r.section] || 0) + 1; });
     let sec = null;
-    args.rows.forEach(r => {
+    sorted(args.rows).forEach(r => {
       if (r.section && r.section !== sec) {
         sec = r.section;
         const h = document.createElement('tr'); h.className = 'sec' + (shut.has(sec) ? ' shut' : '');
@@ -85,11 +128,12 @@
         tb.appendChild(h);
       }
       if (shut.has(sec)) return;
-      const tr = document.createElement('tr'); tr.className = 'row';
+      const tr = document.createElement('tr'); tr.className = 'row'; tr.tabIndex = 0;
+      const was = prices[r.t], mv = was !== undefined && was !== null && r.last !== null && r.last !== was ? (r.last > was ? 'upf' : 'dnf') : '';
       const col = r.pct > 0.005 ? tk.up : r.pct < -0.005 ? tk.down : tk.tertiary;
       const f = (x) => x === null ? '—' : Number(x).toLocaleString('en-US', { minimumFractionDigits: r.dec, maximumFractionDigits: r.dec }).replace('-', '\u2212');
       tr.innerHTML = `<td>${r.mine ? `<button class="rm" title="Remove from My list" style="color:${tk.tertiary}">×</button>` : ''}<span class="sym">${esc(r.sym)}</span><span class="desc" style="color:${tk.quaternary}">${esc(r.desc)}</span></td>` +
-        `<td style="color:${tk.ink}">${f(r.last)}</td><td style="color:${col}">${r.chg === null ? '—' : (r.chg >= 0 ? '+' : '') + f(r.chg)}</td>` +
+        `<td class="${mv}" style="color:${tk.ink}">${f(r.last)}</td><td style="color:${col}">${r.chg === null ? '—' : (r.chg >= 0 ? '+' : '') + f(r.chg)}</td>` +
         `<td style="color:${col}">${r.pct === null ? '—' : (r.pct >= 0 ? '+' : '') + r.pct.toFixed(2).replace('-', '\u2212') + '%'}</td>`;
       tr.title = r.sym + ' · ' + r.desc;
       tr.style.borderBottom = '1px solid ' + tk.lineFaint;
@@ -98,10 +142,17 @@
       tr.onmouseleave = () => { if (!r.active) tr.style.background = 'transparent'; };
       tr.onclick = (ev) => {
         if (ev.target.closest('.rm')) { pick({ kind: 'remove', symbol: r.open || r.sym }); return; }
-        pick({ kind: 'open', symbol: r.open || r.sym });
+        open(r, tr);
       };
+      order.push({ r, tr });
       tb.appendChild(tr);
     });
+    document.getElementById('box').scrollTop = top;
+    prices = {}; args.rows.forEach(r => { prices[r.t] = r.last; });
+    if (live) live.postMessage({ sess: args.sess, q: prices });
+    // the browser tab carries the price, as a terminal's does
+    const a = args.rows.find(r => r.active);
+    try { if (a && a.last !== null) page.document.title = `${a.sym} ${Number(a.last).toLocaleString('en-US', { minimumFractionDigits: a.dec, maximumFractionDigits: a.dec })} ${a.pct >= 0 ? '\u25B2' : '\u25BC'} ${Math.abs(a.pct).toFixed(2)}% \u00B7 Anumaan`; } catch (e) {}
     // A long symbol (NIFTY_MICROCAP250) steps its type down to fit its column before it is cut.
     document.querySelectorAll('td .sym').forEach(el => { let px = 12; while (el.scrollWidth > el.clientWidth && px > 9.5) { px -= 0.5; el.style.fontSize = px + 'px'; } });
     send('streamlit:setFrameHeight', { height: args.cap || 420 });

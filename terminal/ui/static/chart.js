@@ -83,26 +83,31 @@
   }
   let candles = null;
   const attachers = [];
+  function mainData(type) {
+    if (type === 'line' || type === 'area') return p.bars.map(b => ({ time: b.time, value: b.close })).concat(whitespace);
+    const up = K.candleUp, dn = K.candleDown;
+    let data = type === 'ha' ? heikin() : p.bars;
+    if (type === 'hollow') data = p.bars.map((b, i) => {
+      const c = i && b.close < p.bars[i - 1].close ? dn : up;      // colour by the close against the last; hollow when it closed up on its open
+      return Object.assign({}, b, b.close >= b.open ? { color: 'rgba(0,0,0,0)', borderColor: c, wickColor: c } : { color: c, borderColor: c, wickColor: c });
+    });
+    return data.concat(whitespace);
+  }
   function buildMain(type) {
     if (candles) { fed.delete(candles); chart.removeSeries(candles); }
     const up = K.candleUp, dn = K.candleDown;
     if (type === 'bars') {
       candles = chart.addSeries(LW.BarSeries, Object.assign({ upColor: up, downColor: dn, thinBars: false }, pf), 0);
-      feed(candles, p.bars.concat(whitespace));
+      feed(candles, mainData(type));
     } else if (type === 'line' || type === 'area') {
       candles = type === 'line'
         ? chart.addSeries(LW.LineSeries, Object.assign({ color: K.accent, lineWidth: 2 }, pf), 0)
         : chart.addSeries(LW.AreaSeries, Object.assign({ lineColor: K.accent, lineWidth: 2, topColor: K.accentFill.replace(/[\d.]+\)$/, '0.32)'), bottomColor: K.accentFill.replace(/[\d.]+\)$/, '0.0)') }, pf), 0);
-      feed(candles, p.bars.map(b => ({ time: b.time, value: b.close })).concat(whitespace));
+      feed(candles, mainData(type));
     } else {
       candles = chart.addSeries(LW.CandlestickSeries, Object.assign({ upColor: up, downColor: dn, borderVisible: type === 'hollow', borderUpColor: up, borderDownColor: dn,
         wickUpColor: up, wickDownColor: dn }, pf), 0);
-      let data = type === 'ha' ? heikin() : p.bars;
-      if (type === 'hollow') data = p.bars.map((b, i) => {
-        const c = i && b.close < p.bars[i - 1].close ? dn : up;      // colour by the close against the last; hollow when it closed up on its open
-        return Object.assign({}, b, b.close >= b.open ? { color: 'rgba(0,0,0,0)', borderColor: c, wickColor: c } : { color: c, borderColor: c, wickColor: c });
-      });
-      feed(candles, data.concat(whitespace));
+      feed(candles, mainData(type));
     }
     attachers.forEach(f => f(candles));
   }
@@ -378,7 +383,19 @@
     const right = narrow ? 74 : 58;            // room for the profile and its tags; a phone's bars are narrower than a tag
     chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - shown), to: n + right });
   };
+  // The view you left on this symbol and interval (a theme change, a toggle, a refresh or new bars redraw the chart):
+  // kept for this browser tab, in bars from the last one, once you have moved it yourself.
+  const VIEW = 'anumaan.view', viewKey = title.ticker + '|' + title.tf + '|' + (title.pane ?? '');
+  const views = () => { try { return JSON.parse(sessionStorage.getItem(VIEW) || '{}') || {}; } catch (e) { return {}; } };
+  const keepView = (v) => { try { const m = views(); delete m[viewKey]; if (v) m[viewKey] = v; const k = Object.keys(m); if (k.length > 24) delete m[k[0]]; sessionStorage.setItem(VIEW, JSON.stringify(m)); } catch (e) { /* blocked */ } };
   home();
+  { const v = views()[viewKey]; if (v && v.to > v.from) chart.timeScale().setVisibleLogicalRange({ from: n + v.from, to: n + v.to }); }
+  let moved = false, viewT = null, lastTouch = 0;
+  ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(e => window.addEventListener(e, () => { moved = true; lastTouch = Date.now(); }, { capture: true, passive: true }));
+  chart.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+    if (!moved || !r || cut !== null) return;
+    clearTimeout(viewT); viewT = setTimeout(() => { if (cut === null) keepView({ from: r.from - n, to: r.to - n }); }, 200);
+  });
 
   // ── the price scale: Auto and Log, and its menu, as on TradingView ──────
   // A (auto) fits the scale to the bars in view; dragging the scale turns it off, A or Reset turns it back on.
@@ -412,7 +429,7 @@
   };
   const setAuto = (on) => { ps0().applyOptions({ autoScale: on }); later(); };
   const resetScale = () => { chart.panes().forEach((_, i) => chart.priceScale('right', i).applyOptions({ autoScale: true })); later(); };
-  const resetView = () => { resetScale(); home(); };
+  const resetView = () => { resetScale(); home(); setTimeout(() => { clearTimeout(viewT); keepView(null); }, 60); };
   bA.addEventListener('click', () => setAuto(!ps0().options().autoScale));
   bL.addEventListener('click', () => setLog(!isLog()));
   ['pointerup', 'touchend', 'dblclick'].forEach(k => el.addEventListener(k, later));
@@ -422,7 +439,7 @@
 
   const onScale = (x) => x >= el.getBoundingClientRect().right - ps0().width();
   // a double-click on the plot brings back the first view; on the scale the library resets the scale itself
-  window.addEventListener('dblclick', (ev) => { if (!onScale(ev.clientX)) home(); });
+  window.addEventListener('dblclick', (ev) => { if (!onScale(ev.clientX)) { home(); setTimeout(() => { clearTimeout(viewT); keepView(null); }, 60); } });
 
   const menu = mk('scale-menu', document.body);
   menu.hidden = true;
@@ -491,24 +508,55 @@
   };
   el.addEventListener('contextmenu', (ev) => { ev.preventDefault(); if (!pressed) { menuPx = pxAt(ev.clientY); openMenu(ev.clientX, ev.clientY); } }, true);
 
-  // "/" jumps to the symbol search from anywhere, as in a terminal; Escape leaves it. The handler lives on the page, and
+  // the scale's own keys, from anywhere on the page. The handler lives on the page, and
   // each render of the chart replaces the last one's, so there is only ever one.
   try {
     const P = window.parent;
     const onKey = (ev) => {
       const t = ev.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
-      if (ev.key === '/' && !typing && !ev.metaKey && !ev.ctrlKey) {
-        const box = P.document.querySelector('.st-key-toolbar input');
-        if (box) { ev.preventDefault(); box.focus(); box.select(); }
-      } else if (ev.key === 'Escape' && typing && t.closest && t.closest('.st-key-toolbar')) { t.blur(); }
-      else if (ev.altKey && !typing && ev.code === 'KeyL') { ev.preventDefault(); setLog(!isLog()); }      // TradingView's keys
+      if (ev.altKey && !typing && ev.code === 'KeyL') { ev.preventDefault(); setLog(!isLog()); }      // TradingView's keys
       else if (ev.altKey && !typing && ev.code === 'KeyR') { ev.preventDefault(); resetView(); }
     };
     if (P.__anumaanKeys) P.document.removeEventListener('keydown', P.__anumaanKeys);
     P.__anumaanKeys = onKey;
     P.document.addEventListener('keydown', onKey);
     window.addEventListener('keydown', onKey);
+    // a letter, a digit, "/", "?" and Alt+arrows belong to the page's search and watchlist (bridge/palette.js)
+    window.addEventListener('keydown', (ev) => { if (P.__anumaanDesk) P.__anumaanDesk.key(ev); });
   } catch (e) { /* a page that is not ours: no shortcut */ }
+
+  // ── alive: the last bar follows the quotes, and new bars come by themselves while you are not at work on the chart ──
+  const busyNow = () => cut !== null || document.body.classList.contains('replaying') || !menu.hidden || !!document.querySelector('.spop:not([hidden])') ||
+    (window.AN && window.AN.drawing && window.AN.drawing()) || Date.now() - lastTouch < 8000 || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '');
+  const lv = title.live, secs = () => Date.now() / 1000;
+  const inSession = () => lv && lv.s && lv.s[0] <= secs() && secs() <= lv.s[1];
+  const lastIsOpen = () => lv && secs() < lv.t + lv.sec;             // the last bar is the one being made
+  function setLast(px) {
+    const b = p.bars[p.bars.length - 1];
+    if (!b || cut !== null || !(px > 0) || px === b.close || Math.abs(px / b.close - 1) > 0.2) return;
+    b.close = px; b.high = Math.max(b.high, px); b.low = Math.min(b.low, px);
+    p.c[p.c.length - 1] = px; p.h[p.h.length - 1] = b.high; p.l[p.l.length - 1] = b.low;
+    feed(candles, mainData(chartType));
+    if (!el.matches(':hover')) paintLegend();
+  }
+  if (lv) {
+    try { new BroadcastChannel('anumaan.live').onmessage = (ev) => { const d = ev.data || {}; if (d.sess === lv.sess && d.q && inSession() && lastIsOpen()) setLast(d.q[title.ticker]); }; } catch (e) { /* no channel */ }
+    const ASK = 'anumaan.asked', born = Date.now();
+    const ask = (gap) => {
+      try {
+        const m = JSON.parse(sessionStorage.getItem(ASK) || '{}') || {}, k = title.ticker + '|' + title.tf;
+        if (Date.now() - (m[k] || 0) < gap * 1000) return;
+        const D = window.parent.document;
+        if (D.hidden || busyNow() || D.querySelector('[data-testid="stDialog"], .an-pal:not([hidden])') || /INPUT|TEXTAREA|SELECT/.test((D.activeElement || {}).tagName || '')) return;
+        sessionStorage.setItem(ASK, JSON.stringify({ [k]: Date.now() }));
+        const c = new BroadcastChannel('anumaan.bridge'); c.postMessage({ cmd: 'refresh', sess: lv.sess }); c.close();
+      } catch (e) { /* a page that is not ours */ }
+    };
+    if (title.active) setInterval(() => {
+      if (inSession() && !lastIsOpen() && secs() > lv.t + lv.sec + 20) ask(Math.max(60, Math.min(300, lv.sec)));
+      else if (lv.s && secs() > lv.s[1] + 8 * 3600 && Date.now() - born > 1800e3) ask(1800);      // left open overnight: the next session's times
+    }, 10000);
+  }
 
   // ── replay: show the bars up to bar k (null: all of them) ──────────────
   const cutListeners = [];
@@ -527,7 +575,7 @@
   // page's bridge component passes on. In a multi-chart layout the charts tell each other where the crosshair is and,
   // if asked, which dates are in view, on 'anumaan.sync': each finds the same moment among its own bars.
   const link = (() => {
-    const ask = (m) => { try { const c = new BroadcastChannel('anumaan.bridge'); c.postMessage(m); c.close(); } catch (e) { /* none */ } };
+    const ask = (m) => { try { const c = new BroadcastChannel('anumaan.bridge'); c.postMessage(Object.assign({ sess: title.sess }, m)); c.close(); } catch (e) { /* none */ } };
     const multi = title.pane !== null && title.pane !== undefined;
     let asked = false;
     if (multi && !title.active) {

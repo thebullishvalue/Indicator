@@ -66,9 +66,11 @@ window.addEventListener('storage', (ev) => {
   soon(1200);
 });
 window.addEventListener('pagehide', () => { if (timer) { clearTimeout(timer); envelope(); } });
+const ask = (d) => { cmds.push(Object.assign({ n: ++cmdSeq + ':' + Date.now() }, d)); soon(0); };
+window.AnumaanBridge = { ask };
 try {
   const ch = new BroadcastChannel('anumaan.bridge');
-  ch.onmessage = (ev) => { const d = ev.data || {}; if (d && d.cmd) { cmds.push(Object.assign({ n: ++cmdSeq + ':' + Date.now() }, d)); soon(0); } };
+  ch.onmessage = (ev) => { const d = ev.data || {}; if (d && d.cmd && (!d.sess || d.sess === sess)) ask(d); };
 } catch (e) { /* no channel: charts cannot ask the page */ }
 
 function render(args) {
@@ -90,10 +92,12 @@ function render(args) {
     });
     try { localStorage.setItem(TS, JSON.stringify(m)); } catch (e) {}
   }
+  if (window.AnumaanPalette) window.AnumaanPalette.nav(args.nav);
   if (args.ack) acked(args.ack);
   if (helloDue && !sent) envelope();
 }
 window.addEventListener('message', (ev) => { if (ev.source === window.parent && ev.data && ev.data.type === 'streamlit:render') render(ev.data.args || {}); });
 send('streamlit:componentReady', { apiVersion: 1 });
 </script>
+<script src="palette.js"></script>
 </body></html>

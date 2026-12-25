@@ -230,6 +230,8 @@
   const pop = mk('spop', document.body); pop.hidden = true;
   const closePop = () => { pop.hidden = true; pop.innerHTML = ''; };
   document.addEventListener('pointerdown', (ev) => { if (!pop.hidden && !pop.contains(ev.target) && !ev.target.closest('#strip')) closePop(); }, true);
+  // Escape closes the menu and gives the keys back (its search box kept them)
+  window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !pop.hidden) { ev.stopImmediatePropagation(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); closePop(); } }, true);
   function place(anchor, wide) {
     pop.hidden = false; pop.classList.toggle('wide', !!wide);
     const r = anchor.getBoundingClientRect(), w = pop.offsetWidth;

@@ -16,12 +16,12 @@ streamlit run terminal/app.py
 | Area | What it is |
 |---|---|
 | **Command bar** | The instrument, its last price and its change on the previous session's close (on every interval, as a terminal shows it), the exchange, interval, bars calculated (at most 5,000, as `calc_bars_count`), the last bar's time, when Yahoo last priced it (As of), where the profile's intrabars came from, and whether the market is open |
-| **Toolbar** | Three groups: what you are looking at (the symbol box, which takes `NSE:TCS`, `AAPL`, `GC=F` or any Yahoo ticker, with **symbol search** at its right end, by name across every market Yahoo carries; and the interval, 1m 5m 15m 30m 1h 4h D W M), how it is drawn (the Anumaan pane, Surprise or Proof, and volume), and the app's own controls: **compare**, **chart layout**, **alerts**, the **workspace**, **add to My list**, refresh, **Settings** and Paper / Slate. Intervals Yahoo has no bars for on this symbol are dimmed and struck through |
+| **Toolbar** | Three groups: what you are looking at (the symbol box, which opens the **search**: see *Search and keys*; at its right end, Yahoo's own search with its filters; and the interval, 1m 5m 15m 30m 1h 4h D W M), how it is drawn (the Anumaan pane, Surprise or Proof, and volume), and the app's own controls: **compare**, **chart layout**, **alerts**, the **workspace**, **add to My list**, refresh, **Settings** and Paper / Slate. Intervals Yahoo has no bars for on this symbol are dimmed and struck through |
 | **Chart strip** | Above the chart: the chart type (candles, hollow candles, bars, Heikin Ashi, line, area), **Indicators**, **Range** (how much of the chart is in view: 1D 5D 1M 3M 6M YTD 1Y 5Y All, or go to a date; the interval itself is chosen only in the toolbar), **Replay**, and on the right a snapshot (PNG) and full screen |
 | **Drawing rail** | Down the chart's left edge: the cursor, then trend line, ray, parallel channel, horizontal line, horizontal ray, vertical line, rectangle, Fibonacci retracement, long and short position, measure and text; below them the magnet, hide drawings, undo and remove all |
 | **Chart layout** | One chart, two side by side, two stacked, three (one large, two beside it) or four. Each chart has its own symbol and interval and runs the whole script; click one to make it the **active** chart (outlined in the accent): the toolbar, the watchlist, the command bar and the bottom panel follow it. Sync between charts: the crosshair (on by default: every chart shows the same date), the date range (scroll or zoom one, the others follow), the symbol (every chart on the active symbol, each on its own interval: one symbol across timeframes) and the interval |
 | **Chart** | Candles and volume, the volume profile with its value area, POC, VWAP, Initial Balance, prior-session and naked-POC levels and their tags, the landing band, midline, stop history, pull-back marks, the forward cone with its stops, and the table. Below it, the Anumaan pane: the surprise columns against the landing band, and the four tapes with their labels. The status lines follow the crosshair |
-| **Watchlist** | **My list** on top (symbols you add with the bookmark, each with a × to take it off), then the TradingView list in its own sections: India, Sectors, United States, World, Commodities, Forex, Crypto, then ETFs (the thirty ETFs of Samhita's Summary Report), plus Recent for symbols you search. Click a row to open it; click a section's header to fold it |
+| **Watchlist** | **My list** on top (symbols you add with the bookmark, each with a × to take it off), then the TradingView list in its own sections: India, Sectors, United States, World, Commodities, Forex, Crypto, then ETFs (the thirty ETFs of Samhita's Summary Report), plus Recent for symbols you search. Click a row to open it, a section's header to fold it, a column's header to sort within the sections (again to reverse, a third time for the list's own order). Prices renew each minute, tinted as they change |
 | **Symbol** | Exchange and type, the day's range and the 52-week range |
 | **Bottom panel** | Arranged by the questions a trader brings to the chart. First the security's own tabs. **Overview**, what is this instrument: its performance over 1W to 5Y, key statistics (valuation, income, ownership, as Yahoo reports them, for stocks and funds), its profile, and technicals, ten moving averages and five oscillators read on this chart's bars. **Financials**, what does the business earn and owe: the income statement, balance sheet and cash flow, annual or quarterly, with margins and growth on the same period a year before, revenue and profit charted, and the earnings record against the analysts' estimate with the next date. **Risk**, how does it move and with what: volatility (20 days, 1 year, 5 years), the drawdown now and its 5-year worst, value at risk and expected shortfall at 95% and 99% over 1 and 10 days, the drawdown and realised volatility charted, the spread of daily returns, beta and correlation against Nifty 50 (S&P 500 for others) and the compared symbols, and monthly seasonality over ten years as a coloured table, years down and months across. **News**, what is being said and what is due: Yahoo's headlines, the next and last earnings dates, dividends (with the trailing yield) and splits. **Data**, the numbers: the last 120 bars with Anumaan's series beside them (surprise, exposure, risk, stops), and every bar as a CSV. Then, after a rule, Anumaan's. **Plan**, what do I do now: a ticket after VAAYDO - your side, entry at the next open, a trailing stop at 1.5× the script's stop distance from the best close, a size from your equity and risk that the exposure dial caps, in whole lots, the range in R and the cost; the ticket on 4,000 paths of this chart's own shocks at today's risk (no drift), with how often it is stopped; its outcomes at one, two and three horizons beside the same rule replayed from every past bar of this chart; risk and exposure over time; and a level ladder of every level the script draws, the ticket's stop among them. **Forecast**, how far can it go: the four horizons as a fan and a term structure, each with its record here, and what followed the current state against every state. **Audit**, has it been honest here: calibration by horizon, risk regime and trend; every surprise in band widths; the exposure against buy and hold; the ledger. **Signals**, what changed and when: every alert condition as it fired, filterable by kind. |
 
@@ -29,7 +29,7 @@ streamlit run terminal/app.py
 them. The **Display** group's **Theme** behaves as in the script: on Auto it follows the terminal's appearance, which opens on
 Paper, as every member of the family does.
 
-A chart loads under the family's progress card, four phases (Symbol & Bars, Anumaan Engine, Volume Profile, Watchlist) with
+The first chart of a visit loads under the family's progress card, four phases (Symbol & Bars, Anumaan Engine, Volume Profile, Watchlist) with
 each step named as it runs, and the page closes on the family footer: the year, Anumaan, @thebullishvalue, the version and the
 time in IST.
 
@@ -118,7 +118,7 @@ the Workspace dialog says so: on Streamlit Community Cloud a redeploy then start
 price on any symbol, is drawn on that symbol's charts as a dashed line, and is checked against Yahoo's quotes on every page load
 and once a minute while the terminal is open; a crossing raises a toast and marks the alert fired, ready to arm again.
 
-**Refresh** (the ↻ beside Settings) reloads bars and quotes from Yahoo; they are otherwise kept 5 minutes (quotes 2). The symbol and
+**Refresh** (the ↻ beside Settings) reloads bars and quotes from Yahoo; bars are otherwise kept 5 minutes. Quotes renew each minute by themselves, and with them the header, the watchlist, the browser tab's title and the chart's last candle; when a bar finishes, the next one comes by itself, but not while you draw, replay or have a menu or dialog open. Your zoom is kept through all of it. The symbol and
 interval live in the address bar (`?symbol=GOLD&tf=W`), so a reload keeps your place and a link opens that chart.
 
 ## Chart tools
@@ -194,7 +194,21 @@ the browser. The scale's menu opens on a
 right-click (desktop) or a long press on the price scale (touch): Reset price scale, Auto, Regular / Logarithmic, Reset chart
 view. Alt+L toggles log, Alt+R resets the chart view.
 
-**Keys and memory.** `/` jumps to the symbol box from anywhere, Escape leaves it. Folded watchlist sections are remembered
+**Search and keys.** Start typing anywhere and the search opens over the page: 2,663 NSE shares and 373 funds by symbol or
+company (`tata st`), the watchlist, the intervals (`15`, `W`) and every command and tab by name (`layout`, `slate`, `audit`).
+What it does not know, Yahoo's search finds. A plain name works in a link and in the compare, layout and alert forms too.
+
+| Key | Does |
+|---|---|
+| A letter, a digit, `/` | Search |
+| Alt+↓, Alt+↑ | The next, the previous row of the watchlist |
+| Alt+L, Alt+R, Alt+G | Logarithmic scale, reset the view, go to a date |
+| `?` | Every key, the drawing tools' and the replay's included |
+
+NSE's list is a file here (`ui/static/bridge/symbols.json`); `python scripts/update_symbols.py` renews it from NSE, and is
+worth running every few months for new listings.
+
+**Memory.** Folded watchlist sections are remembered
 in the browser. A tab that fails to draw says so in its place while the others draw; if the script itself fails on a chart,
 the terminal steps back to D, else to the last symbol that ran, and says why.
 
@@ -286,6 +300,10 @@ TradingView's own. The chart library's attribution, in the footer, is the one ex
 | `ui/desk.py` | The security's tabs: Financials, Risk, News, Data |
 | `engine/store.py` | The workspace store, last good copies and kept daily bars: disk first, a private GitHub repository behind it |
 | `ui/static/bridge/index.html` | The bridge: the browser's workspace to the store and back, and the charts' requests to the page |
+| `ui/static/bridge/palette.js`, `symbols.json` | The search, the commands and the keys; NSE's shares and funds |
+| `scripts/update_symbols.py` | Renews `symbols.json` from NSE's own lists |
+| `ui/static/watchlist/index.html` | The watchlist |
+| `tests/test_data.py`, `tests/test_app.py` | Names to tickers, official closes; when the page gives way to the next chart |
 | `tests/test_store.py` | The store's tests: merges, conflicts, an unreachable repository, snapshots, kept bars and the splice, batch quotes (`pytest terminal/tests`) |
 | `ui/inputs.py` | The settings, read from `anumaan.pine` |
 | `ui/panels.py` | The bottom panel |

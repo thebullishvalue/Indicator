@@ -202,7 +202,7 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
     a size, a range - then the ticket on 4,000 paths at today's risk, beside its record on this chart."""
     from engine import ticket as TK
     _TOK.clear(); _TOK.update(tok)
-    s, L, inp = e["series"], e["last"], e["inputs"]
+    s, inp = e["series"], e["inputs"]
     t = e["n"] - 1
     W = words(e, t)
     c = float(df.close.iloc[-1])

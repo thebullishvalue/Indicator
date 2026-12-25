@@ -23,4 +23,4 @@ jobs:
           cache-dependency-path: terminal/requirements.txt
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest -q
-      - run: for f in ui/static/*.js; do node --check "$f"; done
+      - run: for f in ui/static/*.js ui/static/bridge/*.js; do node --check "$f"; done

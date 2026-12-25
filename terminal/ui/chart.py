@@ -162,9 +162,11 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
     # cone at bar k uses bars up to k only)
     cone_series = None
     if inp.cone and n:
-        cone_series = dict(sig=[_num(x) for x in s["sig"]], qU=[_num(x) for x in s["qU"]], qD=[_num(x) for x in s["qD"]],
-                           stopL=[_num(x) for x in s["stopL"]], stopS=[_num(x) for x in s["stopS"]],
-                           upper=[_num(x) for x in s["upper"]], lower=[_num(x) for x in s["lower"]],
+        def few(arr, k):
+            return [None if (y := _num(x)) is None else round(y, k) for x in arr]
+        d_ = max(5, decimals + 3)
+        cone_series = dict(sig=few(s["sig"], 7), qU=few(s["qU"], 6), qD=few(s["qD"], 6), stopL=few(s["stopL"], d_), stopS=few(s["stopS"], d_),
+                           upper=few(s["upper"], d_), lower=few(s["lower"], d_),
                            ok=[bool(x) for x in s["coneOk"]], H=H, color=cone["color"] if cone.get("on") else rgba(pal["CONE"], 55),
                            stopLc=rgba(pal["DN"], 50), stopSc=rgba(pal["UP"], 50), tagC=rgba(pal["CONE"], 25))
 
@@ -179,9 +181,11 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
     status_col = cols[-1].get("color", rgba(pal["NEUT"], A_WARM)) if cols else None
     colours: dict[str, int] = {}
 
+    nd = max(5, decimals + 3)            # digits enough for any price here; the rest was weight on the wire
+
     def pack(objs):
         """[{time, value, color?}] -> {"v": [...], "c": [...]} with colours as indices into one shared list."""
-        v = [o.get("value") for o in objs]
+        v = [None if o.get("value") is None else round(o["value"], nd) for o in objs]
         if any("color" in o for o in objs):
             c_ = [colours.setdefault(o["color"], len(colours)) if "color" in o else None for o in objs]
             return dict(v=v, c=c_)
@@ -192,14 +196,14 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
     packed["trails"] = {k: pack(x) for k, x in trails.items()}
     packed["vols"] = pack(vols)
     return dict(
-        times=times, o=o.tolist(), h=h.tolist(), l=l.tolist(), c=c.tolist(), future=future, showVolume=show_volume,
+        times=times, o=o.round(nd).tolist(), h=h.round(nd).tolist(), l=l.round(nd).tolist(), c=c.round(nd).tolist(), future=future, showVolume=show_volume,
         decimals=decimals, mintick=mintick, intraday=tf_sec < 86400, pane=inp.pane, tapes=vSur and inp.tapes,
         tapeBase=dict(tT=TAPE_Y - TAPE_H, tL=OUT_Y - OUT_H, tR=-TAPE_Y - TAPE_H, tM=-OUT_Y - OUT_H), markers=markers,
         landColor=rgba(pal["CONE"], 80), midColor=rgba(pal["CONE"], 50), stopLhColor=rgba(pal["DN"], 50), stopShColor=rgba(pal["UP"], 50),
         vwapColor=rgba(pal["VWAP"], 0), trailVA=rgba(pal["VA"], 75), trailPOC=rgba(pal["POC"], 65),
         bandColor=rgba(pal["CONE"], 40), zeroColor=rgba(pal["NEUT"], 55), proofFColor=rgba(pal["TEXT"], 0), proofHColor=rgba(pal["NEUT"], 20),
         profile=vp["draw"] if inp.vp else dict(boxes=[], lines=[], tags=[]), cone=cone, coneSeries=cone_series, tapeTags=tape_tags, status=status,
-        table=table_rows or [], tablePos=inp.table_pos, tableOn=inp.table, uRaw=[_num(x) for x in u],
+        table=table_rows or [], tablePos=inp.table_pos, tableOn=inp.table, uRaw=[None if (y := _num(x)) is None else round(y, 4) for x in u],
         colours=list(colours), **packed,
     )
 
@@ -221,7 +225,8 @@ def html(p: dict, tokens: dict, title: dict, height: int = 796, ws: dict | None 
             f"--border:{tokens['border']};}}"
             f" body{{background:{tokens['bg']};}}")
     fonts = ("<link rel='preconnect' href='https://fonts.googleapis.com'><link rel='stylesheet' "
-             "href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap'>")
+             "href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap' "
+             "media='print' onload=\"this.media='all'\">")
     return (f"<!doctype html><html><head><meta charset='utf-8'>{fonts}<style>{root}{css}</style></head><body>"
             f"<div id='frame'><div id='strip'></div><div id='body'><div id='rail'></div>"
             f"<div id='wrap'><div id='chart'></div></div></div></div>"

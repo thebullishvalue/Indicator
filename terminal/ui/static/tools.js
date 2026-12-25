@@ -530,5 +530,6 @@
   } catch (e) { /* not our page */ }
 
   A.drawings = () => items;
+  A.drawing = () => tool !== 'cursor' || !!draft || !!sel || !!grab || !!drag;
   syncRail();
 })();

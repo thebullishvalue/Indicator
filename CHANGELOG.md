@@ -12,6 +12,29 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.11.0] — 2026-12-25 — *Start typing*
+Built from simulated sessions on a desktop, a phone and an open market, against the targets in
+[docs/VISION.md](docs/VISION.md), which holds the measurements.
+### Added
+- **Search from anywhere.** Type a letter or a digit and the search opens: NSE's 2,663 shares and 373 funds by symbol or
+  company, the watchlist, the intervals, and every command and tab by name. The best known names come first. `?` lists
+  every key; Alt+↓ and Alt+↑ walk the watchlist.
+- **The page keeps itself current.** Quotes renew each minute in the header, the watchlist, the browser tab's title and the
+  last candle, and new bars come by themselves, but not while you draw, replay or have a menu open.
+- **The watchlist sorts** by any column, within its sections, and tints a price as it changes.
+### Changed
+- **Faster.** The profile's bars are asked for beside the chart's own, and a page still drawing the last symbol's tabs gives
+  way to the next. On the same steps, 1.10.0 to 1.11.0: a new watchlist symbol 2.7-3.0 s to 1.8-1.9 s, an interval 1.3-1.8 s
+  to 0.9-1.3 s, a reload 2.2 s to 1.6 s.
+- **Your zoom stays** through a theme change, a toggle, a refresh and a new bar, and the page no longer moves while a chart loads.
+- **On a phone the chart starts 242px down**, where it was 340, with the market's state beside the symbol.
+### Fixed
+- **A plain name opens its chart.** `RELIANCE` or `tata steel` in a link ended on a page with no chart; a name nobody knows
+  now opens NIFTY and says so.
+- **One price everywhere.** Yahoo's daily bar can close at the last trade rather than the official close (SENSEX 82,179.20 for
+  82,141.19). The chart, the header and the watchlist now all show the official one.
+- Escape closes the Indicators menu, and the toolbar's icon buttons have names for a screen reader.
+
 ## [Terminal 1.10.0] — 2026-12-25 — *A link asks first*
 The whole system was audited on 25 Dec 2026. These are its findings for the terminal, fixed.
 ### Security
