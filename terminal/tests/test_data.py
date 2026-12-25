@@ -108,3 +108,23 @@ def test_a_lender_is_known_by_what_it_files():
     assert lender(none, none, s(150, 140), s(3100, 2900), s(5260, 5000))            # HDFC Bank
     assert not lender(none, none, s(-0.2, 1), s(2.8, 2.7), s(391, 380))             # HDFC Life
     assert not lender(s(121, 112), s(270, 242), s(-11, -10), none, s(2178, 1950))   # Reliance
+
+
+def test_a_price_has_one_number_of_decimals():
+    """The header, the lists, the alerts and the chart all ask this; each used to decide for itself."""
+    import pandas as pd
+    from engine import data as D
+    assert D.decimals_of("^INDIAVIX", 12.655) == 4 and D.decimals_of("^NSEI", 25280.4) == 2
+    assert D.decimals_of("IDEA.NS", 7.31) == 2 and D.decimals_of("F", 9.8) == 2 and D.decimals_of("PENNY", 0.42) == 4
+    assert D.decimals_of("EURUSD=X", 1.0845) == 5 and D.decimals_of("EURPLN=X", 4.25) == 4 and D.decimals_of("ADA-USD", 0.35) == 4
+    assert f"{3.22e-06:.{D.decimals_of('SHIB-USD', 3.22e-06)}f}" == "0.000003220"
+    assert D.decimals_of("X", None) == 4 and D.decimals_of("X", float("nan")) == 4
+    tiny = pd.DataFrame({"close": [3.1e-06, 3.2e-06]})
+    assert D.mintick_of({"priceHint": 5}, tiny) < 1e-08          # Yahoo's hint is three times the price
+    assert D.mintick_of({"priceHint": 2}, pd.DataFrame({"close": [1228.8]})) == 0.01
+
+
+def test_a_share_is_known_by_its_name():
+    from engine import data as D
+    assert D.name_of("RELIANCE.NS")[0] == "RELIANCE" and "Reliance" in D.name_of("RELIANCE.NS")[1]
+    assert D.name_of("AAPL") == ("AAPL", "AAPL") and D.name_of("NOSUCH.NS") == ("NOSUCH", "NOSUCH")

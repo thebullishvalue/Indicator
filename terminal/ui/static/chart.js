@@ -77,6 +77,8 @@
     rightPriceScale: { borderColor: K.border, scaleMargins: { top: 0.08, bottom: 0.06 } },
     timeScale: { borderColor: K.border, timeVisible: p.intraday, secondsVisible: false, rightOffset: 6, barSpacing: 7, minBarSpacing: 0.5 },
     localization: { priceFormatter: fmtPx },
+    // a finger moving up or down scrolls the page, sideways the chart; the price scale itself still stretches prices
+    handleScroll: { vertTouchDrag: !matchMedia('(pointer: coarse)').matches },
   });
 
   // ── pane 0 ─────────────────────────────────────────────────────────────
@@ -87,6 +89,7 @@
   const TYPES = ['candles', 'hollow', 'bars', 'ha', 'line', 'area'];
   let chartType = 'candles';
   { const t = LS.get(TYPE_KEY); if (TYPES.includes(t)) chartType = t; }
+  const traded = p.vols.slice(-250).some(v => v.value > 0);
   const whitespace = p.future.map(t => ({ time: t }));
   const pf = { priceFormat: { type: 'price', precision: dec, minMove: p.mintick }, priceLineStyle: LW.LineStyle.Dotted };
   function heikin() {
@@ -372,7 +375,7 @@
       `<span class="dot">·</span><span class="ex">${esc(title.exchange)}</span>` +
       `<span class="ohlc">${v('O', b.open)}${v('H', b.high)}${v('L', b.low)}${v('C', b.close)}` +
       `<span class="v" style="color:${col}">${signed(ch, fmtPx)} (${signed(pc, x => x.toFixed(2))}%)</span></span>`;
-    row2.innerHTML = p.showVolume ? `<span class="ind">Vol</span><span class="v" style="color:${col}">${fmtVol(p.vols[i].value)}</span>` : '';
+    row2.innerHTML = p.showVolume && traded ? `<span class="ind">Vol</span><span class="v" style="color:${col}">${fmtVol(p.vols[i].value)}</span>` : '';
     const c = p.cols[i];
     const val = p.pane === 'Surprise' ? (c && c.value !== undefined ? c.value : null) : null;
     const raw = p.pane === 'Surprise' ? p.uRaw[i] : val;

@@ -12,6 +12,20 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.19.0] — 2026-12-25 — *One number everywhere*
+A fourth audit: whole tasks from start to finish, the same number wherever it appears, and unusual instruments. Measurements are in
+[docs/VISION.md](docs/VISION.md).
+### Changed
+- A price has the same decimals in the header, the chart, the lists, the Board and the alerts, with four figures however small it is.
+- Recently opened shares are listed by name (RELIANCE, Reliance Industries), not as RELIANCE.NS.
+- The Audit's maximum drawdown is no longer green. A phone's Symbol box is shorter.
+### Fixed
+- The Plan's Side often showed neither Long nor Short while the ticket was worked out for one.
+- On a phone a swipe that began on the chart did not scroll the page.
+- A click on +1% in Alerts printed a developer's warning in the form; Add alert looked ready when it was not.
+- Coins priced under 0.00001 read 0.00000 and their Plan failed.
+- "Vol 0" on instruments without volume.
+
 ## [Terminal 1.18.0] — 2026-12-25 — *The first minute*
 A third audit, as a new reader meets the terminal. Principles, measurements and what was not done are in
 [docs/VISION.md](docs/VISION.md).

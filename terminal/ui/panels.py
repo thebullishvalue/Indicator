@@ -229,10 +229,18 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
     lo, hi, stopL, stopS = s["lower"][t], s["upper"][t], s["stopL"][t], s["stopS"][t]
     o_, c_ = df.open.to_numpy(float), df.close.to_numpy(float)
     cost = 2.0 * inp.cost / 10000.0                       # the script's cost, on the way in and out
-    if st.session_state.get("ticket_side") not in ("Long", "Short"):   # a click on the selected side leaves it, never empties it
-        st.session_state["ticket_side"] = st.session_state.get("_ticket_side_last", "Long")
-    side_name = st.session_state["ticket_side"]
-    st.session_state["_ticket_side_last"] = side_name
+    # The side is given to the control as its default on every run. Set through the session it reached the page once, and a
+    # second run before the tab was drawn left neither side lit. A click on the lit side empties the control: a new key starts
+    # it again on the side it had.
+    ss_ = st.session_state
+    side_last = ss_.setdefault("_ticket_side_last", "Long")
+    side_key = f"ticket_side_{ss_.setdefault('_ticket_side_n', 0)}"
+    if side_key in ss_ and ss_[side_key] is None:
+        ss_["_ticket_side_n"] += 1
+        side_key = f"ticket_side_{ss_['_ticket_side_n']}"
+    if side_key not in ss_:              # fixed while the control lives: a changed default would start it over
+        ss_["_ticket_side_def"] = side_last
+    side_name = ss_["_ticket_side_last"] = ss_.get(side_key) or side_last
     side = 1 if side_name == "Long" else -1
     stop_raw = stopL if side > 0 else stopS
     k = TK.k_factor(c, stop_raw)
@@ -286,7 +294,7 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
     if intraday:
         lv += [("IBH", st_["ibh"]), ("IBL", st_["ibl"])]
     lv += [("Naked POC", y) for y, _ in st_.get("naked", []) if not _na(y) and y != st_["prev_poc"]]
-    lv = [(k_, v) for k_, v in lv if not _na(v)]
+    lv = [(k_, v) for k_, v in lv if not _na(v) and v > 0]
     lv.append(("Close", c))
     lv.sort(key=lambda kv: -kv[1])
 
@@ -302,7 +310,7 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
                            "never more than the exposure allows, in whole lots. R is that first risk.")):
             with st.container(key="sizeinputs"):
                 a_, b_, c2, d_ = st.columns(4, gap="small")
-                a_.segmented_control("Side", ["Long", "Short"], key="ticket_side")
+                a_.segmented_control("Side", ["Long", "Short"], default=ss_["_ticket_side_def"], key=side_key)
                 # an account is kept in one currency: 10 lakh rupees is not 10 lakh dollars, so each currency has its own
                 cur, unit = D.money_unit(currency or "")
                 eq_key = f"equity_{cur or 'x'}"
@@ -673,8 +681,8 @@ def audit(e: dict, df: pd.DataFrame, tok: dict, *, intraday: bool = False) -> No
              tooltip="Return over risk, no interest deducted. Coloured only when the difference is at least two standard errors."),
         dict(label="Max drawdown", value=f_pct(L["ddF"], "#.0"),
              subtext=f"same size held {f_pct(rec['same']['dd'], '#.0')} · full {f_pct(L['ddH'], '#.0')}" if rec else f"buy and hold {f_pct(L['ddH'], '#.0')}",
-             tone="success" if rec and L["ddF"] > rec["same"]["dd"] + 0.02 else "neutral",
-             tooltip="A smaller holding always falls less, so the fair rival is the same average size held all the time. Green when the dial beat that by 2 points."),
+             tone="neutral",
+             tooltip="The worst fall from a high, following the exposure. A smaller holding always falls less, so the fair rival is the same average size held all the time."),
     ], key="kpi-audit", max_cols=5)
 
     if intraday:

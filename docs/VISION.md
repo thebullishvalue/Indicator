@@ -110,6 +110,37 @@ were stretched to the height of ten averages.
 
 Not done: the unlabelled − and + of number fields and the file field are Streamlit's own.
 
+## Fourth round (terminal 1.19): whole tasks, and one number everywhere
+
+Written before its work, on 25 Dec 2026. Each everyday task done from start to finish (find a share, set an alert, write a ticket,
+click fast), the same number read wherever it appears, and instruments off the beaten path: a coin at 0.000003, a currency, an index
+without volume, a new listing.
+
+| | Principle | Source | 1.18.0, measured | Target |
+|---|---|---|---|---|
+| 20 | **One number, one form** | Consistency [4] | India VIX is 12.65 in the header, 12.66 on the chart and 12.6550 in the list. Shiba Inu is 0.00000 everywhere and its Plan fails: three places decide a price's decimals, each its own way | One rule, used by all; four figures for any price |
+| 21 | **A control shows what it is set to** | Visibility of system status [4] | The Plan's Side shows neither Long nor Short on most visits, while the ticket is worked out for a long | The side always lit |
+| 22 | **A page can be scrolled from anywhere** | Lightweight Charts' own setting for this [13] | On a phone the chart fills two thirds of the screen, and a swipe up that starts on it moves nothing | The page moves with the finger; sideways still moves the chart |
+| 23 | **Nothing of the workshop shows** | Principle 5 | One click on +1% in Alerts prints a developer's warning in the form; a share opened from search is listed as "RELIANCE.NS", twice; "Vol 0" where there is no volume | None |
+| 24 | **Colour means what it says** | Principle 16 | The Audit prints a 53% loss in green, for being smaller than its rival's | A loss is never green |
+
+### 1.19.0, measured
+
+| | Target | Result |
+|---|---|---|
+| 20 | One rule, four figures for any price | **Met.** One function decides, and a test holds it. India VIX is 12.6550 in the header, the chart and the list; Shiba Inu is 0.000003220 and its Plan draws |
+| 21 | The side always lit | **Met.** Lit on the first visit on all of five charts tried on 1.19, through five clicks (a click on the lit side leaves it) and a change of symbol. A button that cannot be pressed yet is faded: Add alert looked ready with no price to add |
+| 22 | The page moves with the finger | **Met.** The same swipe moves the page 235 px from the header, the chart and the pane; sideways moves the chart by 26 bars and the page not at all |
+| 23 | None | **Met.** No warning in the form; the share is "RELIANCE, Reliance Industries Limited" in the list, the Board and the search; no volume line without volume |
+| 24 | A loss is never green | **Met.** The Audit's drawdown is plain, with its rival's beside it |
+
+Looked at and right: a chart opens in 0.4 to 0.8 s once the server is warm and 1.6 to 2.0 s cold, an interval in 0.5 to 1.2 s, a form in 0.3 to 0.5 s; five
+symbols clicked in a second end on the last one; an alert survives a reload; the price, the forecast range and the exposure agree across
+the header, the list, the Reading, the Forecast and the Plan on NIFTY, Reliance, gold, bitcoin and India VIX.
+
+Also: a phone's Symbol box is shorter, so its tabs start 84 px sooner. They are still a screen and a half down, below the chart and the
+watchlist. Contrast was checked again in Paper: no failure, the one cell left over from 1.18 included.
+
 [1]: https://www.tradingview.com/charting-library-docs/v29/getting_started/Shortcuts
 [2]: https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv
 [3]: https://www.bloomberg.com/company/stories/how-bloomberg-terminal-ux-designers-conceal-complexity
@@ -122,6 +153,7 @@ Not done: the unlabelled − and + of number fields and the file field are Strea
 [10]: https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html
 [11]: https://web.dev/articles/cls
 [12]: https://www.nngroup.com/articles/progressive-disclosure/
+[13]: https://tradingview.github.io/lightweight-charts/docs/api/interfaces/HandleScrollOptions
 
 Sources: TradingView's shortcuts [1], NSE's securities list [2], Bloomberg on its Terminal [3] and on consistency [4], Nielsen Norman
 Group on response times [5], Streamlit's fragments [6], Lightweight Charts [7], Baymard on the Back button [8], TradingView's

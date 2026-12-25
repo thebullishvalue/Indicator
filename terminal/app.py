@@ -468,6 +468,12 @@ def list_tokens() -> dict:
                 up="#0F7A54", down="#C0392F", accent="#2B5FD9", active="rgba(43,95,217,0.07)", hover="#EEF1F5", bg="#FFFFFF")
 
 
+def known_as(tk: str) -> tuple[str, str]:
+    """A recently opened ticker's (symbol, name): Yahoo's name for it, met when its chart was drawn, else NSE's list."""
+    sym, nm = D.name_of(tk)
+    return sym, ss.get("names", {}).get(tk) or nm
+
+
 # ── the Board: the script's reading of a whole list at once ────────────────
 @st.cache_data(ttl=600, show_spinner=False, max_entries=400)
 def board_row(ticker: str, inputs: tuple, refresh_n: int) -> dict:
@@ -483,7 +489,7 @@ def board_dialog():
     for w in D.WATCHLIST:
         lists.setdefault(w[4], []).append((w[0], w[0], w[3]))
     known = {w[1] for w in D.WATCHLIST}
-    if rec := [(r, r, r) for r in ss.recent if r not in known]:
+    if rec := [(r, *known_as(r)) for r in ss.recent if r not in known]:
         lists["Recent"] = rec
     names = list(lists)
     pick = st.segmented_control("List", names, default=ss.get("board_list") if ss.get("board_list") in names else names[0], key="board_pick",
@@ -504,12 +510,11 @@ def board_dialog():
         q = load_quotes(tuple(i[3] for i in items))
         read = list(warm_pool().map(one, [i[3] for i in items]))
     here = D.resolve(ss.symbol)[1]
-    dec = {w[1]: w[5] for w in D.WATCHLIST}
     rows = []
     for (s_, n_, d_, tk), r in zip(items, read):
         lq, _, pc = q.get(tk, (None, None, None))
         r = BD.at_price(r, lq)
-        rows.append(dict(r, open=s_, sym=n_, desc=d_, last=lq, d1=pc, dec=dec.get(tk, 2 if (lq or 0) >= 10 else 4), active=tk == here))
+        rows.append(dict(r, open=s_, sym=n_, desc=d_, last=lq, d1=pc, dec=D.decimals_of(tk, lq), active=tk == here))
     tone = dict(activeBg="#121824", warn="#D9A441") if ss.appearance == "Slate" else dict(activeBg="#EFF3FC", warn="#8A6414")
     got = K.board(rows, {**list_tokens(), **tone}, cap=560, key="board")
     c1, c2 = st.columns([4, 1], vertical_alignment="center")
@@ -1040,7 +1045,7 @@ def bridge_fragment() -> None:
         _on_bridge(msg)
     mine = [[m["s"], D.resolve(m["s"])[0], m.get("d") or m["s"], "My list"] for m in ss.mylist or []]
     known = {w[1] for w in D.WATCHLIST}
-    nav = {"tf": ss.tf, "watch": mine + [[r, r, "Opened recently", "Recent"] for r in ss.recent if r not in known]
+    nav = {"tf": ss.tf, "watch": mine + [[r, *known_as(r), "Recent"] for r in ss.recent if r not in known]
            + [[w[0], w[0], w[3], w[4]] for w in D.WATCHLIST]}
     K.bridge(use=ss.ws_use, apply=ss.ws_apply or None, apply_seq=ss.ws_apply_seq, ack=ss.ws_ack, sess=ss.sess, nav=nav, notes=ss.get("alert_new") or [], key="bridge")
 
@@ -1060,9 +1065,9 @@ def chart_ws(ticker_: str) -> dict:
 
 
 # ── price alerts: checked on every run and once a minute while the page is open ──
-def apx(x: float) -> str:
-    """A price as the watchlist prints it: two decimals from 10 up, four below (EURUSD 1.0845)."""
-    return f"{x:,.{2 if abs(x) >= 10 else 4}f}"
+def apx(x: float, tk: str = "") -> str:
+    """A price as the watchlist prints it (engine/data.py, decimals_of)."""
+    return f"{x:,.{D.decimals_of(tk, x)}f}"
 
 
 def ist(ms: float) -> str:
@@ -1084,20 +1089,20 @@ def add_alert(sym: str, tk: str, px: float, op: str | None = None, note: str = "
     _sync_lists()
     op = op if op in ("above", "below") else _side(tk, px)
     if op is None:
-        notify(f"{sym} is at {apx(px)} now. Set the alert away from the last price.", "warn")
+        notify(f"{sym} is at {apx(px, tk)} now. Set the alert away from the last price.", "warn")
         return
     if any(a["t"] == tk and a["px"] == px and not a.get("hit") for a in ss.alerts):
-        notify(f"There is already an alert on {sym} at {apx(px)}.", "info")
+        notify(f"There is already an alert on {sym} at {apx(px, tk)}.", "info")
         return
     a = {"id": SX.new_id()[:10], "s": sym, "t": tk, "op": op, "px": float(px), "note": note[:120], "made": SX.now_ms(), "hit": None}
     _set_alerts(ss.alerts + [a])
-    notify(f"Alert set: {sym} {'crosses above' if op == 'above' else 'crosses below'} {apx(px)}.", "ok")
+    notify(f"Alert set: {sym} {'crosses above' if op == 'above' else 'crosses below'} {apx(px, tk)}.", "ok")
 
 
 def _announce(a: dict) -> None:
     """Say that an alert fired: a toast here, and a notification from the browser if this tab is not in front."""
     h_ = a["hit"]
-    text = f"{a['s']} crossed {a['op']} {apx(a['px'])}" + (f" on {ist(h_['ms'])}" if h_.get("past") else f" · last {apx(h_['px'])}") + (
+    text = f"{a['s']} crossed {a['op']} {apx(a['px'], a['t'])}" + (f" on {ist(h_['ms'])}" if h_.get("past") else f" · last {apx(h_['px'], a['t'])}") + (
         f" · {a['note']}" if a.get("note") else "")
     notify(f"Alert: {text}", "alert")
     ss.alert_new = (ss.get("alert_new") or [])[-4:] + [{"id": a["id"], "text": text, "ms": SX.now_ms()}]
@@ -1187,15 +1192,15 @@ def alerts_dialog():
         for k, a in enumerate(list(ss.alerts)):
             c1, c2, c3 = st.columns([5, 1, 1], vertical_alignment="center")
             lq = (load_quotes((a["t"],)).get(a["t"]) or (None,))[0]
-            state = f"fired {ist(a['hit']['ms'])} at {apx(a['hit']['px'])}" if a.get("hit") else (
+            state = f"fired {ist(a['hit']['ms'])} at {apx(a['hit']['px'], a['t'])}" if a.get("hit") else (
                 f"armed · {abs(a['px'] / lq - 1):.2%} away" if lq else "armed")
             c1.markdown(f"**{H.escape(a['s'])}** {'↑ crosses above' if a['op'] == 'above' else '↓ crosses below'} "
-                        f"**{apx(a['px'])}** · <span class='srch-meta'>{state}{' · ' + H.escape(a['note']) if a.get('note') else ''}</span>",
+                        f"**{apx(a['px'], a['t'])}** · <span class='srch-meta'>{state}{' · ' + H.escape(a['note']) if a.get('note') else ''}</span>",
                         unsafe_allow_html=True)
             if a.get("hit") and c2.button("", icon=":material/restart_alt:", key=f"al_re_{k}", help="Arm it again, for the next cross from where price is now"):
                 op_ = _side(a["t"], a["px"])
                 if op_ is None:
-                    notify(f"{a['s']} is at {apx(a['px'])} now. Arm it again once price has moved away.", "warn")
+                    notify(f"{a['s']} is at {apx(a['px'], a['t'])} now. Arm it again once price has moved away.", "warn")
                 else:
                     _set_alerts([dict(x, hit=None, op=op_, made=SX.now_ms()) if x["id"] == a["id"] else x for x in ss.alerts])
                 st.rerun()
@@ -1214,11 +1219,13 @@ def alerts_dialog():
     sym = _exact(sym)
     tk_ = D.resolve(sym)[1] if sym else ""
     q_ = load_quotes((tk_,)).get(tk_) if tk_ else None
-    px = c3.number_input("Price", value=float(q_[0]) if q_ else 0.0, key=f"al_px_{tk_}",
-                         format="%.2f" if not q_ or abs(q_[0]) >= 10 else "%.4f")
+    al_key, al_dec = f"al_px_{tk_}", D.decimals_of(tk_, q_[0] if q_ else None)
+    if al_key not in ss:                 # set here and not as value=: Streamlit warns on the page when a button below sets it too
+        ss[al_key] = round(float(q_[0]), al_dec) if q_ else 0.0
+    px = c3.number_input("Price", key=al_key, format=f"%.{al_dec}f", step=10.0 ** -al_dec if al_dec > 2 else 0.05 if tk_.endswith((".NS", ".BO")) else 0.01)
     if q_:
-        def _nudge(pct: float, k: str = f"al_px_{tk_}", last: float = float(q_[0])) -> None:
-            ss[k] = round(last * (1 + pct / 100), 2 if abs(last) >= 10 else 4)
+        def _nudge(pct: float, k: str = al_key, last: float = float(q_[0]), dec: int = al_dec) -> None:
+            ss[k] = round(last * (1 + pct / 100), dec)
         with st.container(horizontal=True, gap="small", key="al_quick"):
             for v in (-5, -2, -1, 1, 2, 5):
                 st.button(f"{'+' if v > 0 else '−'}{abs(v)}%", key=f"al_q_{v}", on_click=_nudge, args=(v,), width="content")
@@ -1226,7 +1233,7 @@ def alerts_dialog():
     # which way it has to cross follows from where the price is: asked for as a choice, "above" the last price fired at once
     op = _side(tk_, px) if tk_ and px > 0 else None
     if q_:
-        st.caption(f"{sym.strip()} last {apx(q_[0])}. " + (f"The alert fires when it crosses {op} {apx(px)}, {abs(px / q_[0] - 1):.2%} away."
+        st.caption(f"{sym.strip()} last {apx(q_[0], tk_)}. " + (f"The alert fires when it crosses {op} {apx(px, tk_)}, {abs(px / q_[0] - 1):.2%} away."
                                                            if op else "Set a price away from it."))
     if st.button("Add alert", type="primary", disabled=not op):
         add_alert(sym.strip(), tk_, px, op, note)
@@ -1605,7 +1612,8 @@ if st.query_params.get("symbol") != ss.symbol or st.query_params.get("tf") != ss
 if ticker not in ss.recent:
     ss.recent = ([ticker] + ss.recent)[:8]
 mintick = D.mintick_of(meta, df)
-decimals = max(0, int(round(-math.log10(mintick)))) if mintick > 0 else 2
+decimals = D.decimals_of(ticker, float(df.close.iloc[-1]))
+ss.names = {**ss.get("names", {}), ticker: full_name or ""} if (full_name := meta.get("longName") or meta.get("shortName")) else ss.get("names", {})
 pal = palette(dark)
 
 
@@ -1625,7 +1633,7 @@ def build_drawing(bars: tuple, inputs: tuple, dark_: bool, dark_app_: bool, volu
     rows_ = TB.rows(_e, float(_df.close.iloc[-1]), dec)
     for r in rows_:
         r["color"] = tones[r["tone"]]
-    return vp_, rows_, C.payload(_df, _e, vp_, _meta, pal_, dark_, C.tokens(dark_app_), sec, dec, mt, show_volume=volume, table_rows=rows_)
+    return vp_, rows_, C.payload(_df, _e, vp_, _meta, pal_, dark_, C.tokens(dark_app_), sec, dec, 10.0 ** -dec, show_volume=volume, table_rows=rows_)
 
 
 def live_of(d_, m_: dict, sec: int) -> dict:
@@ -1891,7 +1899,7 @@ def other_chart(i: int, h: int) -> None:
             except Exception:  # noqa: BLE001 - the profile from the bars' own ranges, as on the active chart
                 pass
         pmt = D.mintick_of(pmeta, pdf)
-        pdec = max(0, int(round(-math.log10(pmt)))) if pmt > 0 else 2
+        pdec = D.decimals_of(ptk, float(pdf.close.iloc[-1]))
         pl = build_drawing(pid, pkey, dark, dark_app, ss.volume, pinfo.get("bars_with_intrabars", 0), pdf, build_engine(pid, pkey, pdf), pmeta, pib, pmt, pdec)[2]
         pl = {**pl, "compare": compared(ss.panes[i].get("c") or [], ptk, pdf.index, tfk)[0]}
     except Exception as exc:  # noqa: BLE001 - this chart says why; the others draw
@@ -1949,12 +1957,13 @@ with rail:
             for m in mine:                       # My list first, under its own names, each with its remove button
                 lastq, chg, pct = q.get(m["t"], (None, None, None))
                 disp = D.resolve(m["s"])[0]
-                wrows.append(dict(t=m["t"], sym=disp, desc=m.get("d") or disp, last=lastq, chg=chg, pct=pct, dec=2 if (lastq or 0) >= 10 else 4,
+                wrows.append(dict(t=m["t"], sym=disp, desc=m.get("d") or disp, last=lastq, chg=chg, pct=pct, dec=D.decimals_of(m["t"], lastq),
                                   section="My list", active=(m["t"] == ticker), open=m["s"], mine=True))
             for tk in dict.fromkeys([w[1] for w in D.WATCHLIST] + ss.recent + pane_tks):
                 lastq, chg, pct = q.get(tk, (None, None, None))      # no quote: the row stays, with dashes, so the list keeps its shape
-                w = info.get(tk, (tk, tk, "", tk, "Recent", 2 if (lastq or 0) >= 10 else 4))
-                wrows.append(dict(t=tk, sym=w[0], desc=w[3], last=lastq, chg=chg, pct=pct, dec=w[5], section=w[4], active=(tk == ticker)))
+                w = info.get(tk) or (known_as(tk)[0], tk, "", known_as(tk)[1], "Recent")
+                wrows.append(dict(t=tk, sym=w[0], desc=w[3], last=lastq, chg=chg, pct=pct, dec=D.decimals_of(tk, lastq), section=w[4], active=(tk == ticker),
+                                  open=w[0] if tk in info else tk))
             if wrows:                                # with no quotes at all the list still opens symbols
                 clicked = K.watchlist(wrows, list_tokens(), cap=WATCH_H, key="watchlist", mylist=ss.mylist, folded_first=D.FOLDED_AT_FIRST, sess=ss.sess)
                 if clicked and clicked.get("nonce") != ss.get("watch_nonce"):

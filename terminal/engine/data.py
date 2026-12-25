@@ -636,13 +636,37 @@ def fetch_intrabars(ticker: str, tf: Timeframe, chart: pd.DataFrame, inp_naked_a
     return out, info
 
 
+def decimals_of(ticker: str, price: float | None) -> int:
+    """How many decimals a price of this instrument is shown with, wherever it is shown. The watchlist's own instruments as it
+    lists them; Indian shares in paise; else two from 10 up (from 1 up for a US share, quoted in cents) and four below, and for
+    a price under 0.1 enough for four figures (Shiba Inu 0.000003220)."""
+    for w in WATCHLIST:
+        if w[1] == ticker:
+            return w[5]
+    if ticker.endswith((".NS", ".BO")):
+        return 2
+    p = abs(price) if price and math.isfinite(price) else 0.0
+    if p >= (1 if ticker.replace("-", "").isalpha() and "-" not in ticker else 10):
+        return 2
+    return 4 if p >= 0.1 or p == 0 else min(12, 3 - math.floor(math.log10(p)))
+
+
+def name_of(ticker: str) -> tuple[str, str]:
+    """A Yahoo ticker as a reader knows it: (symbol, name). RELIANCE.NS is RELIANCE, Reliance Industries."""
+    if ticker.endswith((".NS", ".BO")):
+        sym = ticker[:-3]
+        return sym, nse_names().get(sym, (sym, 0))[0]
+    return ticker, ticker
+
+
 def mintick_of(meta: dict, df: pd.DataFrame) -> float:
-    """syminfo.mintick: Yahoo's price hint (decimal places), else read off the prices."""
+    """syminfo.mintick: Yahoo's price hint (decimal places), else read off the prices. A hint too coarse to tell one price
+    from the next (Shiba Inu at 0.000003, hint 5) is not used."""
+    px = float(np.nanmedian(df["close"].iloc[-250:])) if len(df) else 1.0
     ph = meta.get("priceHint")
-    if isinstance(ph, (int, float)) and ph >= 0:
+    if isinstance(ph, (int, float)) and ph >= 0 and 10.0 ** (-int(ph)) <= 0.02 * px:
         return 10.0 ** (-int(ph))
-    px = float(np.nanmedian(df["close"])) if len(df) else 1.0
-    return 10.0 ** (math.floor(math.log10(max(px, 1e-9))) - 4)
+    return 10.0 ** (math.floor(math.log10(max(px, 1e-12))) - 4)
 
 
 def _clean(df: pd.DataFrame) -> pd.DataFrame:

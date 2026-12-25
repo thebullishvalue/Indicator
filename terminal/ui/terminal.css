@@ -481,9 +481,10 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
   .command-bar .cb-quote .px { font-size: var(--fs-lg); }
 
   /* the Symbol box in one column */
-  .st-key-panel-details .kv { display: block; }
-  .st-key-panel-details .kv .kv-row:nth-child(odd) { border-right: none; }
-  .st-key-panel-details .kv .kv-row:nth-last-child(2) { border-bottom: 1px solid var(--line-faint); }
+  /* the Symbol box without its title, each fact's name over it: the tabs start that much sooner */
+  .st-key-panel-details .kv .kv-row { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; height: 46px; }
+  .st-key-panel-details .kv .kv-v { text-align: left; }
+  .st-key-panel-details [data-testid="stElementContainer"]:has(.panel-hdr) { display: none !important; }
 
   /* toolbar, three lines: search with refresh and settings; the nine intervals across the width; pane, volume and
      appearance. The buttons go to icons. */
@@ -693,3 +694,5 @@ html body [data-testid="stDialog"] [role="dialog"]:has(.board-dialog) { width: m
 /* a form's own notes are read, not glanced at: one step darker than the family's faint caption */
 [data-testid="stDialog"] [data-testid="stCaptionContainer"] { opacity: 1 !important; }
 [data-testid="stDialog"] [data-testid="stCaptionContainer"] p { color: var(--ink-secondary) !important; }
+/* a button that cannot be pressed yet looks it */
+html body [data-testid="stDialog"] button[data-testid^="stBaseButton"]:disabled { opacity: .4 !important; cursor: not-allowed; }
