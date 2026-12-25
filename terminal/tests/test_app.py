@@ -102,3 +102,23 @@ def test_months_and_weeks_are_whole_across_a_clock_change():
         assert len(m) == 36 and all(t.day == 1 and t.hour == 0 for t in m.index)
         assert len(w) == 157 and all(t.weekday() == 0 and t.hour == 0 for t in w.index)
         assert m.volume.sum() == w.volume.sum() == d.volume.sum()
+
+
+def test_the_board_reads_what_the_chart_reads():
+    """A Board row and the chart's own table come from the same bars, so they must say the same."""
+    import numpy as np
+    import pandas as pd
+    from engine import anumaan as P, board as BD, table as TB
+    rng = np.random.default_rng(5)
+    ix = pd.bdate_range("2021-01-01", periods=1300, tz="Asia/Kolkata")
+    c = pd.Series(100 * np.exp(np.cumsum(rng.normal(0.0003, 0.012, len(ix)))), index=ix)
+    d = pd.DataFrame(dict(open=c.shift(1).fillna(100.0), close=c, volume=1e6))
+    d["high"], d["low"] = d[["open", "close"]].max(axis=1) * 1.004, d[["open", "close"]].min(axis=1) * 0.996
+    r, tb = BD.row(d, P.Inputs()), {x["key"]: x["value"] for x in TB.rows(P.run(d, P.Inputs()), float(c.iloc[-1]), 2)}
+    assert tb["TREND"] == f"{r['trend'].split()[0]} · ladder {r['ladder']}"
+    assert tb["RISK"].split(" · ", 1)[1] == r["risk"]
+    assert tb["EXPOSURE"] == f"{r['exp']:.0f}%"
+    assert abs(r["w1"] - (c.iloc[-1] / c[c.index <= ix[-1] - pd.Timedelta(days=7)].iloc[-1] - 1) * 100) < 1e-9
+    assert 0 <= r["pos"] <= 100
+    short = BD.row(d.iloc[:100], P.Inputs())
+    assert short["m1"] is not None and short["exp"] is None

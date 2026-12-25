@@ -49,6 +49,34 @@ except crypto). One run each, over Yahoo's network, so read differences under 0.
 - **Moving off Streamlit.** The chart, the search and the watchlist already run in the browser; what remains on the server is
   the script's calculation, about 0.3 s a chart.
 
+## Second round (terminal 1.16): the whole day, not the parts
+
+Written before its work, on 25 Dec 2026, after 1.12 to 1.15 had audited each part alone. This time a day was simulated from end
+to end: four screen sizes, going back, scanning, no Yahoo, an accessibility checker (axe-core).
+
+| | Principle | Source | 1.15.0, measured | Target |
+|---|---|---|---|---|
+| 8 | **Back goes back.** | Baymard: people expect Back to return the view they came from [8] | Back changes the address and leaves the chart | The chart before, on its interval |
+| 9 | **The chart fits the screen it is on** | Principle 7, on a laptop too | A fixed 796 px: a 1366x768 laptop hides its last 179 px, the dates among them; 1440x900 hides 47 | The whole chart and the tabs' names on every desktop screen |
+| 10 | **Scan before you look.** The script's reading on a whole list at once | TradingView's watchlist table view, with risk and technical columns [9] | One symbol at a time | A section read in a few seconds, each number the same as on its own chart |
+| 11 | **Fail softly.** No Yahoo, no crash | Principle 5: say what is shown | With a saved history at hand, the page ends in a Python error | The saved chart, said to be saved |
+| 12 | **Readable by everyone** | WCAG 2.2, 4.5:1 for text [10] | Panel subtitles at 4.16:1 | No contrast failure |
+
+### 1.16.0, measured
+
+| | Target | Result |
+|---|---|---|
+| 8 | Back returns the chart before | **Met.** Three steps back and three forward over two symbols and two intervals: the right chart each time, in 0.6 to 2.2 s |
+| 9 | The whole chart on every desktop screen | **Met** at 1366x768, 1440x900, 1920x1080 and 2560x1440 (551, 683, 863 and 1,100 px tall), the tabs' names below it. Two charts in one column keep 740 px between them, so a laptop scrolls for the second |
+| 10 | A section in a few seconds, the same numbers | **Met.** The Board: 8 instruments in 2.4 to 5.8 s the first time. Its words and exposure are checked against the chart's own table by a test |
+| 11 | No crash without Yahoo | **Met** with Yahoo cut off: a saved chart opens and says it is saved; a symbol with none says Yahoo is not answering, where it said the symbol has no data |
+| 12 | No contrast failure | **Met** on the main page and the Board, in both appearances. Text inside the charts was not checked |
+
+Found on the way and fixed: with several charts, 1.15.0 set them 12 px below the watchlist's top.
+
+Not done: a Board of all of NSE (2,663 shares would take Yahoo many minutes; Sanket scans NSE each night), and colour-blind candle
+colours (every change also carries its sign, and hollow candles tell direction without colour).
+
 [1]: https://www.tradingview.com/charting-library-docs/v29/getting_started/Shortcuts
 [2]: https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv
 [3]: https://www.bloomberg.com/company/stories/how-bloomberg-terminal-ux-designers-conceal-complexity
@@ -56,6 +84,10 @@ except crypto). One run each, over Yahoo's network, so read differences under 0.
 [5]: https://www.nngroup.com/articles/powers-of-10-time-scales-in-ux/
 [6]: https://docs.streamlit.io/develop/api-reference/execution-flow/st.fragment
 [7]: https://tradingview.github.io/lightweight-charts/docs/api/interfaces/ISeriesApi#update
+[8]: https://baymard.com/blog/back-button-expectations
+[9]: https://www.tradingview.com/support/solutions/43000771546-watchlist-advanced-view-mode/
+[10]: https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html
 
 Sources: TradingView's shortcuts [1], NSE's securities list [2], Bloomberg on its Terminal [3] and on consistency [4], Nielsen Norman
-Group on response times [5], Streamlit's fragments [6], Lightweight Charts [7].
+Group on response times [5], Streamlit's fragments [6], Lightweight Charts [7], Baymard on the Back button [8], TradingView's
+watchlist table [9], WCAG on contrast [10].

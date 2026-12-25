@@ -19,7 +19,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ui import components as K
-from ui.panels import _TOK, _big, _chart, _fig, _na, _px, _sg, _signed_pct, _unsigned_zero, since
+from engine.board import since
+from ui.panels import _TOK, _big, _chart, _fig, _na, _px, _sg, _signed_pct, _unsigned_zero
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 

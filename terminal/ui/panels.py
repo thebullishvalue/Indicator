@@ -13,6 +13,7 @@ The security's own tabs (Financials, Risk, News, Data) are in desk.py.
 from __future__ import annotations
 
 import contextlib
+import functools
 import html as _html
 import math
 
@@ -23,6 +24,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 from engine import data as D, evidence as EV
+from engine.board import window
 from engine.table import f_pct, fmt, st_name, words
 from ui import components as K
 
@@ -881,22 +883,13 @@ _IV_WORDS = {"1m": "1-minute", "5m": "5-minute", "15m": "15-minute", "30m": "30-
              "D": "daily", "W": "weekly", "M": "monthly"}
 
 
-def since(c: pd.Series, at: pd.Timestamp) -> float | None:
-    """The change from the last close at or before a date: the one way a window's return is measured, in every tab."""
-    ref = c[c.index <= at]
-    return None if ref.empty else float(c.iloc[-1]) / float(ref.iloc[-1]) - 1
-
-
 def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str, decimals: int, currency: str, intraday: bool,
              interval: str) -> None:
     """Performance over the usual windows (from daily bars), Yahoo's key statistics and profile where it has them, and
     where the price stands against the common moving averages and oscillators on this chart's bars."""
     c = daily["close"].astype(float).dropna()
-    last, t_last = float(c.iloc[-1]), c.index[-1]
-
-    def back(ytd: bool = False, **ago):
-        at = pd.Timestamp(year=t_last.year, month=1, day=1, tz=c.index.tz) - pd.Timedelta(seconds=1) if ytd else t_last - pd.DateOffset(**ago)
-        return since(c, at)
+    last = float(c.iloc[-1])
+    back = functools.partial(window, c)
     perf = [("1W", back(days=7)), ("1M", back(months=1)), ("3M", back(months=3)), ("6M", back(months=6)), ("YTD", back(ytd=True)),
             ("1Y", back(years=1)), ("3Y", back(years=3)), ("5Y", back(years=5))]
     K.kpi_strip([dict(label=k, value="—" if v is None else _signed_pct(v),

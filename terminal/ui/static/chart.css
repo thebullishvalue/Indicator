@@ -200,3 +200,6 @@ body.replaying #chart { cursor: crosshair; }
 @media (pointer: coarse) { .rbar button { height: 34px; min-width: 34px; } .rbar .ri { width: 34px; } }
 @media (max-width: 640px) { .dbar { left: 6px; right: 6px; width: fit-content; max-width: calc(100% - 12px); margin: 0 auto; transform: none; flex-wrap: wrap; justify-content: center; box-sizing: border-box; } }
 @media (max-width: 640px) { .rbar { bottom: 34px; left: 6px; right: 6px; } .rbar .rsep { display: none; } .rhint { white-space: normal; text-align: center; width: max-content; max-width: 86%; } }
+
+/* a laptop's shorter chart: every tool still on the rail, undo and delete at its foot among them */
+@media (max-height: 640px) and (min-width: 641px) { #rail button { height: 24px; flex-basis: 24px; } #rail .rsep { margin: 2px 0; } }

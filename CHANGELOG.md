@@ -12,6 +12,22 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.16.0] — 2026-12-25 — *The whole day*
+Built from a simulated day: four screen sizes, going back, scanning a list, and no Yahoo. The plan and its measurements are in
+[docs/VISION.md](docs/VISION.md).
+### Added
+- **The Board**: a whole list at once, with each instrument's returns, its place in the 52-week range, and the script's trend, ladder, risk
+  and exposure. Sort by any column, click to open, download as CSV.
+- **Back and Forward** in the browser return to the chart before, on its interval.
+### Changed
+- **The chart fits the screen.** On a laptop its dates and the tabs' names are visible without scrolling; on a large screen it is taller.
+- On a phone the Refresh button gives its place to the Board. The search still has it by name.
+### Fixed
+- With Yahoo out of reach, a chart with a saved history ended in an error. It now opens and says it is saved.
+- With Yahoo out of reach, a symbol was said to have no data, and every interval was struck out.
+- With several charts, they started 12 px below the watchlist.
+- Panel subtitles were too faint for WCAG's 4.5:1.
+
 ## [Terminal 1.15.0] — 2026-12-25 — *Side by side*
 An audit of the chart layout and compare. The findings are in [docs/LAYOUT.md](docs/LAYOUT.md).
 ### Fixed

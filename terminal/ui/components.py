@@ -66,7 +66,7 @@ def panel_header(title: str = "", *, context: str = "", meta: str = "", chip_: t
     left = (f'<span class="ph-title">{_x(title)}</span>' if title else "") + (
         f'<span class="ph-context">{_x(context)}</span>' if context else "")
     right = (f"<span>{H.escape(meta)}</span>" if meta else "") + (chip(*chip_) if chip_ else "") + (
-        f'<span class="ph-help" title="{H.escape(help)}" aria-label="{H.escape(help)}">'
+        f'<span class="ph-help" role="img" title="{H.escape(help)}" aria-label="{H.escape(help)}">'
         '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/>'
         '<path d="M12 16v-4M12 8h.01"/></svg></span>' if help else "")
     st.markdown(f'<div class="panel-hdr"><div class="ph-left">{left}</div><div class="ph-right">{right}</div></div>',
@@ -129,6 +129,14 @@ def watchlist(rows: list[dict], tokens: dict, cap: int = 420, key: str = "watchl
     Returns the last action, {kind: open | remove | mine | order, symbol | list, nonce}, or None."""
     return _WATCH(rows=rows, tokens=tokens, cap=cap, key=key, default=None, mylist=mylist, folded_first=folded_first or [],
                   sess=sess)
+
+
+_BOARD = _components.declare_component("anumaan_board", path=str(_Path(__file__).parent / "static" / "board"))
+
+
+def board(rows: list[dict], tokens: dict, cap: int = 560, key: str = "board"):
+    """rows: engine/board.py's rows with {open, sym, desc, last, d1, dec, active}. Returns {symbol, nonce} on a click."""
+    return _BOARD(rows=rows, tokens=tokens, cap=cap, key=key, default=None)
 
 
 def table(df, *, fmt: dict | None = None, tone: dict | None = None, mark: int | None = None, align_left: tuple = (),

@@ -163,7 +163,11 @@ html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px 
    follow the iframe is what lets the page set the chart's and the watchlist's heights per screen size */
 .st-key-chartframe [data-testid="stElementContainer"] { margin: 0 !important; height: auto !important; flex: 0 0 auto !important; }
 .st-key-workspace [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(> iframe) { height: auto !important; flex: 0 0 auto !important; }
-.st-key-chartframe iframe { display: block; border: 0; height: 796px; }          /* app.py's CHART_H; smaller screens set their own below */
+/* The chart takes the screen's height, less the header above it and the tabs' names below (217px together), so its dates are
+   on screen on a laptop. The rail is as tall as the chart: 188px of it are its other panel, the headers and the gap (app.py). */
+:root { --chart-h: clamp(540px, calc(100dvh - 217px), 1100px); }
+.st-key-chartframe iframe { display: block; border: 0; height: var(--chart-h); }
+@media (min-width: 1101px) { .st-key-panel-watch iframe { height: calc(var(--chart-h) - 188px) !important; } }
 
 /* the multi-chart grid: columns of equal width inside the chart column, each chart a framed panel; the active one in
    the accent (app.py). These out-specify the chart-and-rail column rule above, which would match a two-column grid. */
@@ -184,6 +188,7 @@ body:has(#an-pane[data-i="3"]) .st-key-chartgrid .st-key-pane3 {
   border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .st-key-chartgrid [data-testid="stElementContainer"] { margin: 0 !important; height: auto !important; flex: 0 0 auto !important; }
 .st-key-chartgrid iframe { display: block; border: 0; }
+.st-key-chartgrid [data-testid="stElementContainer"]:has(> [data-testid="stHtml"] #an-pane) { display: none; }      /* says which chart is active; takes no room */
 .pane-err { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 0 24px; box-sizing: border-box;
   font-family: var(--mono); font-size: var(--fs-xs); color: var(--ink-tertiary); }
 .pane-err b { color: var(--ink); font-size: var(--fs-sm); }
@@ -248,6 +253,7 @@ body:has(#an-pane[data-i="3"]) .st-key-chartgrid .st-key-pane3 {
 .panel-hdr .ph-title { white-space: nowrap; flex: none; }
 .panel-hdr .ph-context { white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .panel-hdr .ph-right { display: flex; align-items: center; gap: 10px; flex: none; }
+.panel-hdr .ph-context, .panel-hdr .ph-right { color: var(--ink-tertiary); }        /* 4.5:1 on the header's ground */
 .panel-hdr .ph-help { display: inline-flex; color: var(--ink-quaternary); cursor: help; }
 .panel-hdr .ph-help:hover { color: var(--ink); }
 
@@ -651,7 +657,8 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
 
 /* Settings: a form's width, not the page's; an input that nothing reads while another is off looks it */
 html body [data-testid="stDialog"] [role="dialog"]:has(.set-dialog) { width: min(720px, calc(100vw - 24px)) !important; max-width: none !important; }
-[data-testid="stDialog"] [data-testid="stElementContainer"]:has(> [data-testid="stHtml"] .set-dialog) { display: none; }
+html body [data-testid="stDialog"] [role="dialog"]:has(.board-dialog) { width: min(1080px, calc(100vw - 24px)) !important; max-width: none !important; }
+[data-testid="stDialog"] [data-testid="stElementContainer"]:has(> [data-testid="stHtml"] :is(.set-dialog, .board-dialog)) { display: none; }
 [data-testid="stDialog"] :is(.stCheckbox, .stNumberInput, .stSelectbox):has(input:disabled) :is(label, [data-baseweb="select"], [data-testid="stNumberInputContainer"]) { opacity: .45; }
 
 /* the workspace's restore box, in the page's own surfaces (Streamlit draws it from its dark base theme) */
@@ -659,3 +666,6 @@ html body [data-testid="stDialog"] [role="dialog"]:has(.set-dialog) { width: min
 [data-testid="stFileUploaderDropzone"] :is(span, small, div, svg) { color: var(--ink-secondary) !important; }
 [data-testid="stFileUploaderFile"] :is(div, span, small, svg) { color: var(--ink) !important; }
 .an-notify-state { font: 500 var(--fs-xs)/1.4 var(--sans); color: var(--ink-secondary); }
+
+/* a phone: the symbol keeps room for its name. Refresh gives way: the page renews itself, and the search has it by name */
+@media (max-width: 640px) { html body .st-key-toolbar .st-key-tb_actions > *:has(.st-key-tb_refresh), html body .st-key-toolbar .st-key-tb_actions .st-key-tb_refresh { display: none !important; } }

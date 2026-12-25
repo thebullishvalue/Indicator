@@ -68,6 +68,18 @@ window.addEventListener('storage', (ev) => {
 window.addEventListener('pagehide', () => { if (timer) { clearTimeout(timer); envelope(); } });
 const ask = (d) => { cmds.push(Object.assign({ n: ++cmdSeq + ':' + Date.now() }, d)); soon(0); };
 window.AnumaanBridge = { ask };
+// Back and Forward: the address holds the chart (?symbol=&tf=), so the page is asked for the one it now names.
+try {
+  const P = window.parent, go = () => {
+    const q = new URLSearchParams(P.location.search), s = q.get('symbol');
+    if (!s) return;
+    try { P.__anumaanDesk.busy(); } catch (e) { /* no bar */ }
+    ask({ cmd: 'goto', symbol: s, tf: q.get('tf') });
+  };
+  if (P.__anumaanPop) P.removeEventListener('popstate', P.__anumaanPop);
+  P.__anumaanPop = go;
+  P.addEventListener('popstate', go);
+} catch (e) { /* a page that is not ours */ }
 try {
   const ch = new BroadcastChannel('anumaan.bridge');
   ch.onmessage = (ev) => { const d = ev.data || {}; if (d && d.cmd && (!d.sess || d.sess === sess)) ask(d); };

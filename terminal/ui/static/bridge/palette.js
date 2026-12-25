@@ -22,6 +22,7 @@
   const TFW = { '1m': '1 minute', '5m': '5 minutes', '15m': '15 minutes', '30m': '30 minutes', '1h': '1 hour hourly', '4h': '4 hours', D: 'day daily', W: 'week weekly', M: 'month monthly' };
   const COMMANDS = TFS.map(t => [t, 'Interval · ' + TFW[t].split(' ').slice(0, 2).join(' '), TFW[t] + ' interval', () => press('.st-key-tf_seg button', t)]).concat([
     ['Alerts', 'Price alerts', 'alerts price bell', () => press('.st-key-tb_alerts button')],
+    ['Board', 'A whole list at once: returns and readings', 'board scan screener overview table monitor heatmap', () => press('.st-key-tb_board button')],
     ['Chart layout', 'One to four charts', 'layout split grid charts', () => press('.st-key-tb_layout button')],
     ['Compare', 'Draw other symbols on this chart', 'compare overlay', () => press('.st-key-tb_compare button')],
     ['Settings', "The script's inputs", 'settings inputs', () => press('.st-key-tb_settings button')],
@@ -234,7 +235,7 @@
   P.__anumaanDesk = { key, open, busy };
 
   // names for the icon buttons, which Streamlit leaves nameless to a screen reader
-  const LABELS = { tb_search: 'Search Yahoo', tb_compare: 'Compare symbols', tb_layout: 'Chart layout', tb_alerts: 'Alerts', tb_ws: 'Workspace', tb_star: 'My list', tb_refresh: 'Refresh data', tb_settings: 'Settings' };
+  const LABELS = { tb_search: 'Search Yahoo', tb_board: 'Board', tb_compare: 'Compare symbols', tb_layout: 'Chart layout', tb_alerts: 'Alerts', tb_ws: 'Workspace', tb_star: 'My list', tb_refresh: 'Refresh data', tb_settings: 'Settings' };
   // an alert that fired, as the browser's own notification when this tab is not the one in front
   const told = new Set();
   const notes = (l) => (l || []).forEach(n => {

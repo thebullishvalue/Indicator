@@ -95,7 +95,7 @@ _RELOADED = _reload_changed()
 from engine import data as D, anumaan as P, profile as PR, table as TB  # noqa: E402
 from engine.palette import palette  # noqa: E402
 from ui import chart as C, components as K, desk as DK, inputs as I, panels as PN, theme  # noqa: E402
-from engine import store as SX  # noqa: E402
+from engine import board as BD, store as SX  # noqa: E402
 from logger_config import capture_library_output, console  # noqa: E402
 
 # The family console: third-party output (yfinance's HTTP notes, Python warnings) routed into the run as one dimmed
@@ -247,7 +247,7 @@ def moved_on() -> bool:
             v = json.loads(w.json_value)
             if v.get("kind") == "env":
                 seen = ss.get("cmd_seen", [])
-                if v.get("nonce") != ss.ws_ack and any(c.get("cmd") in ("open", "find", "activate") and c.get("n") not in seen for c in v.get("cmds") or []):
+                if v.get("nonce") != ss.ws_ack and any(c.get("cmd") in ("open", "find", "goto", "activate") and c.get("n") not in seen for c in v.get("cmds") or []):
                     return True
             elif v.get("kind") == "open" and v.get("nonce") != ss.get("watch_nonce") and D.clean_symbol(v.get("symbol")):
                 ss.symbol, ss.watch_nonce = D.clean_symbol(v["symbol"]), v["nonce"]      # taken here: the next run opens it at once
@@ -447,6 +447,77 @@ def load_quotes(tickers: tuple[str, ...]):
     """{ticker: (last, change, change %)} on the rules the repaired chart follows: Yahoo's batch quote, 20 symbols a
     request, with the daily bars (D.quote) for what it cannot settle."""
     return D.quotes(tickers)
+
+
+@st.cache_resource(show_spinner=False)
+def warm_pool():
+    from concurrent.futures import ThreadPoolExecutor
+    return ThreadPoolExecutor(6, thread_name_prefix="anumaan-panes")
+
+
+def list_tokens() -> dict:
+    """The colours the watchlist and the Board draw with, in the page's appearance."""
+    if ss.appearance == "Slate":
+        return dict(ink="#E6EAF1", tertiary="#8B95A6", quaternary="#737D8E", line="rgba(255,255,255,0.13)", lineFaint="rgba(255,255,255,0.05)",
+                    up="#089981", down="#F23645", accent="#4C7DF0", active="rgba(76,125,240,0.10)", hover="#151920", bg="#0F1217")
+    return dict(ink="#141920", tertiary="#5E6979", quaternary="#6B7482", line="rgba(15,23,42,0.18)", lineFaint="rgba(15,23,42,0.06)",
+                up="#089981", down="#F23645", accent="#2B5FD9", active="rgba(43,95,217,0.07)", hover="#EEF1F5", bg="#FFFFFF")
+
+
+# ── the Board: the script's reading of a whole list at once ────────────────
+@st.cache_data(ttl=600, show_spinner=False, max_entries=400)
+def board_row(ticker: str, inputs: tuple, refresh_n: int) -> dict:
+    return BD.row(load_bars(ticker, "D")[0], P.Inputs(**dict(inputs)))
+
+
+@dialog("Board", width="large")
+def board_dialog():
+    st.html('<span class="board-dialog"></span>')
+    lists = {}
+    if ss.mylist:
+        lists["My list"] = [(m["s"], D.resolve(m["s"])[0], m.get("d") or m["s"]) for m in ss.mylist]
+    for w in D.WATCHLIST:
+        lists.setdefault(w[4], []).append((w[0], w[0], w[3]))
+    known = {w[1] for w in D.WATCHLIST}
+    if rec := [(r, r, r) for r in ss.recent if r not in known]:
+        lists["Recent"] = rec
+    names = list(lists)
+    pick = st.segmented_control("List", names, default=ss.get("board_list") if ss.get("board_list") in names else names[0], key="board_pick",
+                                label_visibility="collapsed") or names[0]
+    ss.board_list = pick
+    items = [(s_, n_, d_, D.resolve(s_)[1]) for s_, n_, d_ in lists[pick]]
+    key = tuple(sorted(ss.inputs.items()))
+    from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
+    ctx = get_script_run_ctx()
+
+    def one(tk):
+        add_script_run_ctx(ctx=ctx)
+        try:
+            return board_row(tk, key, ss.get("refresh_n", 0))
+        except Exception:  # noqa: BLE001 - its row says so; the others show
+            return {"why": "Yahoo has no daily bars for it just now"}
+    with st.spinner(f"Reading {len(items)} charts"):
+        q = load_quotes(tuple(i[3] for i in items))
+        read = list(warm_pool().map(one, [i[3] for i in items]))
+    here = D.resolve(ss.symbol)[1]
+    dec = {w[1]: w[5] for w in D.WATCHLIST}
+    rows = []
+    for (s_, n_, d_, tk), r in zip(items, read):
+        lq, _, pc = q.get(tk, (None, None, None))
+        rows.append(dict(r, open=s_, sym=n_, desc=d_, last=lq, d1=pc, dec=dec.get(tk, 2 if (lq or 0) >= 10 else 4), active=tk == here))
+    tone = dict(activeBg="#121824", warn="#D9A441") if ss.appearance == "Slate" else dict(activeBg="#EFF3FC", warn="#8A6414")
+    got = K.board(rows, {**list_tokens(), **tone}, cap=560, key="board")
+    c1, c2 = st.columns([4, 1], vertical_alignment="center")
+    c1.caption("Read on daily bars with your Settings, by the same script as each one's own chart. A description of where things stand, "
+               "not a ranking of what to buy: the Audit tab says how each reading has done.")
+    cols = {"sym": "symbol", "last": "last", "d1": "1D %", "w1": "1W %", "m1": "1M %", "ytd": "YTD %", "pos": "52-week position %",
+            "trend": "trend", "ladder": "ladder", "risk": "risk", "exp": "exposure %"}
+    c2.download_button("CSV", pd.DataFrame([{v: r.get(k) for k, v in cols.items()} for r in rows]).round(4).to_csv(index=False).encode("utf-8-sig"),
+                       f"board_{pick.lower().replace(' ', '_')}.csv", "text/csv", icon=":material/download:", key="board_csv", on_click="ignore")
+    if got and got.get("nonce") != ss.get("board_nonce") and D.clean_symbol(got.get("symbol")):
+        ss.board_nonce = got["nonce"]
+        ss.symbol = D.clean_symbol(got["symbol"])
+        st.rerun()
 
 
 # ── settings: every input of the script, as the script words it ────────────
@@ -885,6 +956,22 @@ def _find(text: str) -> bool:
     return bool(D.clean_symbol(text))
 
 
+def _address_is(symbol: str, tf: str) -> None:
+    """The browser's address already names this chart (Back or Forward put it there). The run still holds the address it had
+    before, and writing the difference would add a new entry to the history, so the next Back would go nowhere.
+    Streamlit has no public call for it (1.52.2, which this app pins); without it, only that second Back is lost."""
+    try:
+        from urllib.parse import urlencode
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+        ctx = get_script_run_ctx()
+        with ctx.session_state.query_params() as qp:
+            qp.set_with_no_forward_msg("symbol", symbol)
+            qp.set_with_no_forward_msg("tf", tf)
+        ctx.query_string = urlencode({"symbol": symbol, "tf": tf})
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _on_bridge(msg: dict) -> None:
     """An envelope from the bridge: the hello until handled, the keys changed since, and the charts' requests - all
     that is unacknowledged, so handling one twice is harmless (requests are numbered and done once)."""
@@ -916,6 +1003,11 @@ def _on_bridge(msg: dict) -> None:
                 again = True
         elif c.get("cmd") == "open" and D.clean_symbol(c.get("symbol")):
             ss.symbol, again = D.clean_symbol(c["symbol"]), True
+        elif c.get("cmd") == "goto" and D.clean_symbol(c.get("symbol")):      # the browser's Back and Forward
+            ss.symbol = D.clean_symbol(c["symbol"])
+            ss.tf = c["tf"] if c.get("tf") in D.TIMEFRAMES else ss.tf
+            _address_is(ss.symbol, ss.tf)
+            again = True
         elif c.get("cmd") == "find":
             again = _find(str(c.get("q") or "")) or again
         elif c.get("cmd") == "refresh":              # the chart asks, while its market is open and nobody is at work on it
@@ -1336,6 +1428,9 @@ try:
     avail = load_avail(ticker)
 except Exception:
     avail = {k: "" for k in INTERVALS}          # cannot tell: let the bars request decide
+if all(avail.get(k) for k in INTERVALS):         # not one interval, D among them: Yahoo did not answer, which says nothing of the symbol
+    load_avail.clear(ticker)
+    avail = {k: "" for k in INTERVALS}
 if all(avail.values()):
     other = typed(ss.symbol)             # a link or a saved layout can hold a plain name: RELIANCE is NSE:RELIANCE
     if other and D.resolve(other)[1] != ticker:
@@ -1420,6 +1515,8 @@ with st.container(key="toolbar"):
                              on_change=_set_volume)
     with tcols[5]:
         with st.container(horizontal=True, gap="small", key="tb_actions"):
+            if st.button("", icon=":material/table_rows:", key="tb_board", help="Board: the script's reading of a whole list at once"):
+                board_dialog()
             if st.button("", icon=":material/compare_arrows:", key="tb_compare",
                          help="Compare: draw other symbols on this chart" + (f" ({len(ss.compare)} now)" if ss.compare else "")):
                 compare_dialog()
@@ -1464,6 +1561,8 @@ except Exception as exc:  # network, or Yahoo refusing the request
 
 if df is None or len(df) < 30:
     n_got = 0 if df is None else len(df)
+    if not err and not n_got and not load_quotes(("^NSEI", "^GSPC", "BTC-USD")):     # an empty answer to everything is no answer
+        err = "it answers nothing just now, for any symbol"
     if ss.tf != "D" and not err:
         # Too few bars on this interval (a short intraday history): fall back to the daily chart, and say so.
         notify(f"{name} has {n_got} bars on {ss.tf} at Yahoo; the script needs 30. Showing D.", "warn")
@@ -1480,7 +1579,7 @@ if df is None or len(df) < 30:
                       status=("No data", "danger"))
     with st.container(key="nodata"):
         st.markdown(f'<div class="notice notice-error"><b>No chart for {H.escape(name)} on {ss.tf}.</b> '
-                    + (f"Yahoo could not be reached or refused the request ({H.escape(err[:160])}). " if err else
+                    + (f"Yahoo could not be reached or refused the request ({H.escape(err[:160])}), and no copy of this chart is saved. " if err else
                        (f"Yahoo has no data for {H.escape(ss.symbol)}. " if n_got == 0 else f"Yahoo returned {n_got} bars; the script needs 30. ")
                        + f"{H.escape(D.hint(ss.symbol))} ")
                     + "Yahoo serves 1m for 7 days, 5m-30m for 60 days and 1h for 730 days.</div>", unsafe_allow_html=True)
@@ -1571,12 +1670,6 @@ def shown(i: int) -> tuple[str, str]:
     return ss.symbol if ss.sync["symbol"] else ss.panes[i]["s"], ss.tf if ss.sync["interval"] else ss.panes[i]["tf"]
 
 
-@st.cache_resource(show_spinner=False)
-def warm_pool():
-    from concurrent.futures import ThreadPoolExecutor
-    return ThreadPoolExecutor(6, thread_name_prefix="anumaan-panes")
-
-
 def _warm(tk: str, tfk: str, age: int | None) -> None:
     try:
         d_, _ = load_bars(tk, tfk)
@@ -1640,6 +1733,7 @@ except Exception:
     is_open = None
 try:
     as_of = pd.Timestamp(meta["regularMarketTime"]).tz_convert(tz)
+    as_of = None if pd.isna(as_of) else as_of           # a chart from the saved history has no quote time
 except Exception:
     as_of = None
 as_of_txt = "" if as_of is None else as_of.strftime("%d %b %H:%M %Z") if as_of.date() != now.date() else as_of.strftime("%H:%M %Z")
@@ -1788,10 +1882,13 @@ with left:
         else:
             # The grid: columns of one or two charts; a column of two splits the frame's height, less the gap between them.
             half = (CHART_H + 2 - GAP) // 2 - 2
+            tall, short = "var(--chart-h)", f"calc((var(--chart-h) + {2 - GAP}px) / 2 - 2px)"
             spec = LAYOUTS[ss.layout][2]
-            heights = {i: (CHART_H if len(c_) == 1 else half) for c_ in spec for i in c_}
+            heights = {i: (tall if len(c_) == 1 else short) for c_ in spec for i in c_}
+            stacked = any(len(c_) > 1 for c_ in spec)       # two charts in one column need more height than one
             # each chart's height, which the page sets on its frame (tablets and phones stack them at their own height)
-            st.html("<style>" + "".join(f".st-key-chartgrid .st-key-pane{i} iframe{{height:{h}px}}" for i, h in heights.items()) +
+            st.html("<style>" + (":root{--chart-h:clamp(740px,calc(100dvh - 217px),1100px)}" if stacked else "") +
+                    "".join(f".st-key-chartgrid .st-key-pane{i} iframe{{height:{h}}}" for i, h in heights.items()) +
                     f'</style><i id="an-pane" data-i="{ss.active}" hidden></i>')
             for col, idxs in zip(st.columns(len(spec), gap="small"), spec):
                 with col:
@@ -1814,7 +1911,7 @@ with rail:
         """The watchlist, on its own clock: its quotes each minute, which the charts' last bars follow."""
         q = load_quotes(tickers)
         unquoted = sum(tk not in q for tk in tickers)
-        with K.panel("watch", "Watchlist", meta="1D change · click to open" + (" · quotes unavailable" if unquoted == len(tickers) else f" · {unquoted} unquoted" if unquoted else "")):
+        with K.panel("watch", "Watchlist", meta="quotes unavailable" if unquoted == len(tickers) else f"1D change · {unquoted} unquoted" if unquoted else "1D change · click to open"):
             info = {w[1]: w for w in D.WATCHLIST}
             wrows = []
             for m in mine:                       # My list first, under its own names, each with its remove button
@@ -1827,11 +1924,7 @@ with rail:
                 w = info.get(tk, (tk, tk, "", tk, "Recent", 2 if (lastq or 0) >= 10 else 4))
                 wrows.append(dict(t=tk, sym=w[0], desc=w[3], last=lastq, chg=chg, pct=pct, dec=w[5], section=w[4], active=(tk == ticker)))
             if wrows:                                # with no quotes at all the list still opens symbols
-                wt = (dict(ink="#E6EAF1", tertiary="#8B95A6", quaternary="#737D8E", line="rgba(255,255,255,0.13)", lineFaint="rgba(255,255,255,0.05)",
-                           up="#089981", down="#F23645", accent="#4C7DF0", active="rgba(76,125,240,0.10)", hover="#151920", bg="#0F1217") if dark_app else
-                      dict(ink="#141920", tertiary="#5E6979", quaternary="#6B7482", line="rgba(15,23,42,0.18)", lineFaint="rgba(15,23,42,0.06)",
-                           up="#089981", down="#F23645", accent="#2B5FD9", active="rgba(43,95,217,0.07)", hover="#EEF1F5", bg="#FFFFFF"))
-                clicked = K.watchlist(wrows, wt, cap=WATCH_H, key="watchlist", mylist=ss.mylist, folded_first=D.FOLDED_AT_FIRST, sess=ss.sess)
+                clicked = K.watchlist(wrows, list_tokens(), cap=WATCH_H, key="watchlist", mylist=ss.mylist, folded_first=D.FOLDED_AT_FIRST, sess=ss.sess)
                 if clicked and clicked.get("nonce") != ss.get("watch_nonce"):
                     ss.watch_nonce = clicked.get("nonce")
                     kind_ = clicked.get("kind", "open")

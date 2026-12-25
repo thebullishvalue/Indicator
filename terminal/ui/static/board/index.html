@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Board</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  #box { overflow: auto; scrollbar-width: thin; max-height: 100vh; }
+  table { width: 100%; min-width: 860px; border-collapse: collapse; font: 11px/1.2 'JetBrains Mono', ui-monospace, monospace; }
+  th { font: 600 9px/1 'JetBrains Mono', monospace; letter-spacing: .1em; text-transform: uppercase; text-align: right; padding: 0; position: sticky; top: 0; z-index: 2; white-space: nowrap; }
+  th button { all: unset; box-sizing: border-box; width: 100%; padding: 10px 8px; cursor: pointer; } th button:focus-visible { box-shadow: inset 0 0 0 1px var(--acc); }
+  td { padding: 7px 8px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  th.l, td.l { text-align: left; }
+  th:first-child, td:first-child { position: sticky; left: 0; z-index: 1; text-align: left; } th:first-child { z-index: 3; }
+  tr.row { cursor: pointer; } tr.row:focus { outline: none; } tr.row:focus-visible td { box-shadow: inset 0 1px 0 var(--acc), inset 0 -1px 0 var(--acc); }
+  .sym { display: block; font: 600 12px/1.2 Inter, system-ui, sans-serif; }
+  .desc { display: block; font-size: 10px; margin-top: 2px; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+  .rg { display: inline-block; position: relative; width: 74px; height: 4px; border-radius: 2px; vertical-align: middle; }
+  .rg i { position: absolute; top: -3px; width: 2px; height: 10px; border-radius: 1px; }
+</style></head>
+<body><div id="box"><table><thead><tr id="h"></tr></thead><tbody id="b"></tbody></table></div>
+<script>
+  // The Board: one row an instrument, sorted by any column, a click opens it. A Streamlit component in plain JavaScript.
+  const send = (type, data) => window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, data), '*');
+  const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (x, d) => Number(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }).replace('-', '\u2212');
+  const sg = (x, d) => { const s = num(Math.abs(x), d); return (/[1-9]/.test(s) ? (x > 0 ? '+' : '\u2212') : '') + s; };
+  const COLS = [
+    { k: 'sym', n: 'Symbol', t: 'Sort by symbol' }, { k: 'last', n: 'Last', t: 'Last price' },
+    { k: 'd1', n: '1D', t: 'Change today', p: 1 }, { k: 'w1', n: '1W', t: 'Change over a week', p: 1 }, { k: 'm1', n: '1M', t: 'Change over a month', p: 1 }, { k: 'ytd', n: 'YTD', t: 'Change this year', p: 1 },
+    { k: 'pos', n: '52-week', t: 'Where the price stands between its 52-week low and high' },
+    { k: 'trend', n: 'Trend', t: 'The trend, in standard moves', w: 1 }, { k: 'ladder', n: 'Ladder', t: 'How many of the four horizons are beyond their bands', w: 1 },
+    { k: 'risk', n: 'Risk', t: 'Where risk stands in its last 500 bars, and whether it is moving', w: 1 }, { k: 'exp', n: 'Exposure', t: 'The share of a full position the script would carry' }];
+  let a = null, tk = {}, sort = null;
+  const val = (r, c) => (c.w ? r[c.k + 'N'] : r[c.k]);
+  function draw() {
+    const h = document.getElementById('h'), b = document.getElementById('b'), held = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.k;
+    h.innerHTML = COLS.map(c => `<th class="${c.w ? 'l' : ''}" style="background:${tk.bg};color:${tk.tertiary};border-bottom:1px solid ${tk.line}" aria-sort="${sort && sort.k === c.k ? (sort.d > 0 ? 'ascending' : 'descending') : 'none'}"><button data-k="${c.k}" title="${esc(c.t)}">${c.n}${sort && sort.k === c.k ? (sort.d > 0 ? ' \u2191' : ' \u2193') : ''}</button></th>`).join('');
+    h.querySelectorAll('button').forEach(x => { x.onclick = () => { const k = x.dataset.k, f = k === 'sym' ? 1 : -1; sort = !sort || sort.k !== k ? { k, d: f } : sort.d === f ? { k, d: -f } : null; draw(); }; if (x.dataset.k === held) x.focus(); });
+    let rows = a.rows.slice();
+    if (sort) { const c = COLS.find(x => x.k === sort.k), no = (v) => v === null || v === undefined; rows.sort((x, y) => { const p = val(x, c), q = val(y, c); return no(p) - no(q) || (no(p) ? 0 : (sort.k === 'sym' ? String(p).localeCompare(String(q)) : p - q) * sort.d); }); }
+    const tone = (t) => ({ up: tk.up, down: tk.down, warn: tk.warn }[t] || tk.ink);
+    b.innerHTML = rows.map((r, i) => `<tr class="row" tabindex="0" data-i="${a.rows.indexOf(r)}" aria-label="Open ${esc(r.sym)}">` + COLS.map(c => {
+      const v = r[c.k], bg = `background:${r.active ? tk.activeBg : tk.bg};border-bottom:1px solid ${tk.lineFaint};`;
+      if (c.k === 'sym') return `<td style="${bg}color:${tk.ink}"><span class="sym">${esc(r.sym)}</span><span class="desc" style="color:${tk.tertiary}">${esc(r.desc)}</span></td>`;
+      if (v === null || v === undefined) return `<td class="${c.w ? 'l' : ''}" style="${bg}color:${tk.tertiary}"${r.why ? ` title="${esc(r.why)}"` : ''}>—</td>`;
+      if (c.k === 'last') return `<td style="${bg}color:${tk.ink}">${num(v, r.dec)}</td>`;
+      if (c.p) { const s = sg(v, 2); return `<td style="${bg}color:${s[0] === '+' ? tk.up : s[0] === '\u2212' ? tk.down : tk.tertiary}">${s}%</td>`; }
+      if (c.k === 'pos') return `<td style="${bg}" title="${Math.round(v)}% of the way from the 52-week low to the high"><span class="rg" style="background:${tk.line}"><i style="left:${(v / 100 * 72).toFixed(1)}px;background:${tk.ink}"></i></span></td>`;
+      if (c.k === 'exp') return `<td style="${bg}color:${tk.ink}">${num(v, 0)}%</td>`;
+      return `<td class="l" style="${bg}color:${tone(r[c.k + 'C'])}">${esc(v)}</td>`;
+    }).join('') + '</tr>').join('');
+    b.querySelectorAll('tr').forEach(tr => {
+      const go = () => { const r = a.rows[+tr.dataset.i]; tr.querySelectorAll('td').forEach(d => { d.style.background = tk.activeBg; }); send('streamlit:setComponentValue', { value: { symbol: r.open, nonce: Date.now() + Math.random() }, dataType: 'json' }); };
+      tr.onclick = go;
+      tr.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } const n = ev.key === 'ArrowDown' ? tr.nextElementSibling : ev.key === 'ArrowUp' ? tr.previousElementSibling : null; if (n) { ev.preventDefault(); n.focus(); } };
+    });
+  }
+  window.addEventListener('message', (ev) => {
+    if (ev.source !== window.parent || !ev.data || ev.data.type !== 'streamlit:render') return;
+    a = ev.data.args; tk = a.tokens; document.documentElement.style.setProperty('--acc', tk.accent);
+    draw();
+    send('streamlit:setFrameHeight', { height: Math.min(a.cap, document.querySelector('table').offsetHeight + 14) });
+  });
+  send('streamlit:componentReady', { apiVersion: 1 });
+</script></body></html>

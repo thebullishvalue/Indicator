@@ -16,7 +16,8 @@ streamlit run terminal/app.py
 | Area | What it is |
 |---|---|
 | **Command bar** | The instrument, its last price and its change on the previous session's close (on every interval, as a terminal shows it), the exchange, interval, bars calculated (at most 5,000, as `calc_bars_count`), the last bar's time, when Yahoo last priced it (As of), where the profile's intrabars came from, and whether the market is open |
-| **Toolbar** | Three groups: what you are looking at (the symbol box, which opens the **search**: see *Search and keys*; at its right end, Yahoo's own search with its filters; and the interval, 1m 5m 15m 30m 1h 4h D W M), how it is drawn (the Anumaan pane, Surprise or Proof, and volume), and the app's own controls: **compare**, **chart layout**, **alerts**, the **workspace**, **add to My list**, refresh, **Settings** and Paper / Slate. Intervals Yahoo has no bars for on this symbol are dimmed and struck through |
+| **Toolbar** | Three groups: what you are looking at (the symbol box, which opens the **search**: see *Search and keys*; at its right end, Yahoo's own search with its filters; and the interval, 1m 5m 15m 30m 1h 4h D W M), how it is drawn (the Anumaan pane, Surprise or Proof, and volume), and the app's own controls: the **Board**, **compare**, **chart layout**, **alerts**, the **workspace**, **add to My list**, refresh, **Settings** and Paper / Slate. Intervals Yahoo has no bars for on this symbol are dimmed and struck through |
+| **Board** | A whole list at once (My list, or a section of the watchlist): last price, 1D, 1W, 1M and YTD, the place in the 52-week range, and the script's trend, ladder, risk and exposure on daily bars, the same as on each one's own chart. Sort by any column, click a row to open it, download as CSV |
 | **Chart strip** | Above the chart: the chart type (candles, hollow candles, bars, Heikin Ashi, line, area), **Indicators**, **Range** (how much of the chart is in view: 1D 5D 1M 3M 6M YTD 1Y 5Y All, or go to a date; the interval itself is chosen only in the toolbar), **Replay**, **Measure** (the change, bars, time and volume between two points), and on the right a snapshot (PNG) and full screen |
 | **Drawing rail** | Down the chart's left edge: the cursor, then trend line, ray, parallel channel, horizontal line, horizontal ray, vertical line, rectangle, Fibonacci retracement, long and short position, measure and text; below them the magnet, hide drawings, undo and remove all |
 | **Chart layout** | One chart, two side by side, two stacked, three (one large, two beside it) or four. Each chart has its own symbol and interval and runs the whole script; click one to make it the **active** chart (outlined in the accent): the toolbar, the watchlist, the command bar and the bottom panel follow it. Sync between charts: the crosshair (on by default: every chart shows the same date), the date range (scroll or zoom one, the others follow; the active chart sets it on opening), the symbol (every chart on the active symbol, each on its own interval: one symbol across timeframes) and the interval |
@@ -211,6 +212,7 @@ What it does not know, Yahoo's search finds. A plain name works in a link and in
 | Key | Does |
 |---|---|
 | A letter, a digit, `/` | Search |
+| The browser's Back and Forward | The chart before, the chart after |
 | Alt+↓, Alt+↑ | The next, the previous row of the watchlist |
 | Alt+L, Alt+R, Alt+G | Logarithmic scale, reset the view, go to a date |
 | `?` | Every key, the drawing tools' and the replay's included |
