@@ -220,7 +220,7 @@ def html(p: dict, tokens: dict, title: dict, height: int = 796, ws: dict | None 
     # A note, a symbol or a workspace's value can hold "</script>": inside the page's script it is written as an escape.
     data = data.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     root = (f":root{{--axis:{tokens['axis']};--ink:{tokens['ink']};--mono:{tokens['monoFont']};--sans:{tokens['font']};"
-            f"--panel:{tokens['panel']};--panel-edge:{tokens['panelEdge']};--accent:{tokens['accent']};"
+            f"--panel:{tokens['panel']};--panel-edge:{tokens['panelEdge']};--accent:{tokens['accent']};--accent-ink:{tokens['accentInk']};"
             f"--accent-fill:{tokens['accentFill']};--hover:{tokens['hover']};--menu-bg:{tokens['menuBg']};--bg:{tokens['bg']};"
             f"--border:{tokens['border']};}}"
             f" body{{background:{tokens['bg']};}}")
@@ -262,16 +262,18 @@ def tokens(dark: bool) -> dict:
     """The chart's colours: the design system's Graphite / Paper surfaces, with TradingView's candle colours."""
     if dark:
         return dict(bg="#0F1217", grid="rgba(255,255,255,0.045)", axis="#8B95A6", ink="#E6EAF1", border="rgba(255,255,255,0.08)",
-                    crosshair="#737D8E", crosshairLabel="#2A303B", separator="#232833", separatorHover="rgba(76,125,240,0.25)",
+                    crosshair="#7A8496", crosshairLabel="#2A303B", separator="#232833", separatorHover="rgba(76,125,240,0.25)",
                     candle_up="#089981", candle_down="#F23645", candleUp="#089981", candleDown="#F23645",
+                    textUp="#089981", textDown="#F23645",
                     vol_up="rgba(8,153,129,0.45)", vol_down="rgba(242,54,69,0.45)", watermark="rgba(230,234,241,0.045)",
                     panel="rgba(13,18,21,0.92)", panelEdge="rgba(255,255,255,0.10)",
-                    accent="#4C7DF0", accentFill="rgba(76,125,240,0.14)", hover="rgba(255,255,255,0.06)", menuBg="#161A21",
+                    accent="#4C7DF0", accentInk="#7199F6", accentFill="rgba(76,125,240,0.14)", hover="rgba(255,255,255,0.06)", menuBg="#161A21",
                     font="Inter, -apple-system, 'Segoe UI', system-ui, sans-serif", monoFont="'JetBrains Mono', ui-monospace, Menlo, monospace")
     return dict(bg="#FFFFFF", grid="rgba(15,23,42,0.055)", axis="#5E6979", ink="#141920", border="rgba(15,23,42,0.12)",
-                crosshair="#6B7482", crosshairLabel="#3D4756", separator="#DCE1E8", separatorHover="rgba(43,95,217,0.25)",
+                crosshair="#646D7B", crosshairLabel="#3D4756", separator="#DCE1E8", separatorHover="rgba(43,95,217,0.25)",
                 candle_up="#089981", candle_down="#F23645", candleUp="#089981", candleDown="#F23645",
+                textUp="#0F7A54", textDown="#C0392F",
                 vol_up="rgba(8,153,129,0.40)", vol_down="rgba(242,54,69,0.40)", watermark="rgba(20,25,32,0.05)",
                 panel="rgba(255,255,255,0.94)", panelEdge="rgba(15,23,42,0.12)",
-                accent="#2B5FD9", accentFill="rgba(43,95,217,0.10)", hover="rgba(15,23,42,0.05)", menuBg="#FFFFFF",
+                accent="#2B5FD9", accentInk="#2B5FD9", accentFill="rgba(43,95,217,0.10)", hover="rgba(15,23,42,0.05)", menuBg="#FFFFFF",
                 font="Inter, -apple-system, 'Segoe UI', system-ui, sans-serif", monoFont="'JetBrains Mono', ui-monospace, Menlo, monospace")

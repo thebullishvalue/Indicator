@@ -189,6 +189,7 @@ def flush_notes() -> None:
 
 
 theme.inject_css("light" if ss.appearance == "Paper" else "dark")
+theme.turn_guard()
 
 
 # ── the data store: workspaces and last-good copies, on this server's disk and in a private repository ──
@@ -462,9 +463,9 @@ def list_tokens() -> dict:
     """The colours the watchlist and the Board draw with, in the page's appearance: up and down are theme.css's --long and
     --short, as in the header and the tabs. The candles' brighter pair is under 4.5:1 as text on white."""
     if ss.appearance == "Slate":
-        return dict(ink="#E6EAF1", tertiary="#8B95A6", quaternary="#737D8E", line="rgba(255,255,255,0.13)", lineFaint="rgba(255,255,255,0.05)",
+        return dict(ink="#E6EAF1", tertiary="#8B95A6", quaternary="#7A8496", line="rgba(255,255,255,0.13)", lineFaint="rgba(255,255,255,0.05)",
                     up="#2CA36B", down="#DD5A5A", accent="#4C7DF0", active="rgba(76,125,240,0.10)", hover="#151920", bg="#0F1217")
-    return dict(ink="#141920", tertiary="#5E6979", quaternary="#6B7482", line="rgba(15,23,42,0.18)", lineFaint="rgba(15,23,42,0.06)",
+    return dict(ink="#141920", tertiary="#5E6979", quaternary="#646D7B", line="rgba(15,23,42,0.18)", lineFaint="rgba(15,23,42,0.06)",
                 up="#0F7A54", down="#C0392F", accent="#2B5FD9", active="rgba(43,95,217,0.07)", hover="#EEF1F5", bg="#FFFFFF")
 
 

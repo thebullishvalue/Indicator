@@ -12,7 +12,7 @@ from pathlib import Path
 import streamlit as st
 
 HERE = Path(__file__).parent
-VERSION = "1.19.0"
+VERSION = "1.20.0"
 PRODUCT = "Anumaan"
 
 LIGHT_TOKENS = """
@@ -37,10 +37,10 @@ LIGHT_TOKENS = """
     --ink:           #141920;   /* 17.7:1 on white */
     --ink-secondary: #3D4756;   /*  9.4:1 */
     --ink-tertiary:  #5E6979;   /*  5.6:1 */
-    --ink-quaternary:#6B7482;   /*  4.6:1 */
+    --ink-quaternary:#646D7B;   /*  4.6:1 */
     --spike: rgba(90, 100, 114, 0.45);
 
-    --accent:        #2B5FD9;   /* 5.6:1 */
+    --accent:        #2B5FD9; --accent-solid: #2B5FD9; --accent-ink: #2B5FD9;   /* 5.6:1 */
     --long:          #0F7A54;   /* 5.3:1 */
     --short:         #C0392F;   /* 5.4:1 */
     --caution:       #96660F;   /* 5.0:1 */
@@ -158,6 +158,44 @@ input::placeholder, textarea::placeholder { color: var(--ink-quaternary) !import
 [data-testid="stMain"], [data-testid="stSidebar"] { color: var(--ink); }
 .stMarkdown, .stMarkdown p, .stMarkdown li { color: var(--ink-secondary); }
 """
+
+
+# ── Turn guard ───────────────────────────────────────────────────────────────
+# Safari on an iPad sometimes keeps the zoom, or the sideways scroll, of the way it was
+# held: turned to landscape, the page stays as wide as portrait was and the rest is blank.
+# After a turn this asks it to measure again: the viewport line is rewritten (and put
+# back), any sideways scroll is undone, and charts are told that the width changed. It acts
+# on this page and, where the host lets it, on the page that frames it. Touch screens
+# only. The width watched is the page's, which a pinch does not change, so nobody's zoom is undone.
+_TURN_GUARD_JS = (  # no double quotes: it is embedded in one below
+    "(function(){if(window.__turnGuard)return;window.__turnGuard=true;"
+    "if(!window.matchMedia('(pointer: coarse)').matches)return;"
+    "var wide=function(){return document.documentElement.clientWidth;},last=wide(),busy=false,docs=[document];"
+    "try{if(window.top!==window&&window.top.document)docs.push(window.top.document);}catch(e){}"
+    "function settle(){busy=true;docs.forEach(function(d){try{"
+    "var m=d.querySelector('meta[name=viewport]');if(m){var c=m.getAttribute('data-was')||m.content;"
+    "m.setAttribute('data-was',c);m.content='width=device-width, initial-scale=1, maximum-scale=1';"
+    "setTimeout(function(){m.content=c;},120);}"
+    "var s=d.scrollingElement;if(s&&s.scrollLeft)s.scrollLeft=0;}catch(e){}});"
+    "last=wide();window.dispatchEvent(new Event('resize'));setTimeout(function(){busy=false;},200);}"
+    "function turned(){[150,700].forEach(function(t){setTimeout(settle,t);});}"
+    "var q=window.matchMedia('(orientation: landscape)');"
+    "if(q.addEventListener)q.addEventListener('change',turned);else window.addEventListener('orientationchange',turned);"
+    "if(window.visualViewport)window.visualViewport.addEventListener('resize',function(){"
+    "if(!busy&&Math.abs(wide()-last)>80){last=wide();settle();}});})();"
+)
+
+
+def turn_guard() -> None:
+    """Puts the guard on the page once; the frame that carries it takes no room."""
+    from streamlit.components.v1 import html as _html
+
+    _html(
+        "<script>/* sidebar-popover-guard: lifted out of the layout */(function(){try{var d=window.parent.document;"
+        "if(d.getElementById('turn-guard'))return;var s=d.createElement('script');s.id='turn-guard';"
+        's.textContent="' + _TURN_GUARD_JS + '";d.head.appendChild(s);}catch(e){}})();</script>',
+        height=0,
+    )
 
 
 def inject_css(theme: str = "dark") -> None:

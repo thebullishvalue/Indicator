@@ -154,14 +154,14 @@ html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px 
 /* ── Notices: the chart's data conditions, under the chrome ─────────────── */
 .st-key-notices [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
 .notices { display: flex; flex-direction: column; gap: 6px; }
-.notice { display: flex; align-items: flex-start; gap: 9px; padding: 8px 12px; border: 1px solid var(--line); border-left-width: 3px;
+.notice { display: flex; align-items: flex-start; gap: 9px; padding: 8px 12px; border: 1px solid var(--line);
   border-radius: var(--r-md, 6px); background: var(--surface-1); font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.45;
   color: var(--ink-secondary, var(--ink)); }
 .notice svg { flex: none; margin-top: 1px; }
 .notice b { color: var(--ink); font-weight: 600; }
-.notice-info  { border-left-color: var(--system); }  .notice-info svg  { color: var(--system); }
-.notice-warn  { border-left-color: var(--caution); background: var(--caution-fill); } .notice-warn svg { color: var(--caution); }
-.notice-error { border-left-color: var(--short); background: var(--short-fill); }    .notice-error svg { color: var(--short); }
+.notice-info  { background: color-mix(in srgb, var(--system) 8%, var(--surface-1)); }  .notice-info svg  { color: var(--system); }
+.notice-warn  { background: color-mix(in srgb, var(--caution) 8%, var(--surface-1)); } .notice-warn svg { color: var(--caution); }
+.notice-error { background: color-mix(in srgb, var(--short) 8%, var(--surface-1)); }    .notice-error svg { color: var(--short); }
 .st-key-nodata { gap: 12px !important; }
 
 /* ── Workspace: the chart and the rail ──────────────────────────────────── */
@@ -277,7 +277,7 @@ body:has(#an-pane[data-i="3"]) .st-key-chartgrid .st-key-pane3 {
 .panel-hdr .ph-help:hover { color: var(--ink); }
 
 /* notes under a panel's body, and the page footer */
-.t-note { font-size: var(--fs-xs); color: var(--ink-tertiary); line-height: 1.55; padding: 10px 16px 12px; border-top: 1px solid var(--line-faint); }
+.t-note { font-family: var(--sans); font-size: var(--fs-xs); color: var(--ink-tertiary); line-height: 1.55; padding: 10px 16px 12px; border-top: 1px solid var(--line-faint); }
 .t-foot { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: var(--fs-3xs);
   letter-spacing: 0.06em; color: var(--ink-quaternary); }
 .t-foot a { color: var(--ink-tertiary); }
@@ -515,9 +515,9 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
   [data-testid="stTabs"] [data-baseweb="tab-list"] { overflow-x: auto; scrollbar-width: none; }
   .t-table th, .t-table td { padding-left: 10px; padding-right: 10px; }
   .panel-hdr .ph-context { display: none; }            /* a phone keeps the title and the (i) */
-  /* headline cards two to a row; an odd last card takes the row */
+  /* headline cards two to a row; with an odd number the first takes the row, so none is left alone */
   [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px !important; }
-  [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
   [data-baseweb="tab-panel"] [data-testid="stVerticalBlock"] { gap: 10px !important; }
 }
 
@@ -608,7 +608,7 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
 .t-news .nw-t a { color: var(--ink); text-decoration: none; }
 .t-news .nw-t a:hover { color: var(--accent); text-decoration: underline; }
 .t-news .nw-m { margin-top: 4px; font: 500 var(--fs-xs)/1.3 var(--mono); color: var(--ink-tertiary); }
-.t-news .nw-s { margin-top: 6px; font-size: var(--fs-xs); line-height: 1.5; color: var(--ink-secondary);
+.t-news .nw-s { margin-top: 6px; font-family: var(--sans); font-size: var(--fs-xs); line-height: 1.5; color: var(--ink-secondary);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Data: the downloads sit inside the panel's padding */
