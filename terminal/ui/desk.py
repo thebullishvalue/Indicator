@@ -19,7 +19,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ui import components as K
-from ui.panels import _TOK, _big, _chart, _fig, _na, _px, _sg, _signed_pct, _unsigned_zero
+from ui.panels import _TOK, _big, _chart, _fig, _na, _px, _sg, _signed_pct, _unsigned_zero, since
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -319,13 +319,13 @@ def risk(daily: pd.DataFrame, bench: pd.DataFrame | None, bench_name: str, other
                 oc = _closes(odf)
                 ro = np.log(oc).diff().dropna()
                 b_, c_, n_ = _beta_corr(c, oc)
-                o1 = oc[oc.index > oc.index[-1] - pd.Timedelta(days=365)]
+                o1 = since(oc, oc.index[-1] - pd.DateOffset(years=1))
                 rows.append({"Against": nm, "Beta": "—" if _na(b_) else f"{b_:.2f}", "Correlation": "—" if _na(c_) else f"{c_:.2f}",
-                             "Its 1Y": _signed_pct(float(o1.iloc[-1] / o1.iloc[0] - 1)) if len(o1) > 2 else "—",
+                             "Its 1Y": "—" if o1 is None else _signed_pct(o1),
                              "Its vol": _pc(float(ro.iloc[-int(_bpy(oc)):].std() * math.sqrt(_bpy(oc)))), "Weeks": f"{n_:,}"})
-            c1 = c[c.index > c.index[-1] - pd.Timedelta(days=365)]
+            c1 = since(c, c.index[-1] - pd.DateOffset(years=1))
             rows.insert(0, {"Against": f"{name} itself", "Beta": "1.00", "Correlation": "1.00",
-                            "Its 1Y": _signed_pct(float(c1.iloc[-1] / c1.iloc[0] - 1)) if len(c1) > 2 else "—", "Its vol": _pc(vol(y1)), "Weeks": "—"})
+                            "Its 1Y": "—" if c1 is None else _signed_pct(c1), "Its vol": _pc(vol(y1)), "Weeks": "—"})
             K.table(pd.DataFrame(rows), align_left=("Against",), tone={"Its 1Y": _tone_sign(tok)})
     _seasonality(c, tok)
 
@@ -376,6 +376,15 @@ def _ago(ts) -> str:
     return f"{int(s // 60)}m ago" if s < 3600 else f"{int(s // 3600)}h ago" if s < 86400 else f"{int(s // 86400)}d ago" if s < 7 * 86400 else ts.strftime("%d %b %Y")
 
 
+def earnings_dates(earnings: pd.DataFrame | None) -> tuple:
+    """The next results' date and the last one's (UTC); None for one that is not known."""
+    if earnings is None or earnings.empty:
+        return None, None
+    now = pd.Timestamp.now(tz="UTC")
+    idx = [pd.Timestamp(t).tz_convert("UTC") if pd.Timestamp(t).tzinfo else pd.Timestamp(t).tz_localize("UTC") for t in earnings.index]
+    return min((t for t in idx if t > now), default=None), max((t for t in idx if t <= now), default=None)
+
+
 def _due(when, now) -> str:
     """How far off a date is, in calendar days in India: "today", "tomorrow", "in 29 days"."""
     ist = "Asia/Kolkata"
@@ -403,12 +412,7 @@ def news(items: list | None, actions: dict | None, earnings: pd.DataFrame | None
                 st.markdown(f'<div class="t-news">{"".join(html)}</div>', unsafe_allow_html=True)
     with right:
         now = pd.Timestamp.now(tz="UTC")
-        nxt, prev = None, None
-        if earnings is not None and not earnings.empty:
-            idx = [pd.Timestamp(t).tz_convert("UTC") if pd.Timestamp(t).tzinfo else pd.Timestamp(t).tz_localize("UTC") for t in earnings.index]
-            fut = sorted(t for t in idx if t > now)
-            past = sorted(t for t in idx if t <= now)
-            nxt, prev = (fut[0] if fut else None), (past[-1] if past else None)
+        nxt, prev = earnings_dates(earnings)
         dv = (actions or {}).get("dividends")
         sp = (actions or {}).get("splits")
         with K.panel("cal", "Calendar", context="what is due, and what was paid"):

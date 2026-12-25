@@ -1,4 +1,4 @@
-# The search's list of NSE shares and funds, renewed from NSE every Saturday morning (IST), while the markets are closed.
+# The search's list of NSE shares and funds, and NSE's futures lots, renewed from NSE every Saturday morning (IST), while the markets are closed.
 # It commits only when the list changed and the tests pass; a commit makes Streamlit Cloud redeploy the terminal.
 # On any branch but main it is a dry run: everything except the commit.
 name: NSE symbols
@@ -38,12 +38,12 @@ jobs:
       - run: python -m pytest -q
       - name: Commit the list if it changed
         run: |
-          list=ui/static/bridge/symbols.json
-          if git diff --quiet -- "$list"; then echo "No change." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          list=(ui/static/bridge/symbols.json engine/lots.json)
+          if git diff --quiet -- "${list[@]}"; then echo "No change." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           if [ "$GITHUB_REF" != refs/heads/main ]; then echo "Changed; not committed outside main." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Renew NSE's list of shares and funds" -- "$list"
+          git commit -m "Renew NSE's list of shares, funds and futures lots" -- "${list[@]}"
           for i in 1 2 3; do
             git pull --rebase origin main && git push origin HEAD:main && exit 0
             sleep 10

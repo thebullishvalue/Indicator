@@ -255,6 +255,10 @@ html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px 
 
 /* controls inside a panel sit on its 16px inset */
 .st-key-sizeinputs, .st-key-eventfilter { padding: 12px 16px 8px !important; }
+.st-key-ticketact { padding: 8px 16px 12px !important; }
+.st-key-reachin { padding: 12px 16px 8px !important; max-width: 260px; }
+.st-key-panel-events .t-table { max-height: 646px; overflow-y: auto; }
+.st-key-panel-events .t-table th { position: sticky; top: 0; background: var(--surface-1); z-index: 1; }
 .st-key-sizeinputs [data-testid="stHorizontalBlock"] { gap: 12px !important; }
 /* the ticket's four inputs: one line (two by two on a phone); the side's segments sit in a track the height of a number
    input, its label above it like the others' (the family's group draws its label inside its border) */

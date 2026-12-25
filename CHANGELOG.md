@@ -12,6 +12,31 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.12.0] — 2026-12-25 — *Prove it*
+A second audit, of every tab: what each one claims, whether it holds, and whether it applies to what is on the chart. The
+findings and the measurements are in [docs/TABS.md](docs/TABS.md).
+### Added
+- **Reach a price** (Forecast): type a price and see how often this chart covered that distance within 5, 10, 20 and 40 bars.
+- **The cone against a plain range** (Audit, Forecast). Holding 80% of the time is by design, so it proves little; this says
+  whether the cone beats a simple range of past moves. It does at 5 bars on most charts, at 10 on about half, and at 40 on none tested.
+- **What followed each signal** (Signals), against what follows any bar, above the log.
+- **By period** and **What the dial adds** (Audit): the record in five stretches, and the exposure against holding the same average
+  size all the time.
+- **Plan knows the contract**: NSE's futures lots, the exchanges' contract sizes, fractions of a coin, one equity per currency, the
+  results date when it falls inside the horizon, and an alert at the stop in one click.
+### Changed
+- Forecast comes before Plan. Financials shows for companies only.
+- An amber or green figure now means more than chance: a small gap in Sharpe or in a hit rate is no longer coloured.
+- The ticket's stop is called the trailing stop, apart from the script's own stop, and its size row comes second.
+- Indices, coins, futures and currencies show their technicals at full width in place of an empty statistics panel.
+### Fixed
+- One year means the same in Overview and Risk (NIFTY read −3.30% in one and −2.93% in the other).
+- The exposure's trend half, which cuts a holding in a downtrend, no longer caps a short.
+- For a short, the range row paired each R with the wrong price.
+- Prices quoted in cents or pence are sized in dollars or pounds.
+- News finds stories on Indian shares, which Yahoo keeps under the company's name.
+- Signals leaves out the bar still forming.
+
 ## [Terminal 1.11.0] — 2026-12-25 — *Start typing*
 Built from simulated sessions on a desktop, a phone and an open market, against the targets in
 [docs/VISION.md](docs/VISION.md), which holds the measurements.

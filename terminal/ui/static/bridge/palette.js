@@ -14,6 +14,7 @@
   const inChart = (q) => { for (const f of frames()) { try { const b = f.contentDocument.querySelector(q); if (b) { b.click(); f.contentWindow.focus(); return; } } catch (e) {} } };
   const tab = (t) => { if (press('.st-key-desk button[role="tab"]', t)) $('.st-key-desk').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
+  const shown = (t) => [...D.querySelectorAll('.st-key-desk button[role="tab"]')].some(x => x.textContent.trim() === t && x.offsetParent);   // a tab that does not apply is hidden
   const TFS = ['1m', '5m', '15m', '30m', '1h', '4h', 'D', 'W', 'M'];
   const TFW = { '1m': '1 minute', '5m': '5 minutes', '15m': '15 minutes', '30m': '30 minutes', '1h': '1 hour', '4h': '4 hours', D: 'day daily', W: 'week weekly', M: 'month monthly' };
   const COMMANDS = TFS.map(t => [t, 'Interval · ' + TFW[t].split(' ').slice(0, 2).join(' '), TFW[t] + ' interval', () => press('.st-key-tf_seg button', t)]).concat([
@@ -31,7 +32,7 @@
     ['Volume', 'Show or hide', 'volume', () => press('.st-key-vol_seg button', 'Volume')],
     ['Surprise', 'The Anumaan pane', 'surprise pane', () => press('.st-key-pane_seg button', 'Surprise')],
     ['Proof', 'The Anumaan pane', 'proof pane', () => press('.st-key-pane_seg button', 'Proof')],
-  ]).concat(['Overview', 'Financials', 'Risk', 'News', 'Data', 'Plan', 'Forecast', 'Audit', 'Signals'].map(t => [t, 'Tab', t.toLowerCase() + ' tab', () => tab(t)]))
+  ]).concat(['Overview', 'Financials', 'Risk', 'News', 'Data', 'Forecast', 'Plan', 'Audit', 'Signals'].map(t => [t, 'Tab', t.toLowerCase() + ' tab', () => tab(t)]))
     .concat([['Keyboard shortcuts', 'Every key', 'keyboard shortcuts keys help', () => help()]]);
   const cmdRow = (c) => ({ k: 'cmd', sym: c[0], desc: c[1], tag: c[1].startsWith('Interval') ? 'Interval' : c[1] === 'Tab' ? 'Tab' : 'Command', run: c[3] });
 
@@ -56,7 +57,7 @@
     nav.watch.forEach(w => { const s = score(q, w[1], w[2]); if (s < 99) rows.push([s, { k: 'sym', sym: w[1], desc: w[2], tag: w[3], open: w[0] }]); });
     names.forEach(n => { if (known.has(n[0])) return; const s = score(q, n[0], n[1]); if (s < 99) rows.push([(s === 0 ? 0 : s < 3 ? 1 + n[3] * 0.6 + s / 100 : s + n[3] * 0.1), { k: 'sym', sym: n[0], desc: n[1], tag: n[2] === 'F' ? 'NSE · fund' : 'NSE', open: 'NSE:' + n[0] }]); });
     const digit = /^\d/.test(q);
-    COMMANDS.forEach(c => { const l = c[2].toUpperCase(), n = c[0].toUpperCase();
+    COMMANDS.filter(c => c[0] !== 'Financials' || shown('Financials')).forEach(c => { const l = c[2].toUpperCase(), n = c[0].toUpperCase();
       const s = n === q ? (digit || q.length > 1 ? -1 : 0.5) : n.startsWith(q) ? (digit ? -0.5 : 1.02) : q.length > 2 && (' ' + l).includes(' ' + q) ? 2.5 : 99;
       if (s < 99) rows.push([s, cmdRow(c)]); });
     rows.sort((a, b) => a[0] - b[0]).slice(0, 30).forEach(r => add(r[1]));

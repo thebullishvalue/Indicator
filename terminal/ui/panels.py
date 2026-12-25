@@ -12,6 +12,7 @@ The security's own tabs (Financials, Risk, News, Data) are in desk.py.
 """
 from __future__ import annotations
 
+import contextlib
 import html as _html
 import math
 
@@ -21,22 +22,23 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
+from engine import data as D, evidence as EV
 from engine.table import f_pct, fmt, st_name, words
 from ui import components as K
 
 ALERT_TEXT = {
-    "Landing band · close above": "closed above the landing band. A miss, not a signal.",
-    "Landing band · close below": "closed below the landing band. A miss, not a signal.",
-    "Stretch ladder · 3+ rungs above": "3 or 4 ladder rungs closed above their bands. No measured direction.",
-    "Stretch ladder · 3+ rungs below": "3 or 4 ladder rungs closed below their bands. Long stops are touched more often than stated here.",
-    "Risk · stressed": "risk entered the top third of its last 500 bars. Cone and stops widen; exposure falls.",
-    "Risk · rising": "risk rose more than 10% in one horizon. Such rises usually fade.",
-    "Midline · close above": "closed above the midline. Not a signal.",
-    "Midline · close below": "closed below the midline. Not a signal.",
-    "Exposure · changed": "exposure moved one step. See the table's EXPOSURE row.",
-    "Trend · pull-back in a strong trend": "the trend tape is 1 or more and the surprise crossed below zero: a pull-back in a strong trend. Measured on NSE stocks: about +1% over the market in the next month - context, not a trade.",
-    "Ledger · proven state, positive": "entered a state this chart's history has proven positive. This chart's own record only.",
-    "Ledger · proven state, negative": "entered a state this chart's history has proven negative. This chart's own record only.",
+    "Landing band · close above": "Closed above its forecast range. A miss.",
+    "Landing band · close below": "Closed below its forecast range. A miss.",
+    "Stretch ladder · 3+ rungs above": "Above the ranges of three or four horizons at once.",
+    "Stretch ladder · 3+ rungs below": "Below the ranges of three or four horizons at once.",
+    "Risk · stressed": "Risk entered the top third of its last 500 bars.",
+    "Risk · rising": "Risk up over 10% in one horizon. It usually fades.",
+    "Midline · close above": "Crossed above the middle of its forecast range.",
+    "Midline · close below": "Crossed below the middle of its forecast range.",
+    "Exposure · changed": "The share of a full position to hold moved a step.",
+    "Trend · pull-back in a strong trend": "A strong trend whose last horizon just turned negative.",
+    "Ledger · proven state, positive": "Entered a state this chart's history marks positive.",
+    "Ledger · proven state, negative": "Entered a state this chart's history marks negative.",
 }
 CATEGORY = {"Landing band": "Misses", "Stretch ladder": "Ladder", "Risk": "Risk", "Midline": "Midline", "Exposure": "Exposure",
             "Trend": "Trend", "Ledger": "Ledger"}
@@ -45,7 +47,8 @@ CATEGORY = {"Landing band": "Misses", "Stretch ladder": "Ladder", "Risk": "Risk"
 # Every panel's height is arithmetic, so side-by-side panels can be made equal: a panel is 2px of border and a 42px header,
 # a table is a 34px header row and 34px rows (terminal.css fixes both), a plotly chart is exactly its height (no padding),
 # rows of panels are 12px apart. Prose lives behind each header's (i), not in the body.
-PANEL, HDR, ROW, GAP, PLOT_PAD, INPUTS, KV = 44, 34, 34, 12, 0, 88, 30
+PANEL, HDR, ROW, GAP, PLOT_PAD, INPUTS, KV, TICKET_ACT = 44, 34, 34, 12, 0, 88, 30, 58
+EQUITY = {"INR": 1_000_000.0, "JPY": 10_000_000.0}      # a ticket's first equity, where the viewer has set none
 
 
 def _table_h(rows: int) -> int:
@@ -197,7 +200,17 @@ def tok_axis() -> str:
     return _TOK.get("axis", "#8B95A6")
 
 
-def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intraday: bool, tok: dict) -> None:
+def _earnings_note(idx, tf: str, earnings, H: int) -> str:
+    """The next results, when they fall inside the horizons shown: the ranges know nothing of a date."""
+    n = EV.bars_until(idx, earnings, tf) if earnings is not None else None
+    if n is None or n > 4 * H:
+        return ""
+    return (f"Results are due {earnings:%d %b %Y}, about {n} {'bar' if n == 1 else 'bars'} away. The ranges and stops here are learned from "
+            "every bar alike and know nothing of the date.")
+
+
+def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intraday: bool, tok: dict, *, ticker: str = "",
+         kind: str = "", tf: str = "D", earnings=None, equities: dict | None = None, on_equity=None, on_alert=None) -> None:
     """The plan as a ticket, after VAAYDO: a side, an entry at the next open, a trailing stop built on the script's stop,
     a size, a range - then the ticket on 4,000 paths at today's risk, beside its record on this chart."""
     from engine import ticket as TK
@@ -224,6 +237,11 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
     stop0, dist = c * k, abs(1.0 - k)
     hz = (H, 2 * H, 3 * H)
     z = TK.shocks(o_, c_, s["sig"])
+    # how far today's stop is, in the moves it must survive, beside its usual distance on this chart: what most often
+    # sets today's simulated stop-outs apart from the record's
+    far = dist / sH
+    with np.errstate(divide="ignore", invalid="ignore"):
+        usual = float(np.nanmedian(np.abs(1.0 - TK.k_factor(c_, s["stopL" if side > 0 else "stopS"])) / s["sH"]))
     sim = TK.simulate(z, side, k, sig, hz[-1], cost)
     rec = TK.replay(o_, c_, s["stopL" if side > 0 else "stopS"], side, hz[-1], cost)
 
@@ -232,28 +250,33 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
     K.kpi_strip([
         dict(label="Exposure", value=f_pct(s["E"][t], "#"),
              subtext=f"risk {f_pct(s['dialR'][t], '#')} × trend {f_pct(s['dialT'][t], '#')} · steps of {f_pct(inp.step, '#')}",
-             tooltip="The share of a full position to carry: the instrument's usual risk over its risk now, cut in a downtrend, changed only in steps."),
+             tooltip="The share of a full position to hold in this instrument: its usual risk over its risk now, cut in a downtrend, changed only in steps. "
+                     "Made for holdings, and tested on daily and weekly bars; on hourly bars it lost to buy and hold."),
         dict(label=f"Risk · {H} bars", value=f"±{f_pct(sH, '#.0')}", tone="warning" if s["regRaw"][t] == 2 else "neutral",
-             subtext=f"{W['regTxt']} · rank {fmt(s['prk'][t], '#')} of 100 · {W['rmWord']}",
+             subtext=f"{W['regTxt']} · {_rank(s['prk'][t], '#')} · {W['rmWord']}",
              tooltip="One standard move over the horizon; where risk stands among its last 500 bars; whether it rose or fell over the horizon."),
         dict(label="Trend", value=W["trTxt"], tone="success" if s["trRaw"][t] == 2 else "danger" if s["trRaw"][t] == 0 else "neutral",
              subtext=f"ladder {W['ladShort']}",
              tooltip="The move over a quarter, a half and a year of bars, in units of today's risk. The ladder: the four horizons' surprises against their bands."),
-        dict(label=f"{side_name} stop", value=_px(stop0, decimals), tone="danger" if side > 0 else "success",
-             subtext=f"{f_pct(dist, '#.0')} {'below' if side > 0 else 'above'} · trails the best close",
-             tooltip=(f"VAAYDO's trailing stop: {TK.STOP_MULT}× the script's {fmt(inp.stop, '#')}%-touch stop distance, from the best close "
+        dict(label=f"Trailing stop · {side_name.lower()}", value=_px(stop0, decimals), tone="danger" if side > 0 else "success",
+             subtext=f"{f_pct(dist, '#.0')} {'below' if side > 0 else 'above'} · {far:.1f}σ, usually {usual:.1f}σ",
+             tooltip=(f"The ticket's own stop, not the script's {side_name.lower()} stop: {TK.STOP_MULT}× that distance, trailing the best close "
                       "since entry. Checked on each close, filled at the next open. Set again from the fill.")),
         dict(label=f"Stopped in {H} bars", value=f_pct(a["stopped"], "#") if a else "—",
-             tone="warning" if (a and b and abs(a["stopped"] - b["stopped"]) > 0.10) else "neutral",
              subtext=(f"here {f_pct(b['stopped'], '#')} · in {hz[-1]}: {f_pct(sim.at(hz[-1])['stopped'], '#')} / "
                       f"{f_pct(rec.at(hz[-1])['stopped'], '#')}") if (a and b) else "",
              tooltip=("Simulated: today's ticket on 4,000 paths at today's risk. Here: the same rule opened after every past bar of "
-                      "this chart, each with its own stop. Amber when they differ by more than 10 points.")),
+                      "this chart, each with its own stop. They differ most when today's stop is nearer or further than usual (the card beside).")),
     ], key="kpi-plan", max_cols=5)
+    for text in (_earnings_note(df.index, tf, earnings, H),
+                 "The exposure dial was made for daily and weekly bars; on hourly bars it lost to buy and hold. Here it only caps the size."
+                 if intraday else ""):
+        if text:
+            K.note(text)
 
     st_ = vp["state"]
-    lv = [("Short stop", stopS), ("Cone · upper", hi), ("Cone · lower", lo), ("Long stop", stopL),
-          (f"Ticket stop · {side_name.lower()}", stop0),
+    lv = [("Script's short stop", stopS), ("Cone · upper", hi), ("Cone · lower", lo), ("Script's long stop", stopL),
+          (f"Trailing stop · {side_name.lower()}", stop0),
           ("Landing band · upper", s["upper"][t - H] if t >= H else float("nan")),
           ("Landing band · lower", s["lower"][t - H] if t >= H else float("nan")), ("Midline", s["midL"][t]),
           ("POC", st_["poc"]), ("VAH", st_["vah"]), ("VAL", st_["val"]), ("VWAP", st_["vwap"]),
@@ -267,47 +290,74 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
 
     # ── row 1: the ticket, and its paths ──
     TICKET_ROWS = 8
-    ticket_h = PANEL + INPUTS + TICKET_ROWS * KV
+    ticket_h = PANEL + INPUTS + TICKET_ROWS * KV + TICKET_ACT
     left, right = st.columns(2, gap="small")
     with left:
-        with K.panel("ticket", "Ticket", context="after VAAYDO · entry at the next open, a trailing stop",
-                     help=("VAAYDO's order, on this chart: the side is yours (the script finds risk forecastable and direction not); "
+        with K.panel("ticket", "Ticket", context="entry at the next open, a trailing stop",
+                     help=("The order VAAYDO writes, on this chart: the side is yours (the script finds risk forecastable and direction not); "
                            f"entry at the next open; the stop trails the best close at {TK.STOP_MULT}× the script's stop distance, "
                            "checked on the close and filled at the next open. Size: the units that lose your risk at the first stop, "
-                           "never more than the exposure dial allows, in whole lots. R is that first risk.")):
+                           "never more than the exposure allows, in whole lots. R is that first risk.")):
             with st.container(key="sizeinputs"):
                 a_, b_, c2, d_ = st.columns(4, gap="small")
                 a_.segmented_control("Side", ["Long", "Short"], key="ticket_side")
-                equity = b_.number_input(f"Equity · {currency}" if currency else "Equity", min_value=0.0, value=1_000_000.0,
-                                         step=10_000.0, format="%.0f", key="equity")
+                # an account is kept in one currency: 10 lakh rupees is not 10 lakh dollars, so each currency has its own
+                cur, unit = D.money_unit(currency or "")
+                eq_key = f"equity_{cur or 'x'}"
+                equity = b_.number_input(f"Equity · {cur}" if cur else "Equity", min_value=0.0,
+                                         value=float((equities or {}).get(cur) or EQUITY.get(cur, 100_000.0)), step=10_000.0, format="%.0f",
+                                         key=eq_key, on_change=(lambda: on_equity(cur, st.session_state[eq_key])) if on_equity else None,
+                                         help="One for each currency, kept while this page is open and not saved to your workspace.")
                 risk = c2.number_input("Risk per trade · %", min_value=0.05, max_value=10.0, value=float(inp.risk), step=0.05,
                                        format="%.2f", key="risk_pct")
-                lot = d_.number_input("Lot · units", min_value=1, value=1, step=1, key="lot",
-                                      help="Units per contract: 1 for a share or a coin, the exchange's lot for a futures contract.")
+                fut = D.future_lot(ticker)
+                coin = kind == "CRYPTOCURRENCY"
+                share = kind in ("EQUITY", "ETF")
+                # an index, a future, and an Indian share sold short overnight are traded by the contract
+                by_contract = bool(fut) and (not share or side < 0)
+                lot_help = ("The smallest amount to trade: 1 for a share, a fraction of a coin, one contract for a future."
+                            + (f" One futures contract here is {fut:,} units." if fut else ""))
+                lot_key = f"lot_{ticker}_{'c' if by_contract else 'u'}"
+                if coin:
+                    lot = d_.number_input("Lot · units", min_value=0.0001, value=0.001, step=0.001, format="%.4f", key=lot_key, help=lot_help)
+                else:
+                    lot = d_.number_input("Lot · units", min_value=1, value=int(fut) if by_contract else 1, step=1, key=lot_key, help=lot_help)
             risk_amt = equity * risk / 100.0
-            per_unit = c * dist
+            per_unit, price = c * dist * unit, c * unit                # in the account's currency
             u_risk = risk_amt / per_unit if per_unit > 0 else float("nan")
-            E = s["E"][t]
-            u_dial = (0.0 if _na(E) else E) * equity / c
+            # The dial's trend half cuts a holding in a downtrend. A short is not a holding: only the risk half speaks of it.
+            E = s["E"][t] if side > 0 else s["dialR"][t]
+            u_dial = (0.0 if _na(E) else E) * equity / price
             u_raw = min(u_risk, u_dial) if not _na(u_risk) else u_dial
-            lots = int(math.floor(u_raw / lot)) if u_raw == u_raw else 0
+            lots = int(math.floor(u_raw / lot + 1e-9)) if u_raw == u_raw else 0
             u = lots * lot
-            capped = "the dial" if u_dial < u_risk else "risk"
+            capped = "exposure" if u_dial < u_risk else "risk"
+            need = lot * max(per_unit / (risk / 100.0), price / E if not _na(E) and E > 0 else 0.0)
+            size = (f"{lots:,} lot{'s' if lots != 1 else ''} of {lot:,}" if lot > 1 else f"{u:,.4f}".rstrip("0").rstrip(".") + (" unit" if u == 1 else " units"))
+            how = ("" if side > 0 or not ticker.endswith(".NS") or not share else
+                   " · through its future" if by_contract else " · within the day only: it has no future")
+            if kind == "INDEX":
+                how = " · through its future" if fut else " · through a future or a fund: an index is not sold"
             r_lo, r_hi = side * (lo / c - 1) / dist, side * (hi / c - 1) / dist
             K.kv_list([
-                ("Order", f"{'Buy' if side > 0 else 'Sell'} at the next open · ref. {_px(c, decimals)}"),
-                ("Stop", f"{_px(stop0, decimals)} · {f_pct(dist, '#.00')} · trails, k {k:.3f}"),
+                ("Order", f"{'Buy' if side > 0 else 'Sell'} at the next open{how} · ref. {_px(c, decimals)}"),
+                ("To trade", (f"<b>{size}</b> · {u * price:,.0f} · {f_pct(u * price / equity, '#')} of equity · set by {capped}" if lots else
+                              f"none · one lot of {lot:,} needs {need:,.0f} of equity at this risk")),
+                ("Stop", f"{_px(stop0, decimals)} · {f_pct(dist, '#.00')} from the best close since entry"),
                 ("Risk per unit (1R)", _px(per_unit, decimals)),
-                (f"At {fmt(risk, '0.00')}% risk", f"{_units(u_risk)} units · {f_pct(u_risk * c / equity if equity else float('nan'), '#')} of equity"),
-                ("Exposure dial allows", f"{_units(u_dial)} units · {f_pct(E, '#')} of equity"),
-                ("To trade", (f"{lots:,} lot{'s' if lots != 1 else ''} · {u * c:,.0f} · by {capped}" if lots else
-                              "none · one lot is more than the plan allows")),
-                (f"Range · {H} bars", f"{_sg(min(r_lo, r_hi))}R / {_sg(max(r_lo, r_hi))}R · {_px(lo, decimals)} – {_px(hi, decimals)}"),
+                (f"At {fmt(risk, '0.00')}% risk", f"{_units(u_risk)} units · {f_pct(u_risk * price / equity if equity else float('nan'), '#')} of equity"),
+                ("Exposure allows" + ("" if side > 0 else " · risk half, for a short"), f"{_units(u_dial)} units · {f_pct(E, '#')} of equity"),
+                (f"Range · {H} bars", f"{_px(lo, decimals)} ({_sg(r_lo)}R) – {_px(hi, decimals)} ({_sg(r_hi)}R)"),
                 ("Cost · in and out", f"{fmt(2 * inp.cost, '0')} bp · {_sg(-cost / dist)}R"),
             ])
+            with st.container(key="ticketact"):
+                if on_alert:
+                    st.button(f"Alert me at {_px(stop0, decimals)}", icon=":material/add_alert:", key="stop_alert", on_click=on_alert,
+                              args=(stop0, "below" if side > 0 else "above"),
+                              help="A price alert at the ticket's first stop. The stop itself is judged on the close, and trails.")
     with right:
         with K.panel("paths", "Paths", context=f"the ticket on {TK.N_PATHS:,} paths at today's risk · R by bar, after costs",
-                     help=("VAAYDO's filtered historical simulation: this chart's own gaps and returns over the risk that prevailed "
+                     help=("A filtered historical simulation: this chart's own gaps and returns over the risk that prevailed "
                            "when they happened, bootstrapped in blocks of 5 bars and rescaled to today's risk, with no drift. The bands "
                            "hold 50% and 80% of paths; a stopped path keeps its exit. The dashed line is this chart's own median, "
                            "from every past bar; the bars below, the share stopped by each bar.")):
@@ -369,7 +419,7 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
                     tone={k_: (lambda x: None if x in ("—",) else "var(--long)" if x.startswith("+") else
                                "var(--short)" if x.startswith("−") else None) for k_ in ("Median", "Mean", "10th", "90th")})
         n = min(250, t + 1)
-        with K.panel("riskexp", "Risk and exposure", context=f"the last {n} bars · risk's rank in its last 500, and the exposure it set",
+        with K.panel("riskexp", "Risk and exposure", context=f"the last {n} bars",
                      help="Exposure is the instrument's usual risk over its risk now, cut in a downtrend: it falls as risk climbs its range. "
                           "The dotted lines split risk into calm, normal and stressed thirds."):
             idx = df.index[-n:]
@@ -397,7 +447,16 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
 
 
 # ═══ FORECAST ═══════════════════════════════════════════════════════════════
-def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int) -> None:
+def _rank(x, spec: str = "#") -> str:
+    return "too few bars to rank" if _na(x) else f"rank {fmt(x, spec)} of 100"
+
+
+def _verdict(s: dict, t: int) -> str:
+    z = s["lZ"][t]
+    return "too few to judge" if _na(z) else "proven positive" if z >= 2 else "proven negative" if z <= -2 else "unproven"
+
+
+def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int, *, tf: str = "D", sec: int = 86400, earnings=None, key: str = "") -> None:
     _TOK.clear(); _TOK.update(tok)
     s, L, inp = e["series"], e["last"], e["inputs"]
     t = e["n"] - 1
@@ -409,6 +468,25 @@ def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int) -> None:
     hs = [L["h0"], H, L["h2"], L["h3"]]
     ups = [c * math.exp(s[f"qU{i}"][t] * sig * math.sqrt(h)) for i, h in enumerate(hs)]
     dns = [c * math.exp(-s[f"qD{i}"][t] * sig * math.sqrt(h)) for i, h in enumerate(hs)]
+    ends = [EV.horizon_end(df.index, h, tf, sec) for h in hs]
+    skill = [EV.cone_skill(e, df.close.to_numpy(float), i, h) for i, h in enumerate(hs)]
+    by = lambda x: x if x.endswith(("sessions", "session")) else f"by {x}"
+    W = words(e, t)
+    K.kpi_strip([
+        dict(label=f"{hs[i]} bars · {by(ends[i])}", value=f"{_px(dns[i], decimals)} – {_px(ups[i], decimals)}",
+             subtext=f"{_signed_pct(dns[i] / c - 1, 1)} to {_signed_pct(ups[i] / c - 1, 1)} · {fmt(inp.cover, '#')}% of the time",
+             tooltip="Where the close should be at the end of the horizon, this share of the time. The date counts trading days and knows no holidays.")
+        for i in (1, 3)] + [
+        dict(label="Direction", value=_verdict(s, t), subtext=f"after {st_name(int(s['st'][t])).replace(' · ', ', ')}" if s["st"][t] >= 0 else "no state yet",
+             tooltip="Whether what followed this state on this chart differs from what usually follows. Unproven is the usual answer: the script forecasts how far, not which way."),
+        dict(label="Risk", value=W["regTxt"], tone="warning" if s["regRaw"][t] == 2 else "neutral", subtext=f"{_rank(s['prk'][t], '#')} · {W['rmWord']}",
+             tooltip="The width of every range here comes from this: risk's place among its last 500 bars, and whether it rose or fell over the horizon."),
+    ], key="kpi-forecast", max_cols=4)
+    if note := _earnings_note(df.index, tf, earnings, H):
+        K.note(note)
+    if any(ups[i + 1] < ups[i] or dns[i + 1] > dns[i] for i in range(3)):
+        K.note("One of the longer ranges is narrower on a side than a shorter one. Each horizon learns its own width from its own misses, so they can "
+               "cross; read the wider of the two.")
     # right column: term structure over stops; the fan takes the column's height
     term_h, stops_h = PANEL + _table_h(4), PANEL + _table_h(2)
     fan_h = term_h + GAP + stops_h - PANEL - PLOT_PAD
@@ -453,16 +531,16 @@ def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int) -> None:
                 ok = s[f"ok{i}"].astype(bool)
                 n = int(ok.sum())
                 held = 1 - float(s[f"mU{i}"][ok].mean() + s[f"mD{i}"][ok].mean()) if n else float("nan")
-                rows.append({"Horizon": f"{h} bars", "Low": _px(dns[i], decimals), "High": _px(ups[i], decimals),
-                             "Width": f_pct(math.log(ups[i] / dns[i]), "#.0"), "Held here": held, "Of": f"{n:,}"})
-            K.table(pd.DataFrame(rows), align_left=("Horizon",), fmt={"Held here": lambda x: "—" if _na(x) else f"{100 * x:.1f}%"},
-                    tone={"Held here": lambda x: None if _na(x) or abs(x - inp.cover / 100) <= 0.03 else "var(--caution)"})
+                rows.append({"Horizon": f"{h} bars", "Ends": ends[i], "Low": _px(dns[i], decimals), "High": _px(ups[i], decimals),
+                             "Width": f_pct(math.log(ups[i] / dns[i]), "#.0"), "Held here": held, "Against a plain range": skill[i]["skill"]})
+            K.table(pd.DataFrame(rows), align_left=("Horizon", "Ends"), fmt={"Held here": lambda x: "—" if _na(x) else f"{100 * x:.1f}%", "Against a plain range": _skill},
+                    tone={"Against a plain range": _skill_tone})
         reg_now, tr_now = int(s["reg"][t]), int(s["trRaw"][t])
         regs = pd.Series(s["reg"]).shift(H).to_numpy()
         trs_ = pd.Series(np.where(np.isnan(s["T"]), np.nan, s["trRaw"])).shift(H).to_numpy()
         ok = s["settled"].astype(bool)
         rlab, tlab = ("calm", "normal", "stressed")[reg_now], ("down", "flat", "up")[tr_now]
-        with K.panel("stops", "Stops", context=f"touched within {H} bars · target {fmt(inp.stop, '#')}% · here, and in today's {rlab} risk and {tlab} trend",
+        with K.panel("stops", "Stops", context=f"touched within {H} bars · target {fmt(inp.stop, '#')}%",
                      help="How often each stop was touched on this chart overall, and among forecasts made in the same risk regime and "
                           "trend state as today's."):
             rows = []
@@ -473,9 +551,8 @@ def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int) -> None:
                              f"In {rlab} risk": float(hit[mr].mean()) if mr.any() else float("nan"),
                              f"In {tlab} trend": float(hit[mt].mean()) if mt.any() else float("nan")})
             pc = lambda x: "—" if _na(x) else f"{100 * x:.1f}%"
-            off = lambda x: None if _na(x) or abs(x - inp.stop / 100) <= 0.03 else "var(--caution)"
             cols3 = ["Touched", f"In {rlab} risk", f"In {tlab} trend"]
-            K.table(pd.DataFrame(rows), align_left=("Stop",), fmt={k: pc for k in cols3}, tone={k: off for k in cols3})
+            K.table(pd.DataFrame(rows), align_left=("Stop",), fmt={k: pc for k in cols3})
 
     st_now = int(s["st"][t])
     y, stv = s["yOut"], s["st"]
@@ -488,8 +565,8 @@ def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int) -> None:
     left, right = st.columns([1.6, 1], gap="small")
     with left:
         with K.panel("state", "What followed this state",
-                     context=f"{st_name(st_now) if st_now >= 0 else 'no state yet'} · the next {H} bars, from the next open, in σ",
-                     help="The distribution of what followed every past visit to today's state, against every state's. Pooled across "
+                     context=f"{st_name(st_now) if st_now >= 0 else 'no state yet'} · the next {H} bars, in σ",
+                     help="Counted from the next open. The distribution of what followed every past visit to today's state, against every state's. Pooled across "
                           "151 instruments no state had a reliable edge: read a difference here as this chart's history, not a forecast."):
             fig = go.Figure()
             xc, p_all, _, rng = _bins(allv, -6, 6, 0.5)
@@ -509,8 +586,7 @@ def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int) -> None:
             fig.update_yaxes(gridcolor=tok["grid"], tickformat=".0%")
             _chart(fig)
     with right:
-        z = s["lZ"][t]
-        verdict = "too few to judge" if _na(z) else "proven positive" if z >= 2 else "proven negative" if z <= -2 else "unproven"
+        verdict = _verdict(s, t)
         stat = lambda f, v: "—" if len(v) == 0 else f(v)
         rows = [{"": "Samples", "This state": f"{len(this):,}", "Every state": f"{len(allv):,}"},
                 {"": "Independent", "This state": fmt(s["lNe"][t], "#"), "Every state": "—"},
@@ -522,46 +598,104 @@ def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int) -> None:
         with K.panel("statestats", "This state against every state", context=f"the next {H} bars, in σ",
                      help="A state is proven when its shrunk edge is at least 2 standard errors from the chart's usual outcome."):
             K.table(pd.DataFrame(rows), align_left=("",))
+    _reach(e, df, decimals, hs, ends, float(ups[1]), key)
+
+
+@st.fragment
+def _reach(e: dict, df: pd.DataFrame, decimals: int, hs: list, ends: list, start: float, key: str) -> None:
+    """The question a trader brings: will it get to this price, and by when? Answered by this chart's own record."""
+    c = float(df.close.iloc[-1])
+    with K.panel("reach", "Reach a price", context="how often this chart covered that distance in that time",
+                 help="The distance is counted in the risk forecast's own moves, so calm and wild months are asked the same question of every past bar. Checked on eight "
+                      "daily charts with only the history before each day: over 10 bars, what was given 27% happened 28% of the time, and 56% happened 55%. "
+                      "It is how often, not which way: the chart's own drift is in it."):
+        with st.container(key="reachin"):
+            step = 10.0 ** (math.floor(math.log10(c)) - 2) if c > 0 else 1.0
+            price = st.number_input("Price", min_value=0.0, value=round(start / step) * step if step else start, step=step, format=f"%.{decimals}f", key=f"reach_{key}")
+        if not price or price == c:
+            K.note("Type a price above or below the last close.")
+            return
+        rows = []
+        for h, end in zip(hs, ends):
+            r = EV.reach(e, df, float(price), h)
+            p = lambda x: "—" if _na(x) else "under 1%" if x < 0.01 else "over 99%" if x > 0.99 else f"{100 * x:.0f}%"
+            rows.append({"Within": f"{h} bars", "Ends": end, "Touched": p(r["touched"]), f"Closed {'above' if price > c else 'below'} at the end": p(r["beyond"]),
+                         "Separate stretches": f"{r['n']:,}" if r["n"] else "—"})
+        K.table(pd.DataFrame(rows), align_left=("Within", "Ends"))
+        K.note(f"{_px(price, decimals)} is {_signed_pct(price / c - 1)} from the last close, {_px(c, decimals)}.")
 
 
 # ═══ AUDIT ══════════════════════════════════════════════════════════════════
-def audit(e: dict, df: pd.DataFrame, tok: dict) -> None:
+def _skill(x) -> str:
+    """How much better (lower) the cone's interval score is than the plain range's."""
+    return "—" if _na(x) else f"{_unsigned_zero(f'{100 * abs(x):.1f}')}% {'better' if x > 0 else 'worse'}" if abs(x) >= 0.0005 else "level"
+
+
+def _skill_tone(x):
+    return None if _na(x) or abs(x) < 0.02 else "var(--long)" if x > 0 else "var(--caution)"
+
+
+def audit(e: dict, df: pd.DataFrame, tok: dict, *, intraday: bool = False) -> None:
     _TOK.clear(); _TOK.update(tok)
     s, L, inp = e["series"], e["last"], e["inputs"]
     nF = L["nF"]
-    off = lambda v, tgt: "warning" if (not _na(v) and abs(v - tgt) > 0.03) else "neutral"
+    H, hs = inp.H, [L["h0"], inp.H, L["h2"], L["h3"]]
+    off = lambda v, tgt: "warning" if EV.off_target(v, tgt, nF, H) else "neutral"
+    sk = [EV.cone_skill(e, df.close.to_numpy(float), i, h) for i, h in enumerate(hs)]
+    rec = EV.dial_record(e)
+    sig_t = "" if rec is None else "a real difference" if abs(rec["t"]) >= 2 else "within chance"
+    cr = s["covRecent"][-1]
     ls = L["nMS"] / nF if nF else float("nan")
     rs = L["nMR"] / nF if nF else float("nan")
     K.kpi_strip([
         dict(label="Cone held", value=f_pct(L["cov"], "#.0"), tone=off(L["cov"], inp.cover / 100),
-             subtext=f"target {fmt(inp.cover, '#')}% · last 250 {f_pct(s['covRecent'][-1], '#.0')}"),
-        dict(label="Long stop touched", value=f_pct(ls, "#.0"), tone=off(ls, inp.stop / 100), subtext=f"target {fmt(inp.stop, '#')}%"),
-        dict(label="Short stop touched", value=f_pct(rs, "#.0"), tone=off(rs, inp.stop / 100), subtext=f"target {fmt(inp.stop, '#')}%"),
-        dict(label="Sharpe · exposure", value=fmt(L["shF"], "0.00"), subtext=f"buy and hold {fmt(L['shH'], '0.00')}",
-             tone="success" if (not _na(L["shF"]) and not _na(L["shH"]) and L["shF"] >= L["shH"]) else "neutral"),
-        dict(label="Max drawdown", value=f_pct(L["ddF"], "#.0"), subtext=f"buy and hold {f_pct(L['ddH'], '#.0')}",
-             tone="success" if L["ddF"] > L["ddH"] else "neutral"),
+             subtext=f"target {fmt(inp.cover, '#')}% · last 250 {f_pct(cr, '#.0')}" + (" · off" if EV.off_target(cr, inp.cover / 100, 250, H) else ""),
+             tooltip="Near its target by design: the script widens a band after a miss and narrows it after a hit. It shows the cone keeps its promise, not that "
+                     "it is a clever one; the card beside asks that."),
+        dict(label=f"Cone vs plain · {H} bars", value=_skill(sk[1]["skill"]),
+             tone="neutral" if _na(sk[1]["skill"]) or abs(sk[1]["skill"]) < 0.02 else "success" if sk[1]["skill"] > 0 else "warning",
+             subtext=f"over {sk[1]['n']:,} forecasts" if sk[1]["n"] else "needs a longer history",
+             tooltip=f"The interval score, which charges a range for its width and for every miss, against the range that held the same share of this chart's last {EV.PLAIN:,} moves."),
+        dict(label="Stops touched · long / short", value=f"{f_pct(ls, '#')} / {f_pct(rs, '#')}",
+             tone="warning" if "warning" in (off(ls, inp.stop / 100), off(rs, inp.stop / 100)) else "neutral", subtext=f"target {fmt(inp.stop, '#')}% each"),
+        dict(label="Sharpe · exposure", value=fmt(L["shF"], "0.00"), subtext=f"buy and hold {fmt(L['shH'], '0.00')}" + (f" · {sig_t}" if sig_t else ""),
+             tone="success" if rec and rec["t"] >= 2 else "danger" if rec and rec["t"] <= -2 else "neutral",
+             tooltip="Return over risk, no interest deducted. Coloured only when the difference is at least two standard errors."),
+        dict(label="Max drawdown", value=f_pct(L["ddF"], "#.0"),
+             subtext=f"same size held {f_pct(rec['same']['dd'], '#.0')} · full {f_pct(L['ddH'], '#.0')}" if rec else f"buy and hold {f_pct(L['ddH'], '#.0')}",
+             tone="success" if rec and L["ddF"] > rec["same"]["dd"] + 0.02 else "neutral",
+             tooltip="A smaller holding always falls less, so the fair rival is the same average size held all the time. Green when the dial beat that by 2 points."),
     ], key="kpi-audit", max_cols=5)
 
+    if intraday:
+        K.note("The exposure dial was made for daily and weekly bars; on hourly bars it lost to buy and hold in the script's own tests.")
     pct = lambda x: "—" if _na(x) else f"{100 * x:.1f}%"
-    tgt = lambda v: (lambda x: None if _na(x) or abs(x - v) <= 0.03 else "var(--caution)")
+
+    def flagged(rows: list[dict], n_key: str, targets: dict, h=None) -> list[dict]:
+        """Rates as text, a star on one off its target by more than chance: a share of 90 overlapping forecasts is a share of nine."""
+        return [{k: (pct(v) + (" *" if EV.off_target(v, targets[k], r[n_key], h or r["_h"]) else "") if k in targets else f"{v:,}" if k == n_key else v)
+                 for k, v in r.items() if k != "_h"} for r in rows]
+    star = lambda x: "var(--caution)" if str(x).endswith("*") else None
+    CT, ST = inp.cover / 100, inp.stop / 100
     left, right = st.columns(2, gap="small")
     with left:
         with K.panel("cal-h", "By horizon", context=f"every settled forecast · target {fmt(inp.cover, '#')}% inside, {fmt((100 - inp.cover) / 2, '#')}% each side",
-                     help="How often each horizon's cone held on this chart, and which side it missed on. Amber: more than 3 points off."):
+                     help=("How often each horizon's cone held on this chart, and which side it missed on; then its interval score against the plain range of this chart's "
+                           f"last {EV.PLAIN:,} moves of that length. Starred: more than 3 points off its target, and more than chance.")):
             rows = []
             for i, h in enumerate([L["h0"], inp.H, L["h2"], L["h3"]]):
                 ok = s[f"ok{i}"].astype(bool)
                 n = int(ok.sum())
                 up = float(s[f"mU{i}"][ok].mean()) if n else float("nan")
                 dn = float(s[f"mD{i}"][ok].mean()) if n else float("nan")
-                rows.append({"Horizon": f"{h} bars", "Settled": f"{n:,}", "Inside": 1 - up - dn if n else float("nan"), "Above": up, "Below": dn})
-            K.table(pd.DataFrame(rows), fmt={c: pct for c in ("Inside", "Above", "Below")}, align_left=("Horizon",),
-                    tone={"Inside": tgt(inp.cover / 100)}, height=_table_h(6))          # meets the six-row table beside it
+                rows.append({"_h": h, "Horizon": f"{h} bars", "Settled": n, "Inside": 1 - up - dn if n else float("nan"), "Above": pct(up), "Below": pct(dn),
+                             "Against a plain range": sk[i]["skill"]})
+            K.table(pd.DataFrame(flagged(rows, "Settled", {"Inside": CT})), align_left=("Horizon",), fmt={"Against a plain range": _skill},
+                    tone={"Inside": star, "Against a plain range": _skill_tone}, height=_table_h(6))          # meets the six-row table beside it
     with right:
         with K.panel("cal-s", "By risk regime and trend", context="the state each forecast was made in",
                      help="The cone and the stops learn their widths per risk regime and per trend state, so each row should sit near its "
-                          "target. Amber: more than 3 points off."):
+                          "target. Starred: more than 3 points off, and more than chance."):
             reg = pd.Series(s["reg"]).shift(inp.H).to_numpy()
             trs = pd.Series(np.where(np.isnan(s["T"]), np.nan, s["trRaw"])).shift(inp.H).to_numpy()
             ok = s["settled"].astype(bool)
@@ -571,11 +705,11 @@ def audit(e: dict, df: pd.DataFrame, tok: dict) -> None:
                 for g, lab in enumerate(vals):
                     m = ok & (key == g)
                     n = int(m.sum())
-                    by.append({"By": name, "State": lab, "Forecasts": f"{n:,}", "Cone held": float(inside[m].mean()) if n else float("nan"),
+                    by.append({"By": name, "State": lab, "Forecasts": n, "Cone held": float(inside[m].mean()) if n else float("nan"),
                                "Long stop": float(s["mS"][m].mean()) if n else float("nan"),
                                "Short stop": float(s["mR"][m].mean()) if n else float("nan")})
-            K.table(pd.DataFrame(by), fmt={c: pct for c in ("Cone held", "Long stop", "Short stop")}, align_left=("By", "State"),
-                    tone={"Cone held": tgt(inp.cover / 100), "Long stop": tgt(inp.stop / 100), "Short stop": tgt(inp.stop / 100)})
+            T3 = {"Cone held": CT, "Long stop": ST, "Short stop": ST}
+            K.table(pd.DataFrame(flagged(by, "Forecasts", T3, H)), align_left=("By", "State"), tone={k_: star for k_ in T3})
     x = s["x1"][s["settled"].astype(bool)]
     x = x[~np.isnan(x)]
     left, right = st.columns(2, gap="small")
@@ -615,6 +749,24 @@ def audit(e: dict, df: pd.DataFrame, tok: dict) -> None:
             fig.update_yaxes(gridcolor=tok["grid"], zeroline=False, side="right", ticksuffix="%", row=1, col=1)
             fig.update_yaxes(gridcolor=tok["grid"], zeroline=False, side="right", range=[0, 105], tickvals=[0, 50, 100], ticksuffix="%", row=2, col=1)
             _chart(fig)
+    periods = EV.by_period(e)
+    if periods and rec:
+        left, right = st.columns(2, gap="small")
+        with left:
+            with K.panel("cal-p", "By period", context="the same record in five equal stretches of this chart",
+                         help="An average can hide a bad stretch. Starred: more than 3 points off its target, and more than chance."):
+                d_ = lambda i: df.index[-e["n"]:][i].strftime("%b %Y" if not intraday else "%d %b %Y")
+                K.table(pd.DataFrame(flagged([{"Period": f"{d_(p['a'])} – {d_(p['b'])}", "Forecasts": p["n"], "Cone held": p["held"], "Long stop": p["long"],
+                                               "Short stop": p["short"]} for p in periods], "Forecasts", T3, H)),
+                        align_left=("Period",), tone={k_: star for k_ in T3})
+        with right:
+            with K.panel("dialrec", "What the dial adds", context="one bar late, net of costs",
+                         help="Following the dial, against holding its average size all the time, and against holding in full. A smaller holding always earns and "
+                              "falls less; what the dial's timing adds is the difference between the first two rows."):
+                K.table(pd.DataFrame([{"Held": nm, "CAGR": _signed_pct(r["cagr"], 1), "Volatility": f_pct(r["vol"], "#.0"), "Sharpe": fmt(r["sharpe"], "0.00"),
+                                       "Worst fall": f_pct(r["dd"], "#.0")} for nm, r in (
+                    ("Following the dial", rec["dial"]), (f"A constant {f_pct(rec['avg'], '#')}", rec["same"]), ("In full", rec["hold"]))]),
+                        align_left=("Held",), height=_table_h(5))
     _ledger(e)
 
 
@@ -633,43 +785,81 @@ def _ledger(e: dict) -> None:
             post = shr * edge
             z = edge * math.sqrt(shr / se2)
         verdict = "too few" if _na(z) else "proven positive" if z >= 2 else "proven negative" if z <= -2 else "unproven"
-        rows.append({"Trend": r["trend"], "Close": r["close"], "Seen": r["n"], "Independent": ne,
+        rows.append({"Trend": r["trend"], "Close": r["close"], "Seen": f"{r['n']:,}", "Independent": ne,
                      f"Next {H_} bars (σ)": mu, "Against usual (σ)": edge, "Shrunk edge (σ)": post, "z": z, "Verdict": verdict})
     df = pd.DataFrame(rows)
     with K.panel("ledger", "Ledger", context=f"nine states · scored {H_} bars later from the next open · usual {fmt(gM, '+0.00;-0.00')}σ over {gN:,} samples",
                  meta=f"believable edge τ = {inp.tau}",
                  help="A state is proven when its shrunk edge is at least 2 standard errors from the chart's usual outcome. Samples count "
-                      "as independent only when their signal bars are at least one horizon apart. The marked row is the state now."):
+                      "as independent only when their signal bars are at least one horizon apart. The marked row is the state now. "
+                      "With nine states, about one chart in three would show one past 2 by luck alone if they were not shrunk."):
         num = lambda x: _sg(x)
         vtone = lambda v: "var(--long)" if v == "proven positive" else "var(--short)" if v == "proven negative" else None
         K.table(df, fmt={c: num for c in df.columns if "σ" in c or c == "z"}, tone={"Verdict": vtone},
                 mark=cur if cur >= 0 else None, align_left=("Trend", "Close", "Verdict"))
 
 
-# ═══ EVENTS ═════════════════════════════════════════════════════════════════
-def events(e: dict, df: pd.DataFrame, intraday: bool, decimals: int) -> None:
+# ═══ SIGNALS ════════════════════════════════════════════════════════════════
+def events(e: dict, df: pd.DataFrame, intraday: bool, decimals: int, *, forming: bool = False, nse_daily: bool = False) -> None:
+    """What fired lately, whether anything ever followed it here, and the log. forming: the last bar is not finished; its
+    conditions can still come and go, so it is left out."""
     idx = df.index[-e["n"]:]
     close = df.close.to_numpy(float)[-e["n"]:]
-    ev = []
-    for title, arr in e["alerts"].items():
-        cat = CATEGORY[title.split(" · ")[0]]
-        for i in np.flatnonzero(np.asarray(arr, dtype=bool)):
-            ev.append((idx[i], cat, title, close[i]))
+    s, H = e["series"], e["inputs"].H
+    end = e["n"] - 1 - int(forming)
+    names = list(e["alerts"])
+    recs = EV.after_signals(e, end)
+    ago = lambda i: "last bar" if i == end else f"{end - i:,} {'bar' if end - i == 1 else 'bars'} ago"
+    rows = [{"Signal": r["name"], "Last fired": "—" if r["last"] is None else f"{_stamp(idx[r['last']], intraday)} · {ago(r['last'])}",
+             "Fired": f"{r['fired']:,}", "Separate": f"{r['independent']:,}", "Ended higher": "—" if _na(r["higher"]) else f"{100 * r['higher']:.0f}%",
+             "Against usual (σ)": _sg(r["edge"]), "Verdict": r["verdict"], "What it is": ALERT_TEXT[r["name"]]}
+            for r in sorted(recs, key=lambda r: -1 if r["last"] is None else r["last"], reverse=True)]
+    loud = sum(r["verdict"] == "stands out" for r in recs)
+    with K.panel("sigsum", "What followed each signal", context=f"latest first · the next {H} bars on this chart, against every bar's",
+                 meta=f"{loud} of {len(recs)} stand{'s' if loud == 1 else ''} out",
+                 help=f"None of these is a trade signal. For each: how often it fired, how many of those were at least {H} bars apart, how often the close was higher "
+                      f"{H} bars after the next open, and the average move against the usual one. It stands out only at {EV.LOUD} standard errors: with twelve signals, "
+                      "two charts in five would show something by luck at the usual two."
+                      + (" Across NSE stocks the pull-back in a strong trend was followed by about 1% over the market in the next month: context, not a trade."
+                         if nse_daily else "")):
+        K.table(pd.DataFrame(rows), align_left=("Signal", "Last fired", "Verdict", "What it is"),
+                tone={"Verdict": lambda v: "var(--caution)" if v == "stands out" else None})
+
+    def detail(name: str, i: int) -> str:
+        """The figure behind one event, on its bar."""
+        if name == "Exposure · changed":
+            return f"{f_pct(s['E'][i - 1], '#')} to {f_pct(s['E'][i], '#')}"
+        if name.startswith("Landing band"):
+            up = name.endswith("above")
+            return f"band {_px(s['upper' if up else 'lower'][i - H], decimals)}" if i >= H else ""
+        if name.startswith("Stretch ladder"):
+            return f"{int(s['ladUp' if name.endswith('above') else 'ladDn'][i])} of 4"
+        if name.startswith("Midline"):
+            return f"midline {_px(s['midL'][i], decimals)}"
+        if name == "Risk · rising":
+            return f"{_signed_pct(math.exp(s['rMom'][i]) - 1, 0)} in {H} bars"
+        if name == "Risk · stressed":
+            return f"rank {s['prk'][i]:.0f} of 100"
+        if name.startswith("Trend"):
+            return f"trend {_sg(s['T'][i], '.1f')}σ"
+        return st_name(int(s["st"][i]))
+    ev = [(i, CATEGORY[name.split(" · ")[0]], name) for name in names for i in np.flatnonzero(np.asarray(e["alerts"][name], dtype=bool)[:end + 1])]
     counts = {c: sum(1 for x in ev if x[1] == c) for c in dict.fromkeys(CATEGORY.values())}
     opts = [c for c in counts if counts[c]]
     default = [c for c in opts if c not in ("Misses", "Midline")] or opts
-    with K.panel("events", "Signals", context="every alert condition the script defines, as it fired on this chart's closed bars",
-                 meta=f"{len(ev):,} in all",
-                 help="Titles and messages are the script's alertcondition() text; none of them is a trade signal. Misses and midline "
-                      "crosses are frequent by design, so they start hidden. The latest 300 are listed."):
+    with K.panel("events", "Log", context="as each fired, on finished bars" + (" · the bar now forming is left out" if forming else ""), meta=f"{len(ev):,} in all",
+                 help="Misses and midline crosses are frequent by design, so they start hidden. The latest 200 are listed; scroll for more."):
         with st.container(key="eventfilter"):
             pick = st.pills("Show", opts, selection_mode="multi", default=default, key="ev_pick", label_visibility="collapsed",
                             format_func=lambda c: f"{c} · {counts[c]:,}")
         keep = sorted((x for x in ev if x[1] in (pick or [])), key=lambda x: x[0], reverse=True)
-        rows = [{"Time": _stamp(t_, intraday), "Kind": cat, "Event": title, "Close": _px(px_, decimals), "What it means": ALERT_TEXT[title]}
-                for t_, cat, title, px_ in keep[:300]]
+        rows = [{"Time": _stamp(idx[i], intraday), "Signal": name, "Close": _px(close[i], decimals), "On that bar": detail(name, i),
+                 f"Next {H} bars": _signed_pct(close[i + H] / close[i] - 1) if i + H <= end else "not yet"} for i, _, name in keep[:200]]
         if rows:
-            K.table(pd.DataFrame(rows), align_left=("Time", "Kind", "Event", "What it means"))
+            K.table(pd.DataFrame(rows), align_left=("Time", "Signal", "On that bar"),
+                    tone={f"Next {H} bars": lambda x: "var(--long)" if x.startswith("+") else "var(--short)" if x.startswith("−") else None})
+        else:
+            K.note("Choose a kind above to list its events.")
 
 
 # ── Overview: what the instrument is, how it has done, where it stands on the usual studies ────────────────────────
@@ -691,6 +881,12 @@ _IV_WORDS = {"1m": "1-minute", "5m": "5-minute", "15m": "15-minute", "30m": "30-
              "D": "daily", "W": "weekly", "M": "monthly"}
 
 
+def since(c: pd.Series, at: pd.Timestamp) -> float | None:
+    """The change from the last close at or before a date: the one way a window's return is measured, in every tab."""
+    ref = c[c.index <= at]
+    return None if ref.empty else float(c.iloc[-1]) / float(ref.iloc[-1]) - 1
+
+
 def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str, decimals: int, currency: str, intraday: bool,
              interval: str) -> None:
     """Performance over the usual windows (from daily bars), Yahoo's key statistics and profile where it has them, and
@@ -698,70 +894,70 @@ def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str,
     c = daily["close"].astype(float).dropna()
     last, t_last = float(c.iloc[-1]), c.index[-1]
 
-    def back(days: int | None = None, ytd: bool = False):
-        if ytd:
-            ref = c[c.index < pd.Timestamp(year=t_last.year, month=1, day=1, tz=c.index.tz)]
-        else:
-            ref = c[c.index <= t_last - pd.Timedelta(days=days)]
-        return None if ref.empty else last / float(ref.iloc[-1]) - 1
-    perf = [("1W", back(7)), ("1M", back(30)), ("3M", back(91)), ("6M", back(182)), ("YTD", back(ytd=True)), ("1Y", back(365)),
-            ("3Y", back(3 * 365)), ("5Y", back(5 * 365))]
+    def back(ytd: bool = False, **ago):
+        at = pd.Timestamp(year=t_last.year, month=1, day=1, tz=c.index.tz) - pd.Timedelta(seconds=1) if ytd else t_last - pd.DateOffset(**ago)
+        return since(c, at)
+    perf = [("1W", back(days=7)), ("1M", back(months=1)), ("3M", back(months=3)), ("6M", back(months=6)), ("YTD", back(ytd=True)),
+            ("1Y", back(years=1)), ("3Y", back(years=3)), ("5Y", back(years=5))]
     K.kpi_strip([dict(label=k, value="—" if v is None else _signed_pct(v),
                       tone="neutral" if v is None else "success" if v > 0 else "danger" if v < 0 else "neutral",
                       subtext="" if v is None else f"from {last / (1 + v):,.{decimals}f}")
                  for k, v in perf], key="kpi-overview", max_cols=8)
 
+    # an index, a future, a currency or a coin has no statistics: its technicals take the whole width instead of facing an empty panel
+    company = fund_state != "none"
     left, right = st.columns(2, gap="small")
-    with left:
-        with K.panel("keystats", "Key statistics", context="Yahoo Finance · delayed",
-                     help="Valuation, income and ownership as Yahoo reports them. Indices, futures, currencies and coins have none."):
-            if fund:
-                cur = fund.get("currency") or currency                   # price, market cap, EV: the trading currency
-                fcur = fund.get("financialCurrency") or cur              # statements: the currency the company reports in
-                fin = lambda x: _big(x, fcur) + ("" if _na(x) or fcur == cur else f" {fcur}")
-                pct = lambda x: "—" if _na(x) else f"{100 * x:.2f}%"
-                # Yahoo's dividendYield is in percent (0.47 is 0.47%), the figure its own page shows; its trailing
-                # annual yield is a fraction (0.0047), counts special dividends and is 0 for some listings, so it only
-                # stands in. Guessing the unit from the size of the number read RELIANCE's 0.47% as 47%.
-                tdy, dy = fund.get("trailingAnnualDividendYield"), fund.get("dividendYield")
-                dy_txt = f"{dy:.2f}%" if not _na(dy) else f"{100 * tdy:.2f}%" if not _na(tdy) and tdy > 0 else "—"
-                rows = [("Market cap", _big(fund.get("marketCap"), cur)), ("Enterprise value", _big(fund.get("enterpriseValue"), cur)),
-                        ("P/E (TTM)", _sg(fund.get("trailingPE")).lstrip("+") if fund.get("trailingPE") else "—"),
-                        ("Forward P/E", f"{fund['forwardPE']:.2f}" if fund.get("forwardPE") else "—"),
-                        ("Price / book", f"{fund['priceToBook']:.2f}" if fund.get("priceToBook") else "—"),
-                        ("EPS (TTM)", f"{fund['trailingEps']:,.2f}" if fund.get("trailingEps") is not None else "—"),
-                        ("Dividend yield", dy_txt),
-                        ("Beta · Yahoo, 5Y monthly", f"{fund['beta']:.2f}" if fund.get("beta") is not None else "—"),
-                        ("Revenue (TTM)", fin(fund.get("totalRevenue"))), ("Profit margin", pct(fund.get("profitMargins"))),
-                        ("Return on equity", pct(fund.get("returnOnEquity"))), ("Revenue growth · quarter on year", pct(fund.get("revenueGrowth"))),
-                        ("Debt / equity", f"{fund['debtToEquity'] / 100:.2f}" if fund.get("debtToEquity") is not None else "—"),
-                        ("Held by institutions", pct(fund.get("heldPercentInstitutions"))),
-                        ("Average volume", _big(fund.get("averageVolume"))),
-                        ("Shares outstanding", _big(fund.get("sharesOutstanding")))]
-                if fund.get("quoteType") in ("ETF", "MUTUALFUND"):
-                    rows = [("Fund family", fund.get("fundFamily") or "—"), ("Category", fund.get("category") or "—"),
-                            ("Total assets", _big(fund.get("totalAssets"), cur)),
-                            ("Expense ratio", f"{fund['netExpenseRatio']:.2f}%" if fund.get("netExpenseRatio") else "—"),
-                            ("Yield", pct(fund.get("yield"))), ("Beta", f"{fund['beta']:.2f}" if fund.get("beta") is not None else "—"),
-                            ("Average volume", _big(fund.get("averageVolume")))]
-                K.kv_list([r for r in rows if r[1] != "—"] or [("Statistics", "none reported")])
-                if fund_state == "failed":
-                    K.note("Yahoo turned the full statistics away just now (it rations them); these few come with the quote. Refresh in a minute for the rest.")
-            else:
-                K.note({"none": "Yahoo reports no company statistics for this kind of instrument (an index, a future, a currency or a coin).",
-                        "failed": "Yahoo did not answer for statistics just now (it limits how often they are asked for). Refresh in a minute."}
-                       .get(fund_state, "No statistics."))
-        if fund.get("longBusinessSummary") or fund.get("sector"):
-            with K.panel("profile", "Profile", context=" · ".join(x for x in (fund.get("sector"), fund.get("industry"), fund.get("country")) if x)):
-                facts = []
-                if fund.get("fullTimeEmployees"):
-                    facts.append(f"{fund['fullTimeEmployees']:,} employees")
-                if fund.get("website"):
-                    facts.append(f'<a href="{_html.escape(fund["website"])}" target="_blank" rel="noopener">{_html.escape(fund["website"].split("//")[-1].rstrip("/"))}</a>')
-                summary = fund.get("longBusinessSummary") or ""
-                st.markdown(f'<div class="t-prose">{_html.escape(summary[:1400])}{"…" if len(summary) > 1400 else ""}'
-                            + (f'<div class="t-facts">{" · ".join(facts)}</div>' if facts else "") + "</div>", unsafe_allow_html=True)
-    with right:
+    with left if company else contextlib.nullcontext():
+        if company:
+            with K.panel("keystats", "Key statistics", context="Yahoo Finance · delayed",
+                         help="Valuation, income and ownership as Yahoo reports them. Indices, futures, currencies and coins have none."):
+                if fund:
+                    cur = fund.get("currency") or currency                   # price, market cap, EV: the trading currency
+                    fcur = fund.get("financialCurrency") or cur              # statements: the currency the company reports in
+                    fin = lambda x: _big(x, fcur) + ("" if _na(x) or fcur == cur else f" {fcur}")
+                    pct = lambda x: "—" if _na(x) else f"{100 * x:.2f}%"
+                    # Yahoo's dividendYield is in percent (0.47 is 0.47%), the figure its own page shows; its trailing
+                    # annual yield is a fraction (0.0047), counts special dividends and is 0 for some listings, so it only
+                    # stands in. Guessing the unit from the size of the number read RELIANCE's 0.47% as 47%.
+                    tdy, dy = fund.get("trailingAnnualDividendYield"), fund.get("dividendYield")
+                    dy_txt = f"{dy:.2f}%" if not _na(dy) else f"{100 * tdy:.2f}%" if not _na(tdy) and tdy > 0 else "—"
+                    rows = [("Market cap", _big(fund.get("marketCap"), cur)), ("Enterprise value", _big(fund.get("enterpriseValue"), cur)),
+                            ("P/E (TTM)", _sg(fund.get("trailingPE")).lstrip("+") if fund.get("trailingPE") else "—"),
+                            ("Forward P/E", f"{fund['forwardPE']:.2f}" if fund.get("forwardPE") else "—"),
+                            ("Price / book", f"{fund['priceToBook']:.2f}" if fund.get("priceToBook") else "—"),
+                            ("EPS (TTM)", f"{fund['trailingEps']:,.2f}" if fund.get("trailingEps") is not None else "—"),
+                            ("Dividend yield", dy_txt),
+                            ("Beta · Yahoo, 5Y monthly", f"{fund['beta']:.2f}" if fund.get("beta") is not None else "—"),
+                            ("Revenue (TTM)", fin(fund.get("totalRevenue"))), ("Profit margin", pct(fund.get("profitMargins"))),
+                            ("Return on equity", pct(fund.get("returnOnEquity"))), ("Revenue growth · quarter on year", pct(fund.get("revenueGrowth"))),
+                            ("Debt / equity", f"{fund['debtToEquity'] / 100:.2f}" if fund.get("debtToEquity") is not None else "—"),
+                            ("Held by institutions", pct(fund.get("heldPercentInstitutions"))),
+                            ("Average volume", _big(fund.get("averageVolume"))),
+                            ("Shares outstanding", _big(fund.get("sharesOutstanding")))]
+                    if fund.get("quoteType") in ("ETF", "MUTUALFUND"):
+                        rows = [("Fund family", fund.get("fundFamily") or "—"), ("Category", fund.get("category") or "—"),
+                                ("Total assets", _big(fund.get("totalAssets"), cur)),
+                                ("Expense ratio", f"{fund['netExpenseRatio']:.2f}%" if fund.get("netExpenseRatio") else "—"),
+                                ("Yield", pct(fund.get("yield"))), ("Beta", f"{fund['beta']:.2f}" if fund.get("beta") is not None else "—"),
+                                ("Average volume", _big(fund.get("averageVolume")))]
+                    K.kv_list([r for r in rows if r[1] != "—"] or [("Statistics", "none reported")])
+                    if fund_state == "failed":
+                        K.note("Yahoo turned the full statistics away just now (it rations them); these few come with the quote. Refresh in a minute for the rest.")
+                else:
+                    K.note({"none": "Yahoo reports no company statistics for this kind of instrument (an index, a future, a currency or a coin).",
+                            "failed": "Yahoo did not answer for statistics just now (it limits how often they are asked for). Refresh in a minute."}
+                           .get(fund_state, "No statistics."))
+            if fund.get("longBusinessSummary") or fund.get("sector"):
+                with K.panel("profile", "Profile", context=" · ".join(x for x in (fund.get("sector"), fund.get("industry"), fund.get("country")) if x)):
+                    facts = []
+                    if fund.get("fullTimeEmployees"):
+                        facts.append(f"{fund['fullTimeEmployees']:,} employees")
+                    if fund.get("website"):
+                        facts.append(f'<a href="{_html.escape(fund["website"])}" target="_blank" rel="noopener">{_html.escape(fund["website"].split("//")[-1].rstrip("/"))}</a>')
+                    summary = fund.get("longBusinessSummary") or ""
+                    st.markdown(f'<div class="t-prose">{_html.escape(summary[:1400])}{"…" if len(summary) > 1400 else ""}'
+                                + (f'<div class="t-facts">{" · ".join(facts)}</div>' if facts else "") + "</div>", unsafe_allow_html=True)
+    with contextlib.nullcontext():
         o, h, l, cc = (df[k].astype(float).to_numpy() for k in ("open", "high", "low", "close"))
         px = cc[-1]
         s = pd.Series(cc)
@@ -792,11 +988,19 @@ def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str,
                ("Stochastic %K 14", "—" if na_(stoch) else f"{stoch:.1f}",
                 "—" if na_(stoch) else "overbought (80+)" if stoch >= 80 else "oversold (20−)" if stoch <= 20 else "between 20 and 80"),
                ("CCI 20", "—" if na_(cci) else _sg(cci, ".0f"), "—" if na_(cci) else "above +100" if cci > 100 else "below −100" if cci < -100 else "between ±100"),
-               ("MACD 12 26", _sg(float(macd.iloc[-1]), f".{min(decimals, 4)}f"), "above its signal" if macd.iloc[-1] > sig_.iloc[-1] else "below its signal"),
-               ("Momentum 10", "—" if na_(mom) else _sg(mom, f".{min(decimals, 4)}f"), "—" if na_(mom) else "rising" if mom > 0 else "falling")]
-        with K.panel("technicals", "Technicals", context=f"on this chart's {_IV_WORDS.get(interval, interval)} bars · price above {above} of {len(rows)} averages",
-                     help=("Where the last close stands against ten common moving averages, and where five common oscillators read. "
-                           "A description of the chart, not a forecast: Anumaan's own forecast is in the Forecast tab.")):
-            K.table(pd.DataFrame(rows), align_left=("Study", "Price"),
-                    tone={"Price": lambda x: "var(--long)" if str(x).startswith("above") else "var(--short)"})
-            K.table(pd.DataFrame([dict(Oscillator=a, Value=b, Reading=r) for a, b, r in osc]), align_left=("Oscillator", "Reading"))
+               ("MACD 12 26", _sg(float(macd.iloc[-1]), f",.{min(decimals, 4)}f"), "above its signal" if macd.iloc[-1] > sig_.iloc[-1] else "below its signal"),
+               ("Momentum 10", "—" if na_(mom) else _sg(mom, f",.{min(decimals, 4)}f"), "—" if na_(mom) else "rising" if mom > 0 else "falling")]
+        avg_t = dict(align_left=("Study", "Price"), tone={"Price": lambda x: "var(--long)" if str(x).startswith("above") else "var(--short)"})
+        osc_df = pd.DataFrame([dict(Oscillator=a, Value=b, Reading=r) for a, b, r in osc])
+        bars_ = f"on this chart's {_IV_WORDS.get(interval, interval)} bars"
+        help_ = ("Where the last close stands against ten common moving averages, and where five common oscillators read. "
+                 "A description of the chart, not a forecast: Anumaan's own forecast is in the Forecast tab.")
+        if company:
+            with right, K.panel("technicals", "Technicals", context=f"{bars_} · price above {above} of {len(rows)} averages", help=help_):
+                K.table(pd.DataFrame(rows), **avg_t)
+                K.table(osc_df, align_left=("Oscillator", "Reading"))
+        else:
+            with left, K.panel("technicals", "Moving averages", context=f"{bars_} · price above {above} of {len(rows)}", help=help_):
+                K.table(pd.DataFrame(rows), **avg_t)
+            with right, K.panel("oscillators", "Oscillators", context=bars_, help=help_):
+                K.table(osc_df, align_left=("Oscillator", "Reading"), height=_table_h(len(rows)))

@@ -131,6 +131,7 @@ ss.setdefault("layout", "1")
 ss.setdefault("panes", [{"s": ss.symbol, "tf": ss.tf}] + [{"s": x, "tf": "D"} for x in ("BANKNIFTY", "SPX", "GOLD")])
 ss.setdefault("active", 0)
 ss.setdefault("sync", {"cross": True, "range": False, "symbol": False, "interval": False})
+ss.setdefault("equities", {})       # the Plan's equity by currency, for this visit only: it is not written to the workspace
 ss.setdefault("alerts", [])         # price alerts: [{id, s, t, op: above | below, px, note, made, hit}]
 # The workspace (engine/store.py): this browser's drawings, indicators, chart settings, My list, layout, theme, Settings and alerts,
 # kept beyond the browser under a key the browser makes and the bridge component reports.
@@ -437,8 +438,8 @@ def load_actions(ticker: str) -> dict:
 
 
 @st.cache_data(ttl=900, show_spinner=False)
-def load_news(ticker: str) -> list[dict]:
-    return D.news(ticker)
+def load_news(ticker: str, name: str = "") -> list[dict]:
+    return D.news(ticker, name=name)
 
 
 @st.cache_data(ttl=50, show_spinner=False)
@@ -1601,11 +1602,14 @@ with rail:
 
 # ── bottom panel ───────────────────────────────────────────────────────────
 # Two desks, the security's first. The security's: what it is, what the business earns and owes, how it moves, what is
-# being said and what is due, and the numbers themselves. Anumaan's: what do I do now, how far can it go, has it been
-# honest here, what fired.
-run.step(95, "Drawing the Desk", "overview · financials · risk · news · data · plan · forecast · audit · signals")
+# being said and what is due, and the numbers themselves. Anumaan's: how far can it go, what do I do about it, has it been
+# honest here, what fired. A tab that cannot speak of this instrument (the statements of an index or a coin) is hidden, not
+# removed: removing it would change the row of tabs and throw the viewer back to the first one at every such symbol.
+run.step(95, "Drawing the Desk", "overview · financials · risk · news · data · forecast · plan · audit · signals")
 with st.container(key="desk"):
-    tabs = st.tabs(["Overview", "Financials", "Risk", "News", "Data", "Plan", "Forecast", "Audit", "Signals"])
+    if (meta.get("instrumentType") or "").upper() != "EQUITY":
+        st.html('<style>.st-key-desk [data-baseweb="tab-list"] button[data-baseweb="tab"]:nth-of-type(2){display:none}</style>')
+    tabs = st.tabs(["Overview", "Financials", "Risk", "News", "Data", "Forecast", "Plan", "Audit", "Signals"])
 # The Overview's inputs: daily bars for performance (whatever the interval), and Yahoo's statistics for stocks and funds.
 kind_q = (meta.get("instrumentType") or "").upper()
 fund, fund_state, fund_kept = {}, "none", None
@@ -1680,7 +1684,7 @@ def _risk():
 
 def _news():
     try:
-        items = load_news(ticker)
+        items = load_news(ticker, (meta.get("longName") or meta.get("shortName") or "") if kind_q == "EQUITY" else "")
     except Exception:
         items = []
     acts = None
@@ -1690,11 +1694,36 @@ def _news():
         except Exception:
             acts = None
     DK.news(items, acts, stm.get("earnings") if stm else None, last, meta.get("currency") or "", tok, name)
+
+
+next_earnings = DK.earnings_dates(stm.get("earnings") if stm else None)[0]
+
+
+def bar_forming() -> bool:
+    """Whether the last bar can still change: its period has not ended, or the market is open on its day."""
+    t0 = df.index[-1]
+    t0 = t0.tz_convert(tz) if t0.tzinfo is not None else t0.tz_localize(tz)
+    if intraday:
+        return is_open is not False and now < t0 + pd.Timedelta(seconds=tfo.sec)
+    if ss.tf == "M":
+        return now < t0 + pd.DateOffset(months=1)
+    if ss.tf == "W":
+        return now < t0 + pd.Timedelta(days=7) and (now.dayofweek < 5 or bool(is_open))
+    return t0.date() == now.date() and is_open is not False
+
+
+def _plan():
+    PN.plan(e, vp, df, decimals, meta.get("currency") or "", intraday, tok, ticker=ticker, kind=kind_q, tf=ss.tf, earnings=next_earnings,
+            equities=ss.equities, on_equity=lambda cur, v: ss.update(equities={**ss.equities, cur: v}),
+            on_alert=lambda px, op: add_alert(name, ticker, px, op, "the Plan's first stop"))
+
+
 # Each tab draws on its own: one that fails says so in its place, and the others still draw.
 for tab, draw in zip(tabs, (_overview, _financials, _risk, _news, lambda: DK.data(df, e, decimals, intraday, name, ss.tf, tok),
-                            lambda: PN.plan(e, vp, df, decimals, meta.get("currency") or "", intraday, tok),
-                            lambda: PN.forecast(e, df, tok, decimals), lambda: PN.audit(e, df, tok),
-                            lambda: PN.events(e, df, intraday, decimals))):
+                            lambda: PN.forecast(e, df, tok, decimals, tf=ss.tf, sec=tfo.sec, earnings=next_earnings, key=f"{ticker}_{ss.tf}"), _plan,
+                            lambda: PN.audit(e, df, tok, intraday=intraday),
+                            lambda: PN.events(e, df, intraday, decimals, forming=bar_forming(),
+                                              nse_daily=ss.tf == "D" and kind_q == "EQUITY" and ticker.endswith(".NS")))):
     if moved_on():
         run.stop("another chart was asked for")
         st.rerun()              # takes the waiting request with it; st.stop() lost it

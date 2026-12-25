@@ -740,14 +740,21 @@ def corporate_actions(ticker: str) -> dict:
     return out
 
 
-def news(ticker: str, n: int = 12) -> list[dict]:
-    """Yahoo's latest headlines for a symbol: [{title, publisher, time (UTC), url, summary}], newest first."""
+def news(ticker: str, n: int = 12, name: str = "") -> list[dict]:
+    """Yahoo's latest headlines for a symbol: [{title, publisher, time (UTC), url, summary}], newest first. Yahoo files
+    few under an Indian listing's ticker; those come from its search by the company's name, kept when tagged with it."""
     import yfinance as yf
     try:
         raw = yf.Ticker(ticker).get_news(count=n) or []
     except Exception:
         try:
             raw = yf.Ticker(ticker).news or []
+        except Exception:
+            raw = []
+    if not raw and name:
+        try:
+            q = re.sub(r"\s+(Limited|Ltd\.?|Inc\.?|Corporation|Corp\.?|plc)$", "", name, flags=re.I)
+            raw = [x for x in yf.Search(q, news_count=n, max_results=1).news or [] if ticker in (x.get("relatedTickers") or [])]
         except Exception:
             raw = []
     out = []
@@ -768,6 +775,33 @@ def news(ticker: str, n: int = 12) -> list[dict]:
                         time=ts, url=url if str(url).startswith("http") else "", summary=(c.get("summary") or "")[:400]))
     out.sort(key=lambda x: x["time"] or pd.Timestamp(0, tz="UTC"), reverse=True)
     return out
+
+
+# One futures contract's size, for a ticket in whole contracts: NSE's own file (engine/lots.json), and the exchanges'
+# standard contracts (CME Group's and ICE's specifications) for the futures in the watchlist.
+CONTRACTS = {"ES=F": 50, "NQ=F": 20, "YM=F": 5, "RTY=F": 50, "GC=F": 100, "SI=F": 5000, "CL=F": 1000, "BZ=F": 1000, "NG=F": 10000,
+             "HG=F": 25000, "PL=F": 50, "CT=F": 50000}
+_NSE_FUTURE = {"^NSEI": "NIFTY", "^NSEBANK": "BANKNIFTY", "NIFTY_FIN_SERVICE.NS": "FINNIFTY"}
+
+
+@functools.lru_cache(maxsize=1)
+def nse_lots() -> dict[str, int]:
+    try:
+        return json.loads((Path(__file__).with_name("lots.json")).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def future_lot(ticker: str) -> int | None:
+    """Units in one futures contract on this symbol; None where none is known."""
+    t = ticker.upper()
+    return CONTRACTS.get(t) or nse_lots().get(_NSE_FUTURE.get(t) or (t[:-3] if t.endswith(".NS") else ""))
+
+
+def money_unit(currency: str) -> tuple[str, float]:
+    """The currency an account is kept in, and one quoted unit in it: cotton trades in US cents, London shares in pence."""
+    return {"USX": ("USD", 0.01), "GBP": ("GBP", 1.0), "GBX": ("GBP", 0.01), "ZAC": ("ZAR", 0.01)}.get(
+        currency.upper(), (currency, 1.0)) if currency != "GBp" else ("GBP", 0.01)
 
 
 def benchmark(ticker: str) -> tuple[str, str]:
