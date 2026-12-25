@@ -33,6 +33,8 @@ Built from simulated sessions on a desktop, a phone and an open market, against 
   now opens NIFTY and says so.
 - **One price everywhere.** Yahoo's daily bar can close at the last trade rather than the official close (SENSEX 82,179.20 for
   82,141.19). The chart, the header and the watchlist now all show the official one.
+- **A change of nothing carries no sign.** The watchlist, the chart's legend, compare, replay and the measure read `+0.00%`; they
+  now read `0.00%`, as the rest of the family does.
 - Escape closes the Indicators menu, and the toolbar's icon buttons have names for a screen reader.
 
 ## [Terminal 1.10.0] — 2026-12-25 — *A link asks first*

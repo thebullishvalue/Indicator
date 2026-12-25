@@ -354,7 +354,7 @@
     let x = 12 + ctx.measureText(t1).width + 14;
     ctx.font = `12px ${K.monoFont}`;
     ctx.fillStyle = b.close >= b.open ? K.candleUp : K.candleDown;
-    const q = `O ${A.fmtPx(b.open)}  H ${A.fmtPx(b.high)}  L ${A.fmtPx(b.low)}  C ${A.fmtPx(b.close)}  ${ch >= 0 ? '+' : ''}${A.fmtPx(ch)} (${(ch / prev * 100).toFixed(2).replace('-', '−')}%)`;
+    const q = `O ${A.fmtPx(b.open)}  H ${A.fmtPx(b.high)}  L ${A.fmtPx(b.low)}  C ${A.fmtPx(b.close)}  ${A.signed(ch, A.fmtPx)} (${A.signed(ch / prev * 100, x => x.toFixed(2))}%)`;
     ctx.fillText(q, x, head / 2);
     ctx.fillStyle = K.axis; ctx.textAlign = 'right';
     ctx.fillText(`Anumaan · ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`, el.clientWidth - 12, head / 2);
@@ -402,8 +402,8 @@
       const elx = legBox0.querySelector(`.cval[data-c="${CSS.escape(c.name)}"]`);
       if (!elx) return;
       const v = c.c[k], b0 = c.c[c.k];
-      elx.innerHTML = v === null || !b0 ? '∅' : `<span style="color:${c.color}">${A.fmtPx(v)}</span> <span class="v" style="color:${v >= b0 ? '#089981' : '#F23645'}">${((v / b0 - 1) * 100 >= 0 ? '+' : '−') + Math.abs((v / b0 - 1) * 100).toFixed(2)}%</span>` +
-        ` <span class="muted">vs ${A.esc(A.title.name)} ${(((C[k] / C[c.k]) - 1) * 100 >= 0 ? '+' : '−') + Math.abs(((C[k] / C[c.k]) - 1) * 100).toFixed(2)}%</span>`;
+      elx.innerHTML = v === null || !b0 ? '∅' : `<span style="color:${c.color}">${A.fmtPx(v)}</span> <span class="v" style="color:${v >= b0 ? '#089981' : '#F23645'}">${A.signed((v / b0 - 1) * 100, x => x.toFixed(2))}%</span>` +
+        ` <span class="muted">vs ${A.esc(A.title.name)} ${A.signed((C[k] / C[c.k] - 1) * 100, x => x.toFixed(2))}%</span>`;
     });
   }
   if (cmp.length) {

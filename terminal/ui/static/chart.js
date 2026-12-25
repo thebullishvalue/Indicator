@@ -42,6 +42,8 @@
   const el = document.getElementById('chart');
   el.style.height = '100%';                 // the frame's height is set by the page; the strip above takes its share
   const dec = p.decimals;
+  // the family's sign: a figure that rounds to zero carries none
+  const signed = (x, f) => { const s = f(Math.abs(x)); return (/[1-9]/.test(s) ? (x > 0 ? '+' : '\u2212') : '') + s; };
   const fmtPx = (x) => (x === null || x === undefined || Number.isNaN(x)) ? '—' :
     Number(x).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }).replace('-', '\u2212');   // the family's minus
   const fmtVol = (v) => v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(2) + 'K' : v.toFixed(0);
@@ -331,7 +333,7 @@
     row1.innerHTML = `<span class="sym">${esc(title.name)}</span><span class="dot">·</span><span class="tf">${title.tf}</span>` +
       `<span class="dot">·</span><span class="ex">${esc(title.exchange)}</span>` +
       `<span class="ohlc">${v('O', b.open)}${v('H', b.high)}${v('L', b.low)}${v('C', b.close)}` +
-      `<span class="v" style="color:${col}">${ch >= 0 ? '+' : ''}${fmtPx(ch)} (${pc >= 0 ? '+' : ''}${pc.toFixed(2).replace('-', '\u2212')}%)</span></span>`;
+      `<span class="v" style="color:${col}">${signed(ch, fmtPx)} (${signed(pc, x => x.toFixed(2))}%)</span></span>`;
     row2.innerHTML = p.showVolume ? `<span class="ind">Vol</span><span class="v" style="color:${col}">${fmtVol(p.vols[i].value)}</span>` : '';
     const c = p.cols[i];
     const val = p.pane === 'Surprise' ? (c && c.value !== undefined ? c.value : null) : null;
@@ -628,7 +630,7 @@
   })();
 
   // ── what the strip (studies.js) and the drawing tools (tools.js) build on ──
-  window.AN = {
+  window.AN = { signed,
     esc,
     LW, LS, chart, K, p, title, el, wrapEl, mk, fmtPx, fmtVol, legend: leg0, paneLegend: leg1, home, later,
     getMain: () => candles, onMain,

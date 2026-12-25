@@ -74,6 +74,7 @@
     if (now) render(now);
   }; });
   const page = (() => { try { window.parent.document; return window.parent; } catch (e) { return null; } })();
+  const signed = (x, f) => { const s = f(Math.abs(x)); return (/[1-9]/.test(s) ? (x > 0 ? '+' : '\u2212') : '') + s; };      // a zero carries no sign
   const hint = () => { try { page.__anumaanDesk.busy(); } catch (e) {} };
   // a click shows at once, before the server answers
   const light = (tr) => document.querySelectorAll('tr.row').forEach(x => { const on = x === tr; x.style.background = on ? tk.active : 'transparent'; x.style.boxShadow = on ? 'inset 2px 0 0 ' + tk.accent : ''; });
@@ -133,8 +134,8 @@
       const col = r.pct > 0.005 ? tk.up : r.pct < -0.005 ? tk.down : tk.tertiary;
       const f = (x) => x === null ? '—' : Number(x).toLocaleString('en-US', { minimumFractionDigits: r.dec, maximumFractionDigits: r.dec }).replace('-', '\u2212');
       tr.innerHTML = `<td>${r.mine ? `<button class="rm" title="Remove from My list" style="color:${tk.tertiary}">×</button>` : ''}<span class="sym">${esc(r.sym)}</span><span class="desc" style="color:${tk.quaternary}">${esc(r.desc)}</span></td>` +
-        `<td class="${mv}" style="color:${tk.ink}">${f(r.last)}</td><td style="color:${col}">${r.chg === null ? '—' : (r.chg >= 0 ? '+' : '') + f(r.chg)}</td>` +
-        `<td style="color:${col}">${r.pct === null ? '—' : (r.pct >= 0 ? '+' : '') + r.pct.toFixed(2).replace('-', '\u2212') + '%'}</td>`;
+        `<td class="${mv}" style="color:${tk.ink}">${f(r.last)}</td><td style="color:${col}">${r.chg === null ? '—' : signed(r.chg, f)}</td>` +
+        `<td style="color:${col}">${r.pct === null ? '—' : signed(r.pct, x => x.toFixed(2)) + '%'}</td>`;
       tr.title = r.sym + ' · ' + r.desc;
       tr.style.borderBottom = '1px solid ' + tk.lineFaint;
       if (r.active) { tr.style.background = tk.active; tr.style.boxShadow = 'inset 2px 0 0 ' + tk.accent; }

@@ -18,7 +18,7 @@
   let pos = 0, entry = null, entryI = null, priceLine = null, lineOn = null;
   let trades = [], marks = [];
 
-  const pct = (x) => (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(2) + '%';
+  const pct = (x) => A.signed(x * 100, v => v.toFixed(2)) + '%';
   // the page's date form (09 Dec 2026, 09 Dec 2026 14:30), as the desk and the notices write a date
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const when = (t) => { const s = new Date(t * 1000).toISOString(), d = `${s.slice(8, 10)} ${MON[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`;

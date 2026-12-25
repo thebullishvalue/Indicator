@@ -142,7 +142,7 @@
 
   // ── painting ───────────────────────────────────────────────────────────
   const pct = (a, b) => ((b / a - 1) * 100);
-  const sgn = (x, f) => (x >= 0 ? '+' : '−') + f(Math.abs(x));
+  const sgn = A.signed;
   const fmt = (x) => A.fmtPx(x);
   function tag(ctx, x, y, text, fg, bg, align = 'center') {
     ctx.save();
