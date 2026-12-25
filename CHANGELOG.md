@@ -12,6 +12,21 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.15.0] — 2026-12-25 — *Side by side*
+An audit of the chart layout and compare. The findings are in [docs/LAYOUT.md](docs/LAYOUT.md).
+### Fixed
+- **Monthly bars** of markets that change their clocks were split in two each spring and autumn. Monthly readings on US and European symbols change.
+- Clicking a chart no longer reloads it: its view, tool and replay stay.
+- Scrolling in one browser tab moved the charts in another.
+- The crosshair showed the day before on a finer chart, and matched exchanges by clock time instead of the instant.
+- With the symbol or interval synced, clicking another chart brought back its old one.
+- A smaller layout keeps the chart you are on.
+- Two columns of charts stack on phones and tablets.
+- A compared symbol without bars on one interval was dropped for good.
+### Changed
+- Compared symbols belong to their chart and are kept across a reload.
+- Every chart has the same intrabar volume profile, active or not. The active chart sets the dates when the range is synced.
+
 ## [Terminal 1.14.0] — 2026-12-25 — *Nothing lost*
 An audit of the watchlist, search, alerts and workspace. The findings are in [docs/LISTS.md](docs/LISTS.md).
 ### Added

@@ -472,8 +472,7 @@
     if (ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.code === 'KeyF') { ev.preventDefault(); fullscreen(); }
     if (ev.key === 'Escape') closePop();
   }
-  window.addEventListener('keydown', onKey);
-  try { const P = window.parent; if (P.__anumaanStripKeys) P.document.removeEventListener('keydown', P.__anumaanStripKeys); P.__anumaanStripKeys = onKey; P.document.addEventListener('keydown', onKey); } catch (e) { /* not ours */ }
+  A.pageKeys('StripKeys', onKey);
 
   A.onCut(() => paintValues(crossI));
   // the last price moved: the indicators follow it, at most once a second

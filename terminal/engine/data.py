@@ -357,10 +357,15 @@ def _rollup(h: pd.DataFrame, interval: str) -> pd.DataFrame:
     """Daily, weekly (Monday) or monthly bars from finer ones, on the exchange's calendar."""
     if not len(h):
         return h
-    day = h.index.normalize()
+    # Counted on the calendar, without the time zone: counting days back across a clock change landed an hour off the 1st
+    # (or the Monday), and the sessions on each side of the change became two bars.
+    tz = h.index.tz
+    day = h.index.tz_localize(None).normalize()
     key = day if interval == "1d" else day - pd.to_timedelta(day.weekday, "D") if interval == "1wk" else day - pd.to_timedelta(day.day - 1, "D")
     g = h.groupby(key)
     out = pd.DataFrame(dict(open=g.open.first(), high=g.high.max(), low=g.low.min(), close=g.close.last(), volume=g.volume.sum()))
+    if tz is not None:
+        out.index = out.index.tz_localize(tz, ambiguous=np.ones(len(out), bool), nonexistent="shift_forward")
     out.index.name = None
     return out.dropna(subset=["close"])
 

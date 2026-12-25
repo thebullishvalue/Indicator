@@ -122,7 +122,7 @@ ss.setdefault("volume", True)
 ss.setdefault("inputs", P.Inputs().as_dict())
 ss.setdefault("recent", [])
 ss.setdefault("mylist", None)       # My list: [{s: symbol to open, d: description}], kept in the browser; None until heard
-ss.setdefault("compare", [])        # symbols drawn against this one, at most four
+ss.setdefault("compare", [])        # symbols drawn against the active chart's, at most four; the other charts keep theirs in ss.panes ("c")
 ss.setdefault("notes", [])          # events to tell the viewer about, shown as toasts on the next render
 ss.setdefault("last_good", None)    # the last symbol that loaded, to fall back to when a new one has no data
 # The chart layout: up to four charts, each its own symbol and interval. The active one is the one the toolbar, the
@@ -549,9 +549,12 @@ def compare_dialog():
                "compares. Their status lines give each one's change across the view against this chart's.")
     for k, sym in enumerate(list(ss.compare)):
         c1, c2 = st.columns([5, 1], vertical_alignment="center")
-        c1.markdown(f'<span class="cmp-dot" style="background:{COMPARE_COLORS[k % 4]}"></span> **{H.escape(sym)}**', unsafe_allow_html=True)
+        why = ss.get("cmp_why", {}).get(sym)
+        c1.markdown(f'<span class="cmp-dot" style="background:{COMPARE_COLORS[k % 4]}"></span> **{H.escape(sym)}**' +
+                    (f' <span class="cmp-why">{H.escape(why)}</span>' if why else ""), unsafe_allow_html=True)
         if c2.button("", icon=":material/close:", key=f"cmp_rm_{k}", help=f"Stop comparing {sym}"):
             ss.compare = [x for x in ss.compare if x != sym]
+            _mine(LAYOUT_KEY)
             st.rerun()
     if len(ss.compare) < 4:
         v = st.text_input("Add a symbol", key="cmp_in", placeholder="NIFTY, BANKNIFTY, GOLD, SPX, NSE:TCS, AAPL")
@@ -565,11 +568,15 @@ def compare_dialog():
             sym = _exact(v)
             if D.resolve(sym)[1] == D.resolve(ss.symbol)[1]:
                 st.caption("That is the chart itself.")
-            elif sym not in ss.compare:
+            elif D.resolve(sym)[1] in [D.resolve(x)[1] for x in ss.compare]:
+                st.caption(f"{sym} is already on the chart.")
+            else:
                 ss.compare = ss.compare + [sym]
+                _mine(LAYOUT_KEY)
                 st.rerun()
     if ss.compare and st.button("Remove all", key="cmp_clear"):
         ss.compare = []
+        _mine(LAYOUT_KEY)
         st.rerun()
 
 
@@ -610,6 +617,17 @@ LAYOUTS = {   # the charts in each column, top to bottom; a column of two splits
     "3": ("Three", ":material/view_quilt:", [[0], [1, 2]]),
     "4": ("Four", ":material/grid_view:", [[0, 2], [1, 3]]),
 }
+
+
+def _pane() -> dict:
+    """The active chart as the layout keeps it: its symbol, interval and compared symbols."""
+    return {"s": ss.symbol, "tf": ss.tf, "c": list(ss.compare)}
+
+
+def _open_pane(i: int) -> None:
+    ss.active = i
+    p_ = ss.panes[i]
+    ss.symbol, ss.tf, ss.compare = p_["s"], p_["tf"], list(p_.get("c") or [])
 
 
 def n_panes() -> int:
@@ -711,9 +729,14 @@ def _prefs_from(doc) -> dict | None:
 
 def _activate(i: int) -> None:
     """Make chart i the active one: the toolbar, the watchlist and the desk now speak of it."""
-    ss.panes[ss.active] = {"s": ss.symbol, "tf": ss.tf}
-    ss.active = i
-    ss.symbol, ss.tf = ss.panes[i]["s"], ss.panes[i]["tf"]
+    ss.panes[ss.active] = _pane()
+    # with the symbol or the interval synced, the chart clicked is already showing the active chart's
+    ss.panes[i] = {**ss.panes[i], **({"s": ss.symbol} if ss.sync["symbol"] else {}), **({"tf": ss.tf} if ss.sync["interval"] else {})}
+    _open_pane(i)
+
+
+def _clean_compare(items) -> list[str]:
+    return list(dict.fromkeys(s for x in (items if isinstance(items, list) else []) if (s := D.clean_symbol(x))))[:4]
 
 
 def _clean_mine(items) -> list[dict]:
@@ -759,7 +782,7 @@ def _adopt(docs: dict) -> bool:
     changed = False
     lay = _wsjson(docs, LAYOUT_KEY)
     if isinstance(lay, dict) and lay.get("layout") in LAYOUTS:
-        panes = [{**p_, "s": D.clean_symbol(p_["s"])} for p_ in (lay.get("panes") or [])
+        panes = [{"s": D.clean_symbol(p_["s"]), "tf": p_["tf"], "c": _clean_compare(p_.get("c"))} for p_ in (lay.get("panes") or [])
                  if isinstance(p_, dict) and D.clean_symbol(p_.get("s")) and p_.get("tf") in D.TIMEFRAMES][:4]
         panes += ss.panes[len(panes):4]
         sync = {**ss.sync, **{k: bool(v) for k, v in (lay.get("sync") or {}).items() if k in ss.sync}}
@@ -768,9 +791,10 @@ def _adopt(docs: dict) -> bool:
             ss.layout, ss.panes, ss.sync = new["layout"], panes, sync
             ss.active = min(new["active"], n_panes() - 1)
             if ss.get("url_symbol"):               # a link's symbol wins: it goes into the active chart
-                ss.panes[ss.active] = {"s": ss.symbol, "tf": ss.tf}
+                ss.compare = list(ss.panes[ss.active]["c"])
+                ss.panes[ss.active] = _pane()
             else:
-                ss.symbol, ss.tf = ss.panes[ss.active]["s"], ss.panes[ss.active]["tf"]
+                _open_pane(ss.active)
             changed = True
         ss.layout_saved = json.loads(json.dumps(_layout_doc()))
     pr = _prefs_from(_wsjson(docs, PREFS_KEY))
@@ -1122,7 +1146,7 @@ def layout_dialog():
     st.caption("Each chart has its own symbol and interval. Click a chart to make it the active one: the toolbar, the "
                "watchlist and the desk below follow the active chart.")
     panes = [dict(p_) for p_ in ss.panes]
-    panes[ss.active] = {"s": ss.symbol, "tf": ss.tf}
+    panes[ss.active] = _pane()
     for i in range(n):
         c1, c2 = st.columns([3, 2], vertical_alignment="bottom")
         panes[i]["s"] = c1.text_input(f"Chart {i + 1}" + (" · active" if i == ss.active else ""), value=panes[i]["s"], key=f"lay_s{i}").strip() or panes[i]["s"]
@@ -1136,10 +1160,12 @@ def layout_dialog():
             "symbol": c[2].toggle("Symbol", value=ss.sync["symbol"], key="lay_sym", help="Every chart shows the active chart's symbol (on its own interval): one symbol, several timeframes."),
             "interval": c[3].toggle("Interval", value=ss.sync["interval"], key="lay_int", help="Every chart shows the active chart's interval.")}
     if st.button("Apply", type="primary"):
+        act = ss.active
+        if act >= n:            # fewer charts: the one you are on stays, in the last place; the one it displaces waits in its old one
+            panes[n - 1], panes[act], act = panes[act], panes[n - 1], n - 1
         ss.layout, ss.panes, ss.sync = lay, panes, sync
         _mine(LAYOUT_KEY)
-        ss.active = min(ss.active, n - 1)
-        ss.symbol, ss.tf = ss.panes[ss.active]["s"], ss.panes[ss.active]["tf"]
+        _open_pane(act)
         _save_layout()
         st.rerun()
 
@@ -1464,7 +1490,7 @@ if df is None or len(df) < 30:
     st.stop()
 
 ss.last_good = ss.symbol
-ss.panes[ss.active] = {"s": ss.symbol, "tf": ss.tf}     # the active chart is what loaded
+ss.panes[ss.active] = _pane()     # the active chart is what loaded
 _save_layout()
 _save_prefs()
 full_name = meta.get("longName") or meta.get("shortName")
@@ -1534,6 +1560,44 @@ if (meta.get("instrumentType") or "").upper() in ("EQUITY", "ETF", "MUTUALFUND")
     ahead().start("fundamentals", ticker)
     if (meta.get("instrumentType") or "").upper() == "EQUITY":
         ahead().start("statements", ticker)
+
+multi = ss.layout != "1"
+
+
+def shown(i: int) -> tuple[str, str]:
+    """(symbol, interval) chart i shows, with the sync applied."""
+    if i == ss.active:
+        return ss.symbol, ss.tf
+    return ss.symbol if ss.sync["symbol"] else ss.panes[i]["s"], ss.tf if ss.sync["interval"] else ss.panes[i]["tf"]
+
+
+@st.cache_resource(show_spinner=False)
+def warm_pool():
+    from concurrent.futures import ThreadPoolExecutor
+    return ThreadPoolExecutor(6, thread_name_prefix="anumaan-panes")
+
+
+def _warm(tk: str, tfk: str, age: int | None) -> None:
+    try:
+        d_, _ = load_bars(tk, tfk)
+        if age is not None and not all(load_avail(tk).get(k) for k in ("1m", "5m", "1h")):
+            load_intrabars(tk, tfk, age, len(d_), int(d_.index[-1].value))
+    except Exception:  # noqa: BLE001 - asked again, and said, where it is drawn
+        pass
+
+
+# The other charts' bars and the compared symbols' are asked for together now, not one after another as they are drawn.
+_todo = {(D.resolve(x)[1], ss.tf): None for x in ss.compare}
+for i in range(n_panes()) if multi else ():
+    if i != ss.active:
+        s_, tf_i = shown(i)
+        _todo.update({(D.resolve(x)[1], tf_i): None for x in ss.panes[i].get("c") or []})
+        _todo[(D.resolve(s_)[1], tf_i)] = inp.vp_naked_age if inp.vp and inp.vp_intrabar else None
+if _todo:
+    from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
+    _ctx = get_script_run_ctx()
+    for (tk_, tf_i), age_ in _todo.items():
+        warm_pool().submit(lambda a=(tk_, tf_i, age_): (add_script_run_ctx(ctx=_ctx), _warm(*a)))
 
 run.step(35, "Running Anumaan", "risk forecast · cone · stops · exposure · tapes · alerts")
 bars_id = (ticker, ss.tf, len(df), int(df.index[-1].value), float(df.close.iloc[-1]), float(df.close.iloc[0]), ss.get("refresh_n", 0))
@@ -1652,69 +1716,75 @@ workspace = st.container(key="workspace")
 left, rail = workspace.columns([4.3, 1.25], gap="small")
 tok = C.tokens(dark_app)
 
-@st.cache_data(ttl=300, show_spinner=False, max_entries=24)
-def pane_payload(tk: str, tfk: str, inputs: tuple, dark_: bool, dark_app_: bool, volume: bool, refresh_n: int):
-    """A chart other than the active one: the same script on its own symbol and interval (the profile from bar ranges,
-    no compare), kept for five minutes like its bars."""
-    pdf, pmeta = load_bars(tk, tfk)
-    if pdf is None or len(pdf) < 30:
-        raise LookupError(f"{0 if pdf is None else len(pdf)} bars on {tfk} at Yahoo; the script needs 30")
-    pinp = P.Inputs(**dict(inputs))
-    pe = P.run(pdf, pinp)
-    ptf = D.TIMEFRAMES[tfk]
-    pmt = D.mintick_of(pmeta, pdf)
-    pdec = max(0, int(round(-math.log10(pmt)))) if pmt > 0 else 2
-    ppal = palette(dark_)
-    pvp = PR.build(pdf, pinp, ptf.sec, pmt, ppal, {}, cone_on=pinp.cone)
-    pvp["state"]["decimals"] = pdec
-    tones = dict(CONE=ppal["CONE"], DN=ppal["DN"], UP=ppal["UP"], GOLD=ppal["GOLD"], NEUT=ppal["NEUT"], TEXT=ppal["TEXT"])
-    prows = TB.rows(pe, float(pdf.close.iloc[-1]), pdec)
-    for r in prows:
-        r["color"] = tones[r["tone"]]
-    pl = C.payload(pdf, pe, pvp, pmeta, ppal, dark_, C.tokens(dark_app_), ptf.sec, pdec, pmt, show_volume=volume, table_rows=prows)
-    pl["compare"] = []
-    return pl, (pmeta.get("fullExchangeName") or pmeta.get("exchangeName") or ""), live_of(pdf, pmeta, ptf.sec)
+def compared(syms: list, own: str, index, tfk: str) -> tuple[list, dict]:
+    """(the lines to draw on a chart of `own`, {symbol: why it is not drawn}). A symbol without bars on this interval stays
+    in the list: it is drawn again on one that has them."""
+    out, why = [], {}
+    for k, sym in enumerate(syms[:4]):
+        cn, ctk = D.resolve(sym)[:2]
+        if ctk == own:
+            why[sym] = "the chart itself"
+            continue
+        try:
+            cdf, _ = load_bars(ctk, tfk)
+        except Exception:  # noqa: BLE001 - said on the chart's own page, not a failed chart
+            cdf = None
+        closes = D.align_close(index, cdf, D.TIMEFRAMES[tfk].sec < 86400) if cdf is not None and len(cdf) else []
+        if sum(c is not None for c in closes) < 2:
+            why[sym] = f"no {tfk} bars at Yahoo"
+            continue
+        out.append(dict(name=cn, color=COMPARE_COLORS[k % 4], c=closes))
+    return out, why
+
+
+def draw_chart(i: int, h: int, pl: dict, nm: str, tk: str, sym: str, tfk: str, ex: str, m_: dict, d_) -> None:
+    """One chart in its frame. Everything here is the same whether the chart is the active one or not (the page's marker
+    says which is: chart.js), so making a chart active does not load it again: its view, tool and replay stay."""
+    t_ = dict(name=nm, tf=tfk, exchange=ex, watermark=f"{nm}, {tfk}", ticker=tk, symbol=sym, alerts=alerts_for(tk),
+              pane=i if multi else None, sync=ss.sync, sess=ss.sess, live=live_of(d_, m_, D.TIMEFRAMES[tfk].sec),
+              tz=m_.get("exchangeTimezoneName") or "UTC")
+    components.html(C.html(pl, tok, t_, height=h, ws=chart_ws(tk)), height=h, scrolling=False)
 
 
 def other_chart(i: int, h: int) -> None:
-    sym = ss.symbol if ss.sync["symbol"] else ss.panes[i]["s"]
-    tfk = ss.tf if ss.sync["interval"] else ss.panes[i]["tf"]
-    pn, ptk = D.resolve(sym)[:2]
+    """A chart other than the active one: the same script and the same intrabar profile, on its own symbol and interval."""
+    sym, tfk = shown(i)
+    pn, ptk, pex = D.resolve(sym)[:3]
     try:
-        pl, pex, plive = pane_payload(ptk, tfk, tuple(sorted(ss.inputs.items())), dark, dark_app, ss.volume, ss.get("refresh_n", 0))
+        pdf, pmeta = load_bars(ptk, tfk)
+        if pdf is None or len(pdf) < 30:
+            raise LookupError(f"{0 if pdf is None else len(pdf)} bars on {tfk} at Yahoo; the script needs 30")
+        pkey = tuple(sorted(ss.inputs.items()))
+        pid = (ptk, tfk, len(pdf), int(pdf.index[-1].value), float(pdf.close.iloc[-1]), float(pdf.close.iloc[0]), ss.get("refresh_n", 0))
+        pib, pinfo = {}, {}
+        if inp.vp and inp.vp_intrabar:
+            try:
+                pav = load_avail(ptk)
+                if not all(pav.get(k) for k in ("1m", "5m", "1h")):
+                    pib, pinfo = load_intrabars(ptk, tfk, inp.vp_naked_age, len(pdf), int(pdf.index[-1].value))
+            except Exception:  # noqa: BLE001 - the profile from the bars' own ranges, as on the active chart
+                pass
+        pmt = D.mintick_of(pmeta, pdf)
+        pdec = max(0, int(round(-math.log10(pmt)))) if pmt > 0 else 2
+        pl = build_drawing(pid, pkey, dark, dark_app, ss.volume, pinfo.get("bars_with_intrabars", 0), pdf, build_engine(pid, pkey, pdf), pmeta, pib, pmt, pdec)[2]
+        pl = {**pl, "compare": compared(ss.panes[i].get("c") or [], ptk, pdf.index, tfk)[0]}
     except Exception as exc:  # noqa: BLE001 - this chart says why; the others draw
         st.markdown(f'<div class="pane-err" style="height:{h}px"><b>{H.escape(pn)} · {tfk}</b><span>No chart: '
                     f'{H.escape(str(exc)[:140] or type(exc).__name__)}. Pick another symbol or interval for it under Layout.</span></div>', unsafe_allow_html=True)
         return
-    t_ = dict(name=pn, tf=tfk, exchange=pex, watermark=f"{pn}, {tfk}", ticker=ptk, symbol=sym, pane=i, active=False,
-              sync=ss.sync, alerts=alerts_for(ptk), sess=ss.sess, live={**plive, "sess": ss.sess})
-    components.html(C.html(pl, tok, t_, height=h, ws=chart_ws(ptk)), height=h, scrolling=False)
+    draw_chart(i, h, pl, pn, ptk, sym, tfk, pmeta.get("fullExchangeName") or pmeta.get("exchangeName") or pex or "", pmeta, pdf)
 
 
-multi = ss.layout != "1"
 with left:
     with st.container(key="chartframe" if not multi else "chartgrid"):
-        title = dict(name=name, tf=ss.tf, exchange=ex_name or "", watermark=f"{name}, {ss.tf}", ticker=ticker, symbol=ss.symbol,
-                     alerts=alerts_for(ticker), pane=ss.active if multi else None, active=True, sync=ss.sync,
-                     sess=ss.sess, live=live_of(df, meta, tfo.sec))
-        cmp_out, cmp_bad = [], []
-        for k, sym in enumerate(ss.compare[:4]):
-            cn, ctk = D.resolve(sym)[:2]
-            try:
-                cdf, _ = load_bars(ctk, ss.tf)
-            except Exception:
-                cdf = None
-            closes = D.align_close(df.index, cdf, intraday) if cdf is not None and len(cdf) else []
-            if sum(c is not None for c in closes) < 2:
-                cmp_bad.append(sym)
-                continue
-            cmp_out.append(dict(name=cn, color=COMPARE_COLORS[k % 4], c=closes))
-        if cmp_bad:
-            ss.compare = [x for x in ss.compare if x not in cmp_bad]
-            notify(f"No {ss.tf} bars on Yahoo for {', '.join(cmp_bad)}: not compared.", "warn")
-        payload = {**payload, "compare": cmp_out}
+        lines, ss.cmp_why = compared(ss.compare, ticker, df.index, ss.tf)
+        missing = [x for x, w in ss.cmp_why.items() if w.startswith("no ")]
+        if missing and ss.get("cmp_told") != (missing, ss.tf):
+            notify(f"No {ss.tf} bars on Yahoo for {', '.join(missing)}: not drawn on this interval.", "warn")
+        ss.cmp_told = (missing, ss.tf)
+        payload = {**payload, "compare": lines}
         if not multi:
-            components.html(C.html(payload, tok, title, height=CHART_H, ws=chart_ws(ticker)), height=CHART_H, scrolling=False)
+            draw_chart(0, CHART_H, payload, name, ticker, ss.symbol, ss.tf, ex_name or "", meta, df)
         else:
             # The grid: columns of one or two charts; a column of two splits the frame's height, less the gap between them.
             half = (CHART_H + 2 - GAP) // 2 - 2
@@ -1722,20 +1792,19 @@ with left:
             heights = {i: (CHART_H if len(c_) == 1 else half) for c_ in spec for i in c_}
             # each chart's height, which the page sets on its frame (tablets and phones stack them at their own height)
             st.html("<style>" + "".join(f".st-key-chartgrid .st-key-pane{i} iframe{{height:{h}px}}" for i, h in heights.items()) +
-                    f".st-key-chartgrid .st-key-pane{ss.active}{{border-color:var(--accent) !important;"
-                    "box-shadow:0 0 0 1px var(--accent) inset}</style>")
+                    f'</style><i id="an-pane" data-i="{ss.active}" hidden></i>')
             for col, idxs in zip(st.columns(len(spec), gap="small"), spec):
                 with col:
                     for i in idxs:
                         h = CHART_H if len(idxs) == 1 else half
                         with st.container(key=f"pane{i}"):
                             if i == ss.active:
-                                components.html(C.html(payload, tok, title, height=h, ws=chart_ws(ticker)), height=h, scrolling=False)
+                                draw_chart(i, h, payload, name, ticker, ss.symbol, ss.tf, ex_name or "", meta, df)
                             else:
                                 other_chart(i, h)
 
 with rail:
-    pane_tks = [D.resolve(ss.symbol if ss.sync["symbol"] else p_["s"])[1] for p_ in ss.panes[:n_panes()]] if multi else []
+    pane_tks = [D.resolve(shown(i)[0])[1] for i in range(n_panes())] if multi else []
     mine = [dict(m, t=D.resolve(m["s"])[1]) for m in (ss.mylist or [])]
     tickers = tuple(dict.fromkeys([m["t"] for m in mine] + [w[1] for w in D.WATCHLIST] + ss.recent + pane_tks))
     run.step(90, "Quoting the Watchlist", f"{len(tickers)} symbols · last price and 1D change")

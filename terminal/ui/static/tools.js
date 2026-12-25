@@ -569,13 +569,7 @@
     if ((ev.key === 'Delete' || ev.key === 'Backspace') && sel) { ev.preventDefault(); snap(); items = items.filter(d => d !== sel); sel = null; save(); showBar(); syncRail(); redraw(); }
     if ((ev.ctrlKey || ev.metaKey) && (k === 'KeyZ' || k === 'KeyY')) { ev.preventDefault(); if (k === 'KeyY' || ev.shiftKey) doUndo(redo, undo); else doUndo(); }
   }
-  window.addEventListener('keydown', onKey);
-  try {
-    const P = window.parent;
-    if (P.__anumaanToolKeys) P.document.removeEventListener('keydown', P.__anumaanToolKeys);
-    P.__anumaanToolKeys = onKey;
-    P.document.addEventListener('keydown', onKey);
-  } catch (e) { /* not our page */ }
+  A.pageKeys('ToolKeys', onKey);
 
   A.drawings = () => items;
   A.drawing = () => tool !== 'cursor' || !!draft || !!sel || !!grab || !!drag;

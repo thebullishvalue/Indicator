@@ -120,6 +120,7 @@ html body .st-key-toolbar .st-key-tb_actions button p:empty { display: none; }
   text-transform: none !important; letter-spacing: 0 !important; font-family: var(--sans) !important; font-size: var(--fs-sm) !important; }
 .st-key-srch_hits [data-testid="stHorizontalBlock"] { align-items: center !important; }
 .srch-meta { font: 500 var(--fs-xs)/1.2 var(--mono); color: var(--ink-tertiary); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-why { color: var(--ink-tertiary); font-size: var(--fs-xs); margin-left: 6px; }
 .cmp-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 
 /* the Overview's profile */
@@ -175,6 +176,12 @@ html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px 
 .st-key-chartgrid [class*="st-key-pane"] { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-lg);
   padding: 0 !important; gap: 0 !important; overflow: hidden; transition: border-color .12s; }
 .st-key-chartgrid [class*="st-key-pane"]:hover { border-color: var(--line-strong); }
+/* #an-pane names the active chart (app.py); a click on a chart moves it at once (chart.js), before the page answers */
+body:has(#an-pane[data-i="0"]) .st-key-chartgrid .st-key-pane0,
+body:has(#an-pane[data-i="1"]) .st-key-chartgrid .st-key-pane1,
+body:has(#an-pane[data-i="2"]) .st-key-chartgrid .st-key-pane2,
+body:has(#an-pane[data-i="3"]) .st-key-chartgrid .st-key-pane3 {
+  border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .st-key-chartgrid [data-testid="stElementContainer"] { margin: 0 !important; height: auto !important; flex: 0 0 auto !important; }
 .st-key-chartgrid iframe { display: block; border: 0; }
 .pane-err { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 0 24px; box-sizing: border-box;
@@ -389,6 +396,8 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
     flex: 1 1 100% !important; flex-basis: 100% !important; width: 100% !important; }
   .st-key-workspace [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; row-gap: 12px !important; }
   .st-key-chartframe iframe { height: 676px !important; }
+  [data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(2):last-child) > [data-testid="stColumn"]:nth-child(1),
+  [data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(2):last-child) > [data-testid="stColumn"]:nth-child(2),
   [data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { flex: 1 1 100% !important; flex-basis: 100% !important; width: 100% !important; }
   .st-key-chartgrid iframe { height: 520px !important; }
   .st-key-chartgrid .pane-err { height: 160px !important; }

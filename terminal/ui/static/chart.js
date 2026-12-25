@@ -3,6 +3,21 @@
    Drawings are primitives positioned in bar indices (logical) and prices, as the Pine script positions them. */
 (function () {
   const { p, tokens: K, title, height } = window.ANUMAAN;
+  // Which chart of a layout is the active one is the page's to say (#an-pane), not this chart's own data: a chart made
+  // active is the same document, so it is not loaded again.
+  const paneMark = () => { try { return window.frameElement && window.frameElement.isConnected ? window.parent.document.getElementById('an-pane') : null; } catch (e) { return null; } };
+  const isMulti = title.pane !== null && title.pane !== undefined;
+  Object.defineProperty(title, 'active', { get: () => { const m = paneMark(); return isMulti ? !!m && m.dataset.i === String(title.pane) : !m; } });
+  // Keys pressed on the page go to the active chart; each chart has one handler there per name, the last render's.
+  const pageKeys = (name, fn) => {
+    window.addEventListener('keydown', fn);
+    try {
+      const P = window.parent, k = '__anumaan' + name + (title.pane ?? ''), h = (ev) => { if (title.active) fn(ev); };
+      if (P[k]) P.document.removeEventListener('keydown', P[k]);
+      P[k] = h;
+      P.document.addEventListener('keydown', h);
+    } catch (e) { /* a page that is not ours: no shortcut */ }
+  };
   // names and symbols reach the page as text: they can come from a link or a shared workspace
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // ── this browser's storage, stamped: every write records when it was made (anumaan.ts), so the page's workspace
@@ -519,10 +534,7 @@
       if (ev.altKey && !typing && ev.code === 'KeyL') { ev.preventDefault(); setLog(!isLog()); }      // TradingView's keys
       else if (ev.altKey && !typing && ev.code === 'KeyR') { ev.preventDefault(); resetView(); }
     };
-    if (P.__anumaanKeys) P.document.removeEventListener('keydown', P.__anumaanKeys);
-    P.__anumaanKeys = onKey;
-    P.document.addEventListener('keydown', onKey);
-    window.addEventListener('keydown', onKey);
+    pageKeys('Keys', onKey);
     // a letter, a digit, "/", "?" and Alt+arrows belong to the page's search and watchlist (bridge/palette.js)
     window.addEventListener('keydown', (ev) => { if (P.__anumaanDesk) P.__anumaanDesk.key(ev); });
   } catch (e) { /* a page that is not ours: no shortcut */ }
@@ -556,7 +568,8 @@
         const c = new BroadcastChannel('anumaan.bridge'); c.postMessage({ cmd: 'refresh', sess: lv.sess }); c.close();
       } catch (e) { /* a page that is not ours */ }
     };
-    if (title.active) setInterval(() => {
+    setInterval(() => {
+      if (!title.active) return;
       if (inSession() && !lastIsOpen() && secs() > lv.t + lv.sec + 20) ask(Math.max(60, Math.min(300, lv.sec)));
       else if (lv.s && secs() > lv.s[1] + 8 * 3600 && Date.now() - born > 1800e3) ask(1800);      // left open overnight: the next session's times
     }, 10000);
@@ -580,10 +593,9 @@
   // if asked, which dates are in view, on 'anumaan.sync': each finds the same moment among its own bars.
   const link = (() => {
     const ask = (m) => { try { const c = new BroadcastChannel('anumaan.bridge'); c.postMessage(Object.assign({ sess: title.sess }, m)); c.close(); } catch (e) { /* none */ } };
-    const multi = title.pane !== null && title.pane !== undefined;
-    let asked = false;
-    if (multi && !title.active) {
-      const activate = () => { if (!asked) { asked = true; ask({ cmd: 'activate', pane: title.pane }); } };
+    const multi = isMulti;
+    if (multi) {
+      const activate = () => { const m = paneMark(); if (m && !title.active) { m.dataset.i = String(title.pane); ask({ cmd: 'activate', pane: title.pane }); } };
       document.addEventListener('mousedown', activate, true);
       document.addEventListener('touchstart', activate, { capture: true, passive: true });
     }
@@ -602,31 +614,51 @@
         while (lo < hi) { const m = (lo + hi + 1) >> 1; if (T[m] <= t) lo = m; else hi = m - 1; }
         return lo;
       };
+      // A bar's time is its exchange's own clock. Between two intraday charts a moment is told as the instant itself (New
+      // York's 09:30 is Mumbai's 20:00); with a daily or longer chart on either side, by the date.
+      const zf = (() => { try { return new Intl.DateTimeFormat('en-US', { timeZone: title.tz || 'UTC', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }); } catch (e) { return null; } })();
+      const wall = (u) => { if (!zf) return u; const o = {}; zf.formatToParts(new Date(u * 1000)).forEach(x => { o[x.type] = +x.value; }); return Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute, o.second) / 1000; };
+      const inst = (w) => { let u = w - (wall(w) - w); u = w - (wall(u) - u); return u; };
+      const day = 86400;
+      const endOf = (t) => {            // the last second of the bar that starts at t
+        if (p.intraday) return t + ((title.live || {}).sec || 60) - 1;
+        if (title.tf === 'M') { const d = new Date(t * 1000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / 1000 - 1; }
+        return t + (title.tf === 'W' ? 7 : 1) * day - 1;
+      };
+      const say = (t) => (p.intraday ? { w: t, u: inst(t), e: endOf(t) - t } : { w: t, e: endOf(t) - t });
+      // a moment another chart told, on this chart's clock: its start, or its last second (the close both then show)
+      const hear = (m, end) => (p.intraday && m.u !== undefined ? wall(m.u) : m.w) + (end ? m.e : 0);
       let echo = 0;                       // a move this chart was told to make is not told back
       chart.subscribeCrosshairMove((param) => {
         if (!sy.cross || !param || !param.sourceEvent || Date.now() < echo) return;
-        ch.postMessage({ from: title.pane, kind: 'cross', t: param.time === undefined ? null : param.time });
+        ch.postMessage({ sess: title.sess, from: title.pane, kind: 'cross', t: param.time === undefined ? null : say(param.time) });
       });
       chart.timeScale().subscribeVisibleTimeRangeChange((r) => {
-        if (!sy.range || !r || Date.now() < echo) return;
-        ch.postMessage({ from: title.pane, kind: 'range', from_: r.from, to: r.to });
+        if (!sy.range || !r || !moved || Date.now() < echo) return;      // a chart's own opening view moves nobody
+        ch.postMessage({ sess: title.sess, from: title.pane, kind: 'range', from_: say(r.from), to: say(r.to) });
       });
       ch.onmessage = (ev) => {
         const d = ev.data || {};
-        if (d.from === title.pane) return;
-        if (d.kind === 'cross' && sy.cross) {
+        if (d.sess !== title.sess || d.from === title.pane) return;      // another tab's charts are not ours to follow
+        if (d.kind === 'hello' && sy.range && title.active) {      // one that has just loaded opens on the active chart's dates
+          const r = chart.timeScale().getVisibleRange();
+          if (r) ch.postMessage({ sess: title.sess, from: title.pane, kind: 'range', from_: say(r.from), to: say(r.to) });
+        } else if (d.kind === 'cross' && sy.cross) {
           if (d.t === null) { chart.clearCrosshairPosition(); paintLegend(); return; }
-          const k = at(d.t);
+          const k = at(hear(d.t, true));
           if (k < 0 || (cut !== null && k > cut)) { chart.clearCrosshairPosition(); return; }
           echo = Date.now() + 30;
           chart.setCrosshairPosition(p.bars[k].close, T[k], candles);
           paintLegend(k);
         } else if (d.kind === 'range' && sy.range) {
+          const a = hear(d.from_), b = hear(d.to, true);
+          if (!T.length || b <= T[0]) return;             // before this chart's first bar: it stays where it is
           echo = Date.now() + 120;
-          try { chart.timeScale().setVisibleRange({ from: d.from_, to: d.to }); } catch (e) { /* outside this chart's bars */ }
+          try { chart.timeScale().setVisibleRange({ from: a, to: b }); } catch (e) { /* outside this chart's bars */ }
         }
       };
-      el.addEventListener('mouseleave', () => ch.postMessage({ from: title.pane, kind: 'cross', t: null }));
+      if (sy.range && !title.active) ch.postMessage({ sess: title.sess, from: title.pane, kind: 'hello' });
+      el.addEventListener('mouseleave', () => ch.postMessage({ sess: title.sess, from: title.pane, kind: 'cross', t: null }));
     }
     return { alert: (px) => { if (px !== null) ask({ cmd: 'alert', ticker: title.ticker, symbol: title.symbol || title.name, px }); } };
   })();
@@ -634,7 +666,7 @@
   // ── what the strip (studies.js) and the drawing tools (tools.js) build on ──
   window.AN = { signed,
     esc,
-    LW, LS, chart, K, p, title, el, wrapEl, mk, fmtPx, fmtVol, legend: leg0, paneLegend: leg1, home, later,
+    pageKeys, LW, LS, chart, K, p, title, el, wrapEl, mk, fmtPx, fmtVol, legend: leg0, paneLegend: leg1, home, later,
     getMain: () => candles, onMain, toggleLog: () => setLog(!isLog()), alert: title.alerts ? (px) => link.alert(px) : null, onLast: (f) => lastListeners.push(f),
     feed, unfeed: (sr) => fed.delete(sr), setCut, cut: () => cut, onCut: (f) => cutListeners.push(f),
     lastIndex: () => (cut === null ? p.bars.length - 1 : cut), coneAt, coneNow: () => (cut === null ? p.cone : coneAt(cut)),

@@ -89,3 +89,16 @@ def test_first_cross_finds_what_a_minute_check_misses():
     assert cross(b, "below", 95, ms[0]) == ms[1]
     assert cross(b, "above", 111, ms[0]) is None
     assert cross(None, "above", 1, 0) is None
+
+
+def test_months_and_weeks_are_whole_across_a_clock_change():
+    """New York's March and November once became two monthly bars each: the days counted back to the 1st in hours."""
+    import pandas as pd
+    from engine import data as D
+    for tz in ("America/New_York", "Europe/Berlin", "Asia/Kolkata", "Australia/Sydney"):
+        ix = pd.bdate_range("2023-01-02", "2025-12-31", tz=tz)
+        d = pd.DataFrame({c: range(1, len(ix) + 1) for c in ("open", "high", "low", "close", "volume")}, index=ix).astype(float)
+        m, w = D._rollup(d, "1mo"), D._rollup(d, "1wk")
+        assert len(m) == 36 and all(t.day == 1 and t.hour == 0 for t in m.index)
+        assert len(w) == 157 and all(t.weekday() == 0 and t.hour == 0 for t in w.index)
+        assert m.volume.sum() == w.volume.sum() == d.volume.sum()

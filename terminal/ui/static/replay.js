@@ -283,8 +283,7 @@
     if (ev.key === 'ArrowLeft') { ev.preventDefault(); step(-1); }
     if (ev.key === 'ArrowDown') { ev.preventDefault(); play(); }
   }
-  window.addEventListener('keydown', onKey);
-  try { const P = window.parent; if (P.__anumaanReplayKeys) P.document.removeEventListener('keydown', P.__anumaanReplayKeys); P.__anumaanReplayKeys = onKey; P.document.addEventListener('keydown', onKey); } catch (e) { /* not ours */ }
+  A.pageKeys('ReplayKeys', onKey);
   // the main series is built again when the chart type changes: the open position's line goes with it
   A.onMain(() => { if (pos && state === 'on') line(true); });
 
