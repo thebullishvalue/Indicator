@@ -12,6 +12,32 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.13.0] — 2026-12-25 — *True tools*
+An audit of the drawing tools, the indicators, bar replay and Settings. The findings and the measurements are in
+[docs/TOOLS.md](docs/TOOLS.md).
+### Added
+- **Redo** (Ctrl+Y or Ctrl+Shift+Z), and undo that outlives a redraw of the chart.
+- A selected line takes a **typed price** and an **alert** in one click; any drawing can be copied; Fibonacci has extensions.
+- Replay from a **random bar**, and buy and hold beside your own result.
+- Settings marks what differs from the script's defaults, greys out what nothing is reading, and explains every input.
+### Changed
+- Replay and its paper trades survive a theme, a toggle, new bars and a change of interval.
+- Keltner Channels take TradingView's ATR (length 10, now an input); before, an EMA of the range over the channel's length.
+- The indicators follow the last price while the market is open.
+- The magnet is remembered. Settings opens at a form's width.
+### Fixed
+- Parabolic SAR matches TradingView's formula. It was wrong on 5% to 11% of daily bars.
+- In replay, the magnet and the snapshot no longer use bars the replay is hiding.
+- Text and ink-coloured drawings stay readable when the theme changes.
+- The text tool no longer loses what you type to the page's search.
+- A position's stop and target stay on their own sides of the entry.
+- Closing a replay counts the trade still open, and shows the result on a phone.
+- A range too short or too long for the interval says so.
+- Plan's risk per trade follows Settings, and cancelled edits no longer linger in the Settings dialog.
+- On a phone, the bar over a selected drawing fits the screen.
+- Every tab failed on a chart whose last change was 1,000 points or more, such as NIFTY on W.
+- A menu row lying over a divider between panes could not be clicked.
+
 ## [Terminal 1.12.0] — 2026-12-25 — *Prove it*
 A second audit, of every tab: what each one claims, whether it holds, and whether it applies to what is on the chart. The
 findings and the measurements are in [docs/TABS.md](docs/TABS.md).

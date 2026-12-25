@@ -40,10 +40,18 @@
   // ── state ──────────────────────────────────────────────────────────────
   let items = [];
   items = A.LS.json(KEY, []); if (!Array.isArray(items)) items = [];
-  let hidden = false, magnet = false, tool = 'cursor', sel = null, draft = null, measure = null;
-  const undo = [];
-  const save = () => A.LS.set(KEY, JSON.stringify(items.map(({ _bb, ...d }) => d)));
-  const snap = () => { undo.push(JSON.stringify(items)); if (undo.length > 60) undo.shift(); };
+  // the ink swatch is a name, not a colour: near-black on Paper, near-white on Slate. Drawings kept before 1.13 hold the hex.
+  items.forEach(d => { if (d && (d.color === '#141920' || d.color === '#E6EAF1')) d.color = 'ink'; });
+  let tool = 'cursor', sel = null, draft = null, measure = null;
+  let magnet = A.LS.get('anumaan.magnet') === '1';
+  // Undo, redo and Hide outlive a redraw of the chart (a theme, a toggle, new bars), for this browser tab and symbol.
+  const TAB = 'anumaan.drawtab';
+  const tab = (() => { try { const v = JSON.parse(sessionStorage.getItem(TAB) || 'null'); return v && v.key === KEY && v.now === JSON.stringify(items) ? v : null; } catch (e) { return null; } })();
+  let hidden = !!(tab && tab.hidden);
+  const undo = tab && Array.isArray(tab.undo) ? tab.undo : [], redo = tab && Array.isArray(tab.redo) ? tab.redo : [];
+  const keepTab = () => { try { sessionStorage.setItem(TAB, JSON.stringify({ key: KEY, now: JSON.stringify(items.map(({ _bb, ...d }) => d)), hidden, undo: undo.slice(-20), redo: redo.slice(-20) })); } catch (e) { /* blocked or full */ } };
+  const save = () => { A.LS.set(KEY, JSON.stringify(items.map(({ _bb, ...d }) => d))); keepTab(); };
+  const snap = () => { undo.push(JSON.stringify(items)); if (undo.length > 60) undo.shift(); redo.length = 0; };
   const uid = () => Math.random().toString(36).slice(2, 9);
   let req = () => {};
   const redraw = () => req();
@@ -55,8 +63,10 @@
     items = got; sel = null; redraw();
   });
 
-  const COLORS = [K.accent, '#F23645', '#089981', '#F59E0B', '#8B5CF6', K.ink];
+  const COLORS = [K.accent, '#F23645', '#089981', '#F59E0B', '#8B5CF6', 'ink'];
+  const hue = (c) => (c === 'ink' ? K.ink : c || K.accent);
   const FIB = [[0, '#787B86'], [0.236, '#F23645'], [0.382, '#FF9800'], [0.5, '#4CAF50'], [0.618, '#089981'], [0.786, '#00BCD4'], [1, '#787B86']];
+  const FIBX = [[-0.272, '#8B5CF6'], [-0.618, '#2962FF'], [-1.618, '#E91E63']];     // past the second point: 1.272, 1.618 and 2.618 of the move
   const NPTS = { trend: 2, ray: 2, rect: 2, fib: 2, measure: 2, channel: 3, hline: 1, hray: 1, vline: 1, text: 1, long: 1, short: 1 };
   const NAMES = { cursor: 'Cursor', trend: 'Trend line', ray: 'Ray', hline: 'Horizontal line', hray: 'Horizontal ray', vline: 'Vertical line',
     channel: 'Parallel channel', rect: 'Rectangle', fib: 'Fib retracement', long: 'Long position', short: 'Short position',
@@ -70,7 +80,7 @@
     if (snapBar) L = Math.round(L);
     let price = A.getMain().coordinateToPrice(y);
     if (price === null) return null;
-    if (magnet && L >= 0 && L < p.bars.length) {
+    if (magnet && L >= 0 && L <= A.lastIndex()) {          // in replay the bars ahead are hidden: nothing snaps to them
       const b = p.bars[L];
       let best = price, bd = Infinity;
       [b.open, b.high, b.low, b.close].forEach(v => { const d = Math.abs(Y(v) - y); if (d < bd) { bd = d; best = v; } });
@@ -117,9 +127,9 @@
       }
       case 'fib': {
         const [x1, x2] = [Math.min(P[0][0], P[1][0]), Math.max(P[0][0], P[1][0])];
-        g.levels = FIB.map(([lv, c]) => {
+        g.levels = (d.ext ? FIBX.slice().reverse().concat(FIB) : FIB).map(([lv, c]) => {
           const price = d.pts[1].p + (d.pts[0].p - d.pts[1].p) * lv;
-          return { lv, c, price, y: Y(price), x1, x2 };
+          return { lv: lv < 0 ? +(1 - lv).toFixed(3) : lv, c, price, y: Y(price), x1, x2 };
         }).filter(o => o.y !== null);
         g.levels.forEach(o => g.segs.push([o.x1, o.y, o.x2, o.y]));
         g.segs.push([...P[0], ...P[1]]);
@@ -165,7 +175,7 @@
   function paint(ctx, d, isSel) {
     const g = geom(d);
     if (!g) return;
-    const col = d.color || K.accent, lw = d.width || (touch ? 2 : 1.5);
+    const col = hue(d.color), lw = d.width || (touch ? 2 : 1.5);
     ctx.save();
     ctx.lineWidth = lw; ctx.strokeStyle = col; ctx.lineCap = 'round';
     const line = (s, dash) => { ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s[2], s[3]); ctx.stroke(); };
@@ -254,8 +264,8 @@
       const out = [];
       const add = (price, color) => out.push({ coordinate: () => Y(price) ?? -100, text: () => fmt(price), textColor: () => '#fff', backColor: () => color, visible: () => true, tickVisible: () => true });
       items.forEach(d => {
-        if (d.type === 'hline' || d.type === 'hray') add(d.pts[0].p, d.color || K.accent);
-        else if (d === sel) d.pts.forEach(q => add(q.p, d.color || K.accent));
+        if (d.type === 'hline' || d.type === 'hray') add(d.pts[0].p, d.color === 'ink' ? K.axis : hue(d.color));
+        else if (d === sel) d.pts.forEach(q => add(q.p, d.color === 'ink' ? K.axis : hue(d.color)));
       });
       return out;
     }
@@ -313,7 +323,7 @@
     '<div class="rsep"></div>' +
     `<button type="button" data-a="magnet" title="Magnet: snap points to the bar's open, high, low or close">${svg('magnet')}</button>` +
     `<button type="button" data-a="hide" title="Hide all drawings">${svg('eye')}</button>` +
-    `<button type="button" data-a="undo" title="Undo · Ctrl+Z">${svg('undo')}</button>` +
+    `<button type="button" data-a="undo" title="Undo · Ctrl+Z (redo: Ctrl+Y)">${svg('undo')}</button>` +
     `<button type="button" data-a="clear" title="Remove all drawings on this symbol">${svg('trash')}</button>`;
   function syncRail() {
     rail.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tool));
@@ -331,37 +341,61 @@
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.t) setTool(b.dataset.t === tool ? 'cursor' : b.dataset.t);
     const a = b.dataset.a;
-    if (a === 'magnet') magnet = !magnet;
-    if (a === 'hide') { hidden = !hidden; sel = null; bar.hidden = true; }
+    if (a === 'magnet') { magnet = !magnet; A.LS.set('anumaan.magnet', magnet ? '1' : '0'); }
+    if (a === 'hide') { hidden = !hidden; sel = null; bar.hidden = true; keepTab(); }
     if (a === 'undo') doUndo();
     if (a === 'clear' && items.length && confirm(`Remove all ${items.length} drawing${items.length > 1 ? 's' : ''} on ${A.title.name}?`)) { snap(); items = []; sel = null; bar.hidden = true; save(); }
     syncRail(); redraw(); chart.applyOptions({});
   });
-  function doUndo() {
-    if (!undo.length) return;
-    items = JSON.parse(undo.pop()); sel = null; bar.hidden = true; save(); syncRail(); redraw(); chart.applyOptions({});
+  function doUndo(from = undo, to = redo) {
+    if (!from.length) return;
+    to.push(JSON.stringify(items)); items = JSON.parse(from.pop()); sel = null; bar.hidden = true; save(); syncRail(); redraw(); chart.applyOptions({});
   }
 
   // ── the floating bar of a selected drawing: colour, width, delete ──────
   const bar = A.mk('dbar', wrapEl);
   bar.hidden = true;
+  const CNAME = ['Blue', 'Red', 'Green', 'Amber', 'Violet', 'Ink'];
+  const LEVEL = ['hline', 'hray'];
   function showBar() {
     if (!sel) { bar.hidden = true; return; }
-    bar.innerHTML = COLORS.map(c => `<button type="button" class="sw${(sel.color || K.accent) === c ? ' on' : ''}" data-c="${c}" style="--c:${c}"></button>`).join('') +
+    const lv = LEVEL.includes(sel.type);
+    bar.innerHTML = COLORS.map((c, k) => `<button type="button" class="sw${(sel.color || K.accent) === c ? ' on' : ''}" data-c="${c}" title="${CNAME[k]}" aria-label="${CNAME[k]}" style="--c:${hue(c)}"></button>`).join('') +
+      (lv ? `<span class="bsep"></span><input class="dpx" type="number" step="any" value="${+sel.pts[0].p.toFixed(p.decimals)}" title="Price: type one and press Enter" aria-label="Price">` +
+        (A.alert ? '<button type="button" data-al="1" title="Alert when price crosses this line">Alert</button>' : '') : '') +
+      (sel.type === 'fib' ? `<span class="bsep"></span><button type="button" data-x="1" class="${sel.ext ? 'on' : ''}" title="Extensions: 1.272, 1.618 and 2.618 of the move">Ext</button>` : '') +
       (['text', 'long', 'short', 'measure'].includes(sel.type) ? '' : `<span class="bsep"></span><button type="button" data-w="1" title="Line width">${(sel.width || 1.5)}px</button>`) +
       (sel.type === 'text' ? `<span class="bsep"></span><button type="button" data-e="1" title="Edit the text">Edit</button>` : '') +
-      `<span class="bsep"></span><button type="button" data-del="1" title="Remove · Delete">${svg('trash')}</button>`;
+      `<span class="bsep"></span><button type="button" data-dup="1" title="Duplicate">Copy</button><button type="button" data-del="1" title="Remove · Delete">${svg('trash')}</button>`;
     bar.hidden = false;
   }
   bar.addEventListener('pointerdown', (ev) => ev.stopPropagation());
   bar.addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b || !sel) return;
+    if (b.dataset.al) { A.alert(Math.round(sel.pts[0].p / p.mintick) * p.mintick); return; }
     snap();
+    if (b.dataset.x) sel.ext = !sel.ext;
+    if (b.dataset.dup) {                    // beside the first: ten pixels down, and a few bars on where time matters
+      const { _bb, ...d } = sel, q = JSON.parse(JSON.stringify(d)), dt = d.type === 'hline' ? 0 : 4;
+      q.id = uid();
+      q.pts = q.pts.map(a => { const y = Y(a.p), v = y === null || d.type === 'vline' ? null : A.getMain().coordinateToPrice(y + 14); return { t: dt ? toT(toL(a.t) + dt) : a.t, p: v === null ? a.p : v }; });
+      items.push(q); sel = q;
+    }
     if (b.dataset.c) sel.color = b.dataset.c;
     if (b.dataset.w) sel.width = ({ 1: 1.5, 1.5: 2.5, 2.5: 4, 4: 1 })[sel.width || 1.5] || 1.5;
     if (b.dataset.e) { undo.pop(); editText(sel); return; }
     if (b.dataset.del) { items = items.filter(d => d !== sel); sel = null; }
     save(); showBar(); syncRail(); redraw();
+  });
+
+  bar.addEventListener('keydown', (ev) => {
+    if (!ev.target.matches || !ev.target.matches('.dpx')) return;
+    ev.stopPropagation();
+    if (ev.key === 'Escape') { ev.target.blur(); showBar(); }
+    if (ev.key !== 'Enter' || !sel) return;
+    const v = Number(ev.target.value);
+    if (!(v > 0) && !(p.c.some(x => x <= 0) && Number.isFinite(v))) { showBar(); return; }
+    snap(); sel.pts[0].p = v; save(); showBar(); syncRail(); redraw(); chart.applyOptions({});
   });
 
   // ── text entry, in place ───────────────────────────────────────────────
@@ -402,7 +436,9 @@
   }
   function startDraft(pt) {
     const t = tool, base = { id: uid(), type: t, color: K.accent };
-    if (t === 'text') { editText({ ...base, color: K.ink, pts: [pt] }, true); setTool('cursor'); return; }
+    // the box opens once the press is over: opened during it, the browser's own focus change took the keys away and
+    // what was typed went to the page's search
+    if (t === 'text') { setTool('cursor'); const d = { ...base, color: 'ink', pts: [pt] }; window.addEventListener('pointerup', () => setTimeout(() => editText(d, true), 0), { once: true }); return; }
     if (t === 'long' || t === 'short') {
       const L = toL(pt.t), t2 = toT(L + Math.max(12, Math.round(((ts().getVisibleLogicalRange() || { from: 0, to: 100 }).to - (ts().getVisibleLogicalRange() || { from: 0 }).from) / 6)));
       const cn = A.coneNow ? A.coneNow() : p.cone;       // in replay, the replay bar's cone
@@ -440,8 +476,8 @@
     if (h) {
       grab = true;
       sel = h.d; showBar();
-      snap();
-      drag = { d: h.d, handle: h.handle, x0: x, y0: y, orig: JSON.parse(JSON.stringify(h.d.pts)), moved: false };
+      const redone = redo.slice(); snap();
+      drag = { redone, d: h.d, handle: h.handle, x0: x, y0: y, orig: JSON.parse(JSON.stringify(h.d.pts)), moved: false };
       redraw();
     } else if (sel) { sel = null; showBar(); redraw(); }
   }
@@ -471,8 +507,10 @@
           if (i === 2) { d.pts[1] = { t: pt.t, p: o[1].p }; d.pts[0] = { t: o[0].t, p: pt.p }; }
           else { d.pts[0] = { t: pt.t, p: o[0].p }; d.pts[1] = { t: o[1].t, p: pt.p }; }
         } else if (d.type === 'long' || d.type === 'short') {
-          if (i === 0) d.pts[0] = pt;
-          else { d.pts[i] = { t: pt.t, p: pt.p }; d.pts[3 - i] = { t: pt.t, p: d.pts[3 - i].p }; }
+          // the stop stays on its side of the entry and the target on the other: past it, R:R means nothing
+          const up = d.type === 'long' ? 1 : -1, m = p.mintick, over = (a, b) => (up * (a - b) >= m ? a : b + up * m);
+          if (i === 0) d.pts[0] = { t: pt.t, p: over(d.pts[2].p, pt.p) === d.pts[2].p ? over(pt.p, d.pts[1].p) : d.pts[2].p - up * m };
+          else { d.pts[i] = { t: pt.t, p: i === 2 ? over(pt.p, d.pts[0].p) : up * (d.pts[0].p - pt.p) >= m ? pt.p : d.pts[0].p - up * m }; d.pts[3 - i] = { t: pt.t, p: d.pts[3 - i].p }; }
         } else d.pts[i] = pt;
       }
       redraw(); return;
@@ -491,7 +529,7 @@
       }
     }
     downAt = null;
-    if (drag) { if (!drag.moved) undo.pop(); else save(); drag = null; syncRail(); }
+    if (drag) { if (!drag.moved) { undo.pop(); redo.push(...drag.redone); } else { save(); showBar(); } drag = null; syncRail(); }
     grab = false;
   }
   el.addEventListener('pointerdown', onDown, true);
@@ -519,7 +557,7 @@
     }
     if (ev.key === 'Escape') { if (tool !== 'cursor' || draft) setTool('cursor'); else if (sel) { sel = null; showBar(); } measure = null; redraw(); }
     if ((ev.key === 'Delete' || ev.key === 'Backspace') && sel) { ev.preventDefault(); snap(); items = items.filter(d => d !== sel); sel = null; save(); showBar(); syncRail(); redraw(); }
-    if ((ev.ctrlKey || ev.metaKey) && k === 'KeyZ') { ev.preventDefault(); doUndo(); }
+    if ((ev.ctrlKey || ev.metaKey) && (k === 'KeyZ' || k === 'KeyY')) { ev.preventDefault(); if (k === 'KeyY' || ev.shiftKey) doUndo(redo, undo); else doUndo(); }
   }
   window.addEventListener('keydown', onKey);
   try {

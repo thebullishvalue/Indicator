@@ -78,7 +78,7 @@ def _sg(x, spec: str = ".2f") -> str:
     if _na(x):
         return "—"
     out = format(x, "+" + spec)
-    return out[1:] if float(out.rstrip("%")) == 0 else out.replace("-", "−")
+    return out[1:] if float(out.rstrip("%").replace(",", "")) == 0 else out.replace("-", "−")
 
 
 def _signed_pct(x, dec: int = 2) -> str:
@@ -309,7 +309,7 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
                                          key=eq_key, on_change=(lambda: on_equity(cur, st.session_state[eq_key])) if on_equity else None,
                                          help="One for each currency, kept while this page is open and not saved to your workspace.")
                 risk = c2.number_input("Risk per trade · %", min_value=0.05, max_value=10.0, value=float(inp.risk), step=0.05,
-                                       format="%.2f", key="risk_pct")
+                                       format="%.2f", key=f"risk_pct_{inp.risk}")
                 fut = D.future_lot(ticker)
                 coin = kind == "CRYPTOCURRENCY"
                 share = kind in ("EQUITY", "ETF")

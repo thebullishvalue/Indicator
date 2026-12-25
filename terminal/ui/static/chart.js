@@ -533,12 +533,14 @@
   const lv = title.live, secs = () => Date.now() / 1000;
   const inSession = () => lv && lv.s && lv.s[0] <= secs() && secs() <= lv.s[1];
   const lastIsOpen = () => lv && secs() < lv.t + lv.sec;             // the last bar is the one being made
+  const lastListeners = [];
   function setLast(px) {
     const b = p.bars[p.bars.length - 1];
     if (!b || cut !== null || !(px > 0) || px === b.close || Math.abs(px / b.close - 1) > 0.2) return;
     b.close = px; b.high = Math.max(b.high, px); b.low = Math.min(b.low, px);
     p.c[p.c.length - 1] = px; p.h[p.h.length - 1] = b.high; p.l[p.l.length - 1] = b.low;
     feed(candles, mainData(chartType));
+    lastListeners.forEach(f => f());
     if (!el.matches(':hover')) paintLegend();
   }
   if (lv) {
@@ -633,7 +635,7 @@
   window.AN = { signed,
     esc,
     LW, LS, chart, K, p, title, el, wrapEl, mk, fmtPx, fmtVol, legend: leg0, paneLegend: leg1, home, later,
-    getMain: () => candles, onMain,
+    getMain: () => candles, onMain, alert: title.alerts ? (px) => link.alert(px) : null, onLast: (f) => lastListeners.push(f),
     feed, unfeed: (sr) => fed.delete(sr), setCut, cut: () => cut, onCut: (f) => cutListeners.push(f),
     lastIndex: () => (cut === null ? p.bars.length - 1 : cut), coneAt, coneNow: () => (cut === null ? p.cone : coneAt(cut)),
     setExtraMarkers: (m) => { extraMarkers = m || []; if (markersApi) markersApi.setMarkers(markersNow()); },

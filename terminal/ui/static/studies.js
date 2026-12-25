@@ -36,13 +36,13 @@
       calc: (i) => ({ v: MA[i.type](SRC[i.src], i.len) }), plots: (c) => [{ k: 'v', color: c, w: 2 }], label: (i) => `${i.type} ${i.len}` },
     bb: { name: 'Bollinger Bands', short: 'BB', over: true, inputs: [['len', 'Length', 20, { min: 1, max: 500 }], ['mult', 'StdDev', 2, { min: 0.1, max: 10, step: 0.1 }]],
       calc: (i) => { const m = sma(C, i.len), s = stdev(C, i.len); return { m, u: m.map((x, k) => x === null ? null : x + i.mult * s[k]), d: m.map((x, k) => x === null ? null : x - i.mult * s[k]) }; },
-      plots: (c) => [{ k: 'm', color: '#FF6D00', w: 1 }, { k: 'u', color: c, w: 1 }, { k: 'd', color: c, w: 1 }], fill: ['u', 'd'], label: (i) => `BB ${i.len} ${i.mult}` },
+      plots: (c) => [{ k: 'm', color: '#FF6D00', w: 1 }, { k: 'u', color: c, w: 1 }, { k: 'd', color: c, w: 1 }], label: (i) => `BB ${i.len} ${i.mult}` },
     donchian: { name: 'Donchian Channels', short: 'DC', over: true, inputs: [['len', 'Length', 20, { min: 1, max: 500 }]],
       calc: (i) => { const u = highest(H, i.len), d = lowest(Lo, i.len); return { u, d, m: u.map((x, k) => x === null ? null : (x + d[k]) / 2) }; },
-      plots: (c) => [{ k: 'u', color: c, w: 1 }, { k: 'm', color: '#FF6D00', w: 1 }, { k: 'd', color: c, w: 1 }], fill: ['u', 'd'], label: (i) => `DC ${i.len}` },
-    keltner: { name: 'Keltner Channels', short: 'KC', over: true, inputs: [['len', 'Length', 20, { min: 1, max: 500 }], ['mult', 'Multiplier', 2, { min: 0.1, max: 10, step: 0.1 }]],
-      calc: (i) => { const m = ema(C, i.len), r = ema(tr, i.len); return { m, u: m.map((x, k) => x === null || r[k] === null ? null : x + i.mult * r[k]), d: m.map((x, k) => x === null || r[k] === null ? null : x - i.mult * r[k]) }; },
-      plots: (c) => [{ k: 'u', color: c, w: 1 }, { k: 'm', color: c, w: 1 }, { k: 'd', color: c, w: 1 }], fill: ['u', 'd'], label: (i) => `KC ${i.len} ${i.mult}` },
+      plots: (c) => [{ k: 'u', color: c, w: 1 }, { k: 'm', color: '#FF6D00', w: 1 }, { k: 'd', color: c, w: 1 }], label: (i) => `DC ${i.len}` },
+    keltner: { name: 'Keltner Channels', short: 'KC', over: true, inputs: [['len', 'Length', 20, { min: 1, max: 500 }], ['mult', 'Multiplier', 2, { min: 0.1, max: 10, step: 0.1 }], ['atr', 'ATR length', 10, { min: 1, max: 200 }]],
+      calc: (i) => { const m = ema(C, i.len), r = rma(tr, i.atr); return { m, u: m.map((x, k) => x === null || r[k] === null ? null : x + i.mult * r[k]), d: m.map((x, k) => x === null || r[k] === null ? null : x - i.mult * r[k]) }; },
+      plots: (c) => [{ k: 'u', color: c, w: 1 }, { k: 'm', color: c, w: 1 }, { k: 'd', color: c, w: 1 }], label: (i) => `KC ${i.len} ${i.mult}` },
     supertrend: { name: 'Supertrend', short: 'ST', over: true, inputs: [['len', 'ATR length', 10, { min: 1, max: 200 }], ['mult', 'Factor', 3, { min: 0.1, max: 20, step: 0.1 }]],
       calc: (i) => {
         const atr = rma(tr, i.len), up = na(), dn = na();
@@ -58,15 +58,20 @@
         }
         return { up, dn };
       },
-      plots: () => [{ k: 'up', color: '#089981', w: 2, gaps: true }, { k: 'dn', color: '#F23645', w: 2, gaps: true }], label: (i) => `Supertrend ${i.len} ${i.mult}` },
+      plots: () => [{ k: 'up', color: '#089981', w: 2 }, { k: 'dn', color: '#F23645', w: 2 }], label: (i) => `Supertrend ${i.len} ${i.mult}` },
     sar: { name: 'Parabolic SAR', short: 'SAR', over: true, inputs: [['start', 'Start', 0.02, { min: 0.001, max: 1, step: 0.001 }], ['inc', 'Increment', 0.02, { min: 0.001, max: 1, step: 0.001 }], ['max', 'Max', 0.2, { min: 0.01, max: 1, step: 0.01 }]],
       calc: (i) => {
+        // ta.sar, step by step as Pine's reference writes it: the turn is judged before the clamp to the last two bars
         const o = na(); if (N < 2) return { v: o };
-        let up = C[1] >= C[0], sar = up ? Lo[0] : H[0], ep = up ? H[0] : Lo[0], af = i.start;
+        let up = C[1] > C[0], ep = up ? H[1] : Lo[1], sar = up ? Lo[0] : H[0], af = i.start;
         for (let k = 1; k < N; k++) {
-          sar = sar + af * (ep - sar);
-          if (up) { sar = Math.min(sar, Lo[k - 1], k > 1 ? Lo[k - 2] : Lo[k - 1]); if (Lo[k] < sar) { up = false; sar = ep; ep = Lo[k]; af = i.start; } else if (H[k] > ep) { ep = H[k]; af = Math.min(af + i.inc, i.max); } }
-          else { sar = Math.max(sar, H[k - 1], k > 1 ? H[k - 2] : H[k - 1]); if (H[k] > sar) { up = true; sar = ep; ep = H[k]; af = i.start; } else if (Lo[k] < ep) { ep = Lo[k]; af = Math.min(af + i.inc, i.max); } }
+          let first = k === 1;
+          sar += af * (ep - sar);
+          if (up && sar > Lo[k]) { first = true; up = false; sar = Math.max(H[k], ep); ep = Lo[k]; af = i.start; }
+          else if (!up && sar < H[k]) { first = true; up = true; sar = Math.min(Lo[k], ep); ep = H[k]; af = i.start; }
+          if (!first && (up ? H[k] > ep : Lo[k] < ep)) { ep = up ? H[k] : Lo[k]; af = Math.min(af + i.inc, i.max); }
+          const j = Math.max(0, k - 2);
+          sar = up ? Math.min(sar, Lo[k - 1], Lo[j]) : Math.max(sar, H[k - 1], H[j]);
           o[k] = sar;
         }
         return { v: o };
@@ -118,6 +123,8 @@
   // ── drawing them ────────────────────────────────────────────────────────
   const T = p.times;
   const lineData = (arr) => T.map((t, k) => arr[k] === null || arr[k] === undefined || !Number.isFinite(arr[k]) ? { time: t } : { time: t, value: arr[k] });
+  const plotData = (s, pl) => { const a = s._v[pl.k]; return !pl.hist ? lineData(a) :
+    T.map((t, k2) => a[k2] === null ? { time: t } : { time: t, value: a[k2], color: a[k2] >= 0 ? (k2 && a[k2] < a[k2 - 1] ? 'rgba(8,153,129,0.45)' : '#089981') : (k2 && a[k2] > a[k2 - 1] ? 'rgba(242,54,69,0.45)' : '#F23645') }); };
   function paneOf(s) {
     // an oscillator gets a pane of its own after the Anumaan pane, in list order
     const osc = list.filter(x => !DEF[x.kind].over && !x.hidden);
@@ -135,13 +142,11 @@
       let sr;
       if (pl.hist) {
         sr = chart.addSeries(LW.HistogramSeries, Object.assign({}, quiet, fmtOpt), pane);
-        const a = s._v[pl.k];
-        A.feed(sr, T.map((t, k2) => a[k2] === null ? { time: t } : { time: t, value: a[k2], color: a[k2] >= 0 ? (k2 && a[k2] < a[k2 - 1] ? 'rgba(8,153,129,0.45)' : '#089981') : (k2 && a[k2] > a[k2 - 1] ? 'rgba(242,54,69,0.45)' : '#F23645') }));
+        A.feed(sr, plotData(s, pl));
       } else {
         sr = chart.addSeries(LW.LineSeries, Object.assign({ color: pl.color, lineWidth: pl.w || 1.5, lastValueVisible: !d.over || k === 0, priceLineVisible: false, crosshairMarkerVisible: false },
           pl.dots ? { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5 } : {}, fmtOpt), pane);
-        const a = s._v[pl.k];
-        A.feed(sr, pl.gaps ? T.map((t, k2) => a[k2] === null ? { time: t } : { time: t, value: a[k2] }) : lineData(a));
+        A.feed(sr, plotData(s, pl));
       }
       s._s.push(sr);
       // a new pane takes the price chart's scale mode (logarithmic by default): an oscillator's is always regular
@@ -251,7 +256,7 @@
     pop.innerHTML = `<div class="ptitle">Indicators</div><input class="psearch" placeholder="Search" />` +
       `<div class="plist"><div class="pgroup">On the price chart</div>${ORDER.filter(k => DEF[k].over).map(item).join('')}` +
       `<div class="pgroup">In a pane</div>${ORDER.filter(k => !DEF[k].over).map(item).join('')}</div>` +
-      `<div class="pnote">Added for every symbol, kept in this browser. The Anumaan pane stays.</div>`;
+      `<div class="pnote">Added for every symbol, and kept in your workspace. The Anumaan pane stays.</div>`;
     place(anchor, true);
     const q = pop.querySelector('.psearch');
     q.addEventListener('input', () => { const v = q.value.toLowerCase(); pop.querySelectorAll('.mi').forEach(b => { b.hidden = !b.textContent.toLowerCase().includes(v); }); });
@@ -305,6 +310,8 @@
     let from = 0;
     if (spec === 'ytd') { const d = new Date(last * 1000); spec = last - Date.UTC(d.getUTCFullYear(), 0, 1) / 1000; }
     if (spec !== 'all') { const t0 = last - spec; let k = li; while (k > 0 && T[k - 1] >= t0) k--; from = k; }
+    if (spec !== 'all' && li - from < 2) A.setStatus(`That is ${li - from + 1 === 1 ? 'one bar' : li - from + 1 + ' bars'} on ${A.title.tf}: the last 8 are shown. A shorter interval shows more`, 4500);
+    else if (spec !== 'all' && last - spec < T[0] - 5 * DAY) A.setStatus(`Every bar is shown: this ${A.title.tf} chart starts ${dayOf(T[0])}`, 4500);
     from = Math.min(from, Math.max(0, li - 7));
     chart.timeScale().setVisibleLogicalRange({ from: from - 0.5, to: li + Math.min(58, Math.max(5, (li + 1 - from) * 0.3)) });   // room for the profile and cone
     chart.priceScale('right', 0).applyOptions({ autoScale: true });
@@ -332,6 +339,8 @@
       const t = Date.parse(v + 'T00:00:00Z') / 1000; let k = 0; while (k < A.lastIndex() && T[k] < t) k++;
       const r = chart.timeScale().getVisibleLogicalRange(), w = r ? r.to - r.from : 120;
       chart.timeScale().setVisibleLogicalRange({ from: k - w / 2, to: k + w / 2 });
+      chart.priceScale('right', 0).applyOptions({ autoScale: true });
+      A.later();
       closePop();
     };
     pop.querySelector('[data-b="go"]').addEventListener('click', go);
@@ -339,6 +348,7 @@
   }
 
   // ── snapshot: the chart's canvas under its status line, saved as a PNG ────
+  const dayOf = (t) => { const s = new Date(t * 1000).toISOString(); return `${s.slice(8, 10)} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`; };
   function snapshot() {
     const cv = chart.takeScreenshot();
     const head = 34, out = document.createElement('canvas');
@@ -346,10 +356,10 @@
     const r = cv.width / el.clientWidth, ctx = out.getContext('2d');
     ctx.fillStyle = K.bg; ctx.fillRect(0, 0, out.width, out.height);
     ctx.drawImage(cv, 0, head * r);
-    const b = p.bars[N - 1], prev = N > 1 ? p.bars[N - 2].close : b.open, ch = b.close - prev;
+    const li = A.lastIndex(), b = p.bars[li], prev = li ? p.bars[li - 1].close : b.open, ch = b.close - prev;      // in replay, the replay bar
     ctx.scale(r, r);
     ctx.font = `600 13px ${K.font}`; ctx.fillStyle = K.ink; ctx.textBaseline = 'middle';
-    const t1 = `${A.title.name} · ${A.title.tf} · ${A.title.exchange}`;
+    const t1 = `${A.title.name} · ${A.title.tf} · ${A.title.exchange} · ${dayOf(T[li])}${li < N - 1 ? ' · replay' : ''}`;
     ctx.fillText(t1, 12, head / 2);
     let x = 12 + ctx.measureText(t1).width + 14;
     ctx.font = `12px ${K.monoFont}`;
@@ -461,6 +471,17 @@
   try { const P = window.parent; if (P.__anumaanStripKeys) P.document.removeEventListener('keydown', P.__anumaanStripKeys); P.__anumaanStripKeys = onKey; P.document.addEventListener('keydown', onKey); } catch (e) { /* not ours */ }
 
   A.onCut(() => paintValues(crossI));
+  // the last price moved: the indicators follow it, at most once a second
+  let liveT = null;
+  A.onLast(() => { if (liveT) return; liveT = setTimeout(() => {
+    liveT = null;
+    const k = N - 1, b = p.bars[k];
+    H[k] = b.high; Lo[k] = b.low; C[k] = b.close;
+    SRC.hl2[k] = (H[k] + Lo[k]) / 2; SRC.hlc3[k] = (H[k] + Lo[k] + C[k]) / 3; SRC.ohlc4[k] = (O[k] + H[k] + Lo[k] + C[k]) / 4;
+    tr[k] = k ? Math.max(H[k] - Lo[k], Math.abs(H[k] - C[k - 1]), Math.abs(Lo[k] - C[k - 1])) : H[k] - Lo[k];
+    list.forEach(s => { if (!s.hidden && s._s) { s._v = DEF[s.kind].calc(s.inputs); DEF[s.kind].plots(s.color).forEach((pl, j) => A.feed(s._s[j], plotData(s, pl))); } });
+    paintValues(crossI);
+  }, 1000); });
   A.setRangeSpec = (k) => { const r = RANGES.find(x => x[0] === k); if (r) setRange(r[1]); };
   syncStrip();
   redrawAll();

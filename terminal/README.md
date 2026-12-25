@@ -26,7 +26,8 @@ streamlit run terminal/app.py
 | **Bottom panel** | Arranged by the questions a trader brings to the chart. First the security's own tabs. **Overview**, what is this instrument: its performance over 1W to 5Y, key statistics (valuation, income, ownership, as Yahoo reports them, for stocks and funds), its profile, and technicals, ten moving averages and five oscillators read on this chart's bars. **Financials**, what does the business earn and owe: the income statement, balance sheet and cash flow, annual or quarterly, with margins and growth on the same period a year before, revenue and profit charted, and the earnings record against the analysts' estimate with the next date. **Risk**, how does it move and with what: volatility (20 days, 1 year, 5 years), the drawdown now and its 5-year worst, value at risk and expected shortfall at 95% and 99% over 1 and 10 days, the drawdown and realised volatility charted, the spread of daily returns, beta and correlation against Nifty 50 (S&P 500 for others) and the compared symbols, and monthly seasonality over ten years as a coloured table, years down and months across. **News**, what is being said and what is due: Yahoo's headlines, the next and last earnings dates, dividends (with the trailing yield) and splits. **Data**, the numbers: the last 120 bars with Anumaan's series beside them (surprise, exposure, risk, stops), and every bar as a CSV. Then, after a rule, Anumaan's. **Forecast**, how far can it go: the ranges at one and four horizons with the date they end, the direction's verdict and the risk; the four horizons as a fan and a term structure, each with its record here and its interval score against a plain range; what followed the current state against every state; and **Reach a price**, how often this chart covered the distance to a price you type, within each horizon. **Plan**, what do I do about it: a ticket after VAAYDO - your side, entry at the next open, a trailing stop at 1.5× the script's stop distance from the best close, a size from your equity (one for each currency) and risk that the exposure caps, in whole lots (NSE's own futures lots, the exchanges' contracts, fractions of a coin), the range in R, the cost, and an alert at the stop; a warning when results fall due inside the horizon; the ticket on 4,000 paths of this chart's own shocks at today's risk (no drift), with how often it is stopped; its outcomes at one, two and three horizons beside the same rule replayed from every past bar of this chart; risk and exposure over time; and a level ladder. For a short, only the risk half of the exposure caps the size. **Audit**, has it been honest here: calibration by horizon, risk regime, trend and period, starred only when off its target by more than chance; the cone against a plain range; the exposure against the same average size held all the time; every surprise in band widths; the ledger. **Signals**, what fired and did it matter: each signal's last firing and what followed it against every bar, then the log, on finished bars only. Financials shows for companies only. |
 
 **Settings** reads its inputs from `anumaan.pine` itself: the same labels, defaults, options, limits, groups and tooltips, all 45 of
-them. The **Display** group's **Theme** behaves as in the script: on Auto it follows the terminal's appearance, which opens on
+them; the eleven the script leaves without a tooltip are explained here. A dot marks an input that differs from its default,
+and one that nothing is reading is greyed out. The **Display** group's **Theme** behaves as in the script: on Auto it follows the terminal's appearance, which opens on
 Paper, as every member of the family does.
 
 The first chart of a visit loads under the family's progress card, four phases (Symbol & Bars, Anumaan Engine, Volume Profile, Watchlist) with
@@ -128,21 +129,24 @@ Fibonacci retracement or measure takes two points; a channel takes a third for i
 line or text takes one. A **long** or **short position** opens at the price you click with its stop at the forward cone's
 stop (or 3% away when the cone is warming up) and its target at 2R; drag either edge to move it, and it shows the stop and
 target as percentages and the ratio. Click a drawing to select it: drag a handle to reshape it or its body to move it, and
-a bar over it sets the colour and width, edits a text, or deletes it. The **magnet** snaps a point to the nearest bar's
-open, high, low or close. Drawings are kept per symbol in the browser, and stay at their dates and prices when the interval
+a bar over it sets the colour and width, edits a text, copies or deletes it. On a horizontal line or ray the bar also takes a
+typed price and sets an alert there; on a Fibonacci it adds the 1.272, 1.618 and 2.618 extensions. A position's stop and target
+stay on their own sides of the entry. The **magnet** snaps a point to the nearest bar's
+open, high, low or close. Ctrl+Z undoes and Ctrl+Y redoes. Drawings are kept per symbol in your workspace, and stay at their dates and prices when the interval
 changes.
 
 **Indicators.** Overlays on the price: moving average (SMA, EMA, WMA or RMA, on any source), Bollinger Bands, Donchian and
 Keltner channels, Supertrend and Parabolic SAR. In panes of their own below the Anumaan pane: RSI, MACD, Stochastic, ATR,
 ADX with ±DI, On Balance Volume and CCI. Each opens with the defaults of Pine's built-in of the same name. Each has
 a line in the legend with its values at the crosshair, and buttons to hide it, change its inputs and colour, or remove it.
-The set is kept in the browser and comes back on every symbol.
+The set is kept in your workspace and comes back on every symbol. Their last values follow the last price while the market is
+open, and `tests/test_studies.py` holds each formula to an independent copy.
 
 **Compare.** Up to four symbols drawn over the price, rebased to its close at the first bar in view, so the lines start
 together and show relative performance; each one's change over the view is in the legend. Their bars are matched to this
 chart's by date (by instant, intraday).
 
-**Replay.** **Replay** in the strip, then click (or tap) a bar: the chart shows the bars up to it and nothing after, and
+**Replay.** **Replay** in the strip, then click (or tap) a bar, or take a **Random bar**: the chart shows the bars up to it and nothing after, and
 steps forward a bar at a time (▶| or Shift+→), or plays at 1 to 20 bars a second (▶ or Shift+↓). Everything drawn bar by
 bar follows the replay bar: candles and volume, the Anumaan pane and its tapes, the landing band, stops, midline and
 marks, the indicators and the compare lines; the status lines never show a bar after it. The script is causal, so this
@@ -150,8 +154,10 @@ is what it showed on that day, not a recalculation with hindsight. When the forw
 on the replay bar, with that bar's stops. The volume profile, its levels and tags, the tapes' words and the table are the
 last bar's, so they are hidden during a replay. **Buy**, **Sell** and **Flat** paper-trade at the replay bar's close:
 each fill is marked on the chart, the open position has its price line and running return, and the bar keeps the count,
-the trades won and the compounded return. Once a trade is placed the replay only moves forward. ✕ ends it and returns
-the chart to the last bar; the crosshair button picks a new starting bar.
+the trades won, the compounded return and what buying and holding made. Fills carry no costs. Once a trade is placed the replay only moves forward. ✕ ends it and returns
+the chart to the last bar, closing an open trade at the replay bar; the crosshair button picks a new starting bar. A replay
+and its trades survive a redraw and a change of interval, for the browser tab: on another interval it stands on the last bar
+that had closed by then.
 
 **Price scale.** Besides regular and logarithmic, the scale's menu offers **Percent** (from the first bar in view) and
 **Indexed to 100**.

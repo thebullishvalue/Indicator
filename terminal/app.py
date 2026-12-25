@@ -452,32 +452,38 @@ def load_quotes(tickers: tuple[str, ...]):
 # ── settings: every input of the script, as the script words it ────────────
 @dialog("Anumaan · Settings", width="large")
 def settings_dialog():
+    st.html('<span class="set-dialog"></span>')
     specs = I.load()
-    cur = ss.inputs
+    cur, base = ss.inputs, P.Inputs().as_dict()
     groups = list(dict.fromkeys(s["group"] for s in specs))
-    new = dict(cur)
+    new = {k: ss.get(f"set_{k}", v) for k, v in cur.items()}      # what the fields hold now: it decides which others are read
+    n_of = {g: sum(new[x["field"]] != base[x["field"]] for x in specs if x["group"] == g) for g in groups}
+    st.caption(f"{sum(n_of.values())} changed from the script's defaults, marked with a dot." if any(n_of.values()) else "All at the script's defaults.")
     for g, tab in zip(groups, st.tabs([g.split(" · ", 1)[-1] for g in groups])):
         with tab:
+            if g.split(" · ", 1)[-1] in ("Forecast", "Exposure", "Advanced"):
+                st.caption("What the (?) notes call measured was measured with the defaults. Change one, and this chart's own record in Audit is the evidence.")
             for s in [x for x in specs if x["group"] == g]:
-                f, lab, tip = s["field"], (" " * (s["indent"] // 4)) + s["label"], s["tooltip"]
-                key = f"set_{f}"
+                f, tip = s["field"], s["tooltip"]
+                lab = (" " * (s["indent"] // 4)) + s["label"] + (" •" if new[f] != base[f] else "")
+                kw = dict(help=tip, key=f"set_{f}", disabled=not I.live(f, new))
                 if s["kind"] == "bool":
-                    new[f] = st.checkbox(lab, value=bool(cur[f]), help=tip, key=key)
+                    new[f] = st.checkbox(lab, value=bool(cur[f]), **kw)
                 elif s["kind"] == "string":
                     opts = s["options"] or [cur[f]]
-                    new[f] = st.selectbox(lab, opts, index=opts.index(cur[f]) if cur[f] in opts else 0, help=tip, key=key)
+                    new[f] = st.selectbox(lab, opts, index=opts.index(cur[f]) if cur[f] in opts else 0, **kw)
                 elif s["kind"] == "int":
                     new[f] = int(st.number_input(lab, value=int(cur[f]), min_value=int(s["minval"]) if s["minval"] is not None else None,
                                                  max_value=int(s["maxval"]) if s["maxval"] is not None else None,
-                                                 step=int(s["step"] or 1), help=tip, key=key))
+                                                 step=int(s["step"] or 1), **kw))
                 else:
                     stp = s["step"] or 0.01
                     dec = max(0, -int(math.floor(math.log10(stp)))) if stp < 1 else 0
                     new[f] = float(st.number_input(lab, value=float(cur[f]), min_value=s["minval"], max_value=s["maxval"], step=stp,
-                                                   format=f"%.{max(dec, 1)}f", help=tip, key=key))
+                                                   format=f"%.{max(dec, 1)}f", **kw))
     c1, c2, c3 = st.container(key="set_foot").columns([1, 1, 1])
-    if c1.button("Defaults", width="stretch"):
-        ss.inputs = P.Inputs().as_dict()
+    if c1.button("Defaults", width="stretch", disabled=new == base and cur == base, help="Every input back to the script's own, at once."):
+        ss.inputs = dict(base)
         _mine(PREFS_KEY)
         for k in list(ss.keys()):
             if str(k).startswith("set_"):
@@ -1222,7 +1228,11 @@ with st.container(key="toolbar"):
                       help="Remove from My list" if mine_now else "Add to My list, at the top of the watchlist")
             st.button("", icon=":material/refresh:", key="tb_refresh", on_click=refresh_data,
                       help="Reload bars and quotes from Yahoo. They are kept for 5 minutes (quotes 2) between loads.")
-            if st.button("Settings", icon=":material/tune:", key="tb_settings", help="Every input of the script, as the script words it."):
+            n_set = sum(v != DEFAULT_PREFS["inputs"].get(k) for k, v in ss.inputs.items())
+            if st.button("Settings", icon=":material/tune:", key="tb_settings", help="Every input of the script, as the script words it."
+                         + (f" {n_set} changed from its defaults." if n_set else "")):
+                for k in [k for k in ss.keys() if str(k).startswith("set_") and k != "set_foot"]:
+                    del ss[k]                   # the fields open on what the chart runs on, not on a dialog that was cancelled
                 settings_dialog()
     with tcols[6]:
         st.segmented_control("Appearance", ["Paper", "Slate"], key="ap_seg", label_visibility="collapsed", on_change=_set_appearance)

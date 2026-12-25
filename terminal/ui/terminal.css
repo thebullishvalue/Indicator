@@ -639,3 +639,8 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
   html body .st-key-toolbar .st-key-tb_actions { width: auto !important; justify-content: flex-end !important; }
   html body .st-key-toolbar .st-key-tb_actions [data-testid="stButton"] button { width: 30px !important; min-width: 30px !important; }
 }
+
+/* Settings: a form's width, not the page's; an input that nothing reads while another is off looks it */
+html body [data-testid="stDialog"] [role="dialog"]:has(.set-dialog) { width: min(720px, calc(100vw - 24px)) !important; max-width: none !important; }
+[data-testid="stDialog"] [data-testid="stElementContainer"]:has(> [data-testid="stHtml"] .set-dialog) { display: none; }
+[data-testid="stDialog"] :is(.stCheckbox, .stNumberInput, .stSelectbox):has(input:disabled) :is(label, [data-baseweb="select"], [data-testid="stNumberInputContainer"]) { opacity: .45; }

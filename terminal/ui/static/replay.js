@@ -16,7 +16,25 @@
   let timer = null, speedK = 0;
   const SPEEDS = [1, 2, 5, 10, 20];  // bars a second
   let pos = 0, entry = null, entryI = null, priceLine = null, lineOn = null;
-  let trades = [], marks = [];
+  let trades = [], marks = [], began = null, clock = 0;          // clock: when the replay's last bar closed; only a step moves it, never a change of interval
+  // began: the close the replay started from, for buy and hold
+
+  // ── a replay outlives a redraw of the chart (a theme, a toggle) and a change of interval, for this browser tab ──
+  // Kept in time, not bars. On another interval it stands on the last bar that had closed by then, so nothing is given away.
+  const RK = 'anumaan.replay', id = (A.title.ticker || A.title.name), pane = String(A.title.pane ?? '');
+  const keptAll = () => { try { return JSON.parse(sessionStorage.getItem(RK) || '{}') || {}; } catch (e) { return {}; } };
+  function keep() {
+    const m = keptAll();
+    if (state === 'on') {
+      const k = A.cut();
+      m[pane] = { id, tf: A.title.tf, t: T[k], end: clock, began, speedK, pos, entry, et: entryI === null ? null : T[entryI], trades, marks };
+    } else delete m[pane];
+    try { sessionStorage.setItem(RK, JSON.stringify(m)); } catch (e) { /* blocked */ }
+  }
+  // the last bar that had closed by t
+  const closedBy = (t) => { const sec = (A.title.live || {}).sec || 86400; let k = barBy(t); while (k > 0 && Math.min(T[k + 1] || Infinity, T[k] + sec) > t) k--; return k; };
+  const endOf = (k) => (k < N - 1 ? T[k + 1] : T[k] + ((A.title.live || {}).sec || 86400));
+  const barBy = (t) => { let k = 0; while (k < N - 1 && T[k + 1] <= t) k++; return k; };
 
   const pct = (x) => A.signed(x * 100, v => v.toFixed(2)) + '%';
   // the page's date form (09 Dec 2026, 09 Dec 2026 14:30), as the desk and the notices write a date
@@ -71,6 +89,7 @@
   // ── modes ─────────────────────────────────────────────────────────────────
   function sync() {
     const on = state === 'on';
+    if (state !== 'pick') keep();
     bar.hidden = !on;
     document.body.classList.toggle('replaying', state !== 'off');
     const sb = stripBtn(); if (sb) sb.classList.toggle('on', state !== 'off');
@@ -94,6 +113,7 @@
       txt += `${txt ? ' · ' : ''}<span class="muted">${trades.length} trade${trades.length > 1 ? 's' : ''}, ${won} won</span> ` +
              `<span style="color:${tot >= 0 ? K.candleUp : K.candleDown}">${pct(tot)}</span>`;
     }
+    if ((pos || trades.length) && began) txt += ` <span class="muted" title="Buying at the replay's first bar and holding">hold ${pct(C[k] / began - 1)}</span>`;
     bar.querySelector('.rpnl').innerHTML = txt || '<span class="muted">No position</span>';
   }
 
@@ -104,7 +124,14 @@
     state = 'pick';
     hint.hidden = false;
     hint.textContent = (matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click') + ' a bar to start the replay there · Esc to cancel';
+    dice();
     sync();
+  }
+  // a bar chosen by chance, so the start is not one you remember
+  function dice() {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'rdice'; b.textContent = 'Random bar'; b.title = 'Start from a bar chosen by chance, so you do not know what comes next';
+    b.addEventListener('click', (ev) => { ev.stopPropagation(); const lo = Math.min(Math.floor(N * 0.2), N - 2), hi = Math.max(lo, N - 2 - Math.min(100, Math.floor(N / 4))); start(lo + Math.floor(Math.random() * (hi - lo + 1))); });
+    hint.appendChild(b);
   }
   function cancelPick() {
     guide.hidden = true; hint.hidden = true;
@@ -114,7 +141,7 @@
   function start(k) {
     guide.hidden = true; hint.hidden = true; before = null;
     clearTrades();
-    state = 'on';
+    state = 'on'; began = C[k]; clock = endOf(k);
     A.setCut(k);
     const r = chart.timeScale().getVisibleLogicalRange(), w = r ? Math.max(30, r.to - r.from) : 150;
     chart.timeScale().setVisibleLogicalRange({ from: k - w * 0.72, to: k + w * 0.28 });
@@ -126,6 +153,7 @@
   }
   function exit() {
     stop();
+    if (pos) close();                          // an open position counts, at this bar's close
     const summary = trades.length ? `Replay closed: ${trades.length} trade${trades.length > 1 ? 's' : ''}, ` +
       pct(trades.reduce((a, t) => a * (1 + t.ret), 1) - 1) : '';
     clearTrades();
@@ -154,6 +182,7 @@
     if (nk < 0) return;
     if (nk > N - 1) { stop(); sync(); if (A.setStatus) A.setStatus('The last bar: nothing left to replay', 3000); return; }
     A.setCut(nk);
+    clock = d > 0 ? Math.max(clock, endOf(nk)) : endOf(nk);
     follow(nk);
     if (nk === N - 1) { stop(); if (A.setStatus) A.setStatus('The last bar: nothing left to replay', 3000); }
     sync();
@@ -220,7 +249,7 @@
   // a pick: the press is kept from the chart (no pan) and from the drawing tools; the release picks the bar
   let down = null;
   const press = (ev) => {
-    if (state !== 'pick') return;
+    if (state !== 'pick' || (ev.target.closest && ev.target.closest('.rhint'))) return;
     const xy = plotXY(ev);
     if (!xy) return;
     down = xy;
@@ -242,7 +271,7 @@
     if (!xy) return;
     const k = barAt(xy[0], ev.pointerType === 'mouse'), x = k === null ? xy[0] : chart.timeScale().logicalToCoordinate(k);
     guide.style.left = (x === null ? xy[0] : x) + 'px';
-    if (k !== null) hint.textContent = 'Start the replay at ' + when(T[k]) + ' · Esc to cancel';
+    if (k !== null) { hint.firstChild.textContent = 'Start the replay at ' + when(T[k]) + ' · Esc to cancel'; }
   });
   el.addEventListener('pointerleave', () => { guide.hidden = true; });
   function onKey(ev) {
@@ -258,6 +287,23 @@
   try { const P = window.parent; if (P.__anumaanReplayKeys) P.document.removeEventListener('keydown', P.__anumaanReplayKeys); P.__anumaanReplayKeys = onKey; P.document.addEventListener('keydown', onKey); } catch (e) { /* not ours */ }
   // the main series is built again when the chart type changes: the open position's line goes with it
   A.onMain(() => { if (pos && state === 'on') line(true); });
+
+  {
+    const v = keptAll()[pane];
+    if (v && v.id === id && v.end > T[0]) {
+      const same = v.tf === A.title.tf, k = Math.min(N - 1, same ? barBy(v.t) : closedBy(v.end));
+      state = 'on'; began = v.began; clock = v.end; speedK = SPEEDS[v.speedK] ? v.speedK : 0;
+      pos = v.pos || 0; entry = v.entry; entryI = v.et === null ? null : barBy(v.et); trades = v.trades || [];
+      marks = (v.marks || []).map(m => ({ ...m, time: T[Math.min(k, barBy(m.time))] }));
+      A.setCut(k);
+      const w = 150, at = chart.timeScale().getVisibleLogicalRange();
+      if (!same || !at || k < at.from || k > at.to) chart.timeScale().setVisibleLogicalRange({ from: k - w * 0.72, to: k + w * 0.28 });
+      if (pos) line(true);
+      A.setExtraMarkers(marks);
+      A.later(); sync();
+      if (A.setStatus) A.setStatus('Replay kept at ' + when(T[k]), 3000);
+    } else if (v) keep();
+  }
 
   A.replay = { toggle, start, exit, state: () => state };
 })();

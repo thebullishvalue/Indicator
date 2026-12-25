@@ -49,3 +49,24 @@ def moved_on(monkeypatch):
     ({"kind": "open", "nonce": 5, "symbol": "TCS"}, False)])
 def test_the_page_gives_way_only_to_another_chart(moved_on, value, want):
     assert moved_on(value) is want
+
+
+def test_settings_read_what_they_say():
+    """Every input explains itself, and the ones another input switches off name real inputs and real values."""
+    from ui import inputs as I
+    spec = {s["field"]: s for s in I.load()}
+    assert all(s["tooltip"] for s in spec.values())
+    for f, (other, need) in I.NEEDS.items():
+        assert f in spec and other in spec
+        assert set(need) <= set(spec[other]["options"] or (True, False)), f
+    base = {f: s["default"] for f, s in spec.items()}
+    assert I.live("vp_bins_per_atr", base) and not I.live("vp_bin_ticks", base)
+    assert not I.live("vp_poc", {**base, "vp": False})
+
+
+def test_signed_numbers_in_thousands():
+    """A change of a thousand points or more broke every tab: its separators were read back as a number."""
+    from ui import panels as PN
+    assert PN._sg(2134.25, ",.2f") == "+2,134.25"
+    assert PN._sg(-2134.25, ",.2f") == "−2,134.25"
+    assert PN._sg(-0.001, ",.2f") == "0.00"
