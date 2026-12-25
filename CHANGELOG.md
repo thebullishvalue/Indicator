@@ -12,6 +12,17 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.9.14] — 2026-12-25 — *The corner, lined up*
+### Fixed
+- **The read card's corner lines up at tablet width.** With the rail open on a tablet, the corner (the record
+  chip, what to do, and why) wrapped under the signal to the left edge, right-aligned inside its own width:
+  the chip sat centred over left-set prose. It now keeps to the right edge, as on a desktop. Desktop and phone
+  are unchanged.
+- **Aarambh joins the family.** The README's family table lists twelve applications, Aarambh among them: fair
+  value for the NIFTY 50 PE, how unusual the gap is, and what that has been worth.
+
+---
+
 ## [Terminal 1.9.13] — 2026-12-24 — *A dialog left alone*
 ### Fixed
 - **An open dialog is no longer closed by the workspace arriving.** When a page has just loaded or rejoined, the
