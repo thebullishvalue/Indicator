@@ -128,3 +128,16 @@ def test_a_share_is_known_by_its_name():
     from engine import data as D
     assert D.name_of("RELIANCE.NS")[0] == "RELIANCE" and "Reliance" in D.name_of("RELIANCE.NS")[1]
     assert D.name_of("AAPL") == ("AAPL", "AAPL") and D.name_of("NOSUCH.NS") == ("NOSUCH", "NOSUCH")
+
+
+@pytest.mark.parametrize("typed_, ticker", [
+    ("NSE:TCS", "TCS.NS"), ("BSE:TCS", "TCS.BO"), ("LSE:VOD", "VOD.L"), ("HKEX:700", "0700.HK"), ("TSX:RY", "RY.TO"), ("NASDAQ:AAPL", "AAPL"),
+    ("NYSE:BRK.B", "BRK-B"), ("CRYPTO:BTC", "BTC-USD"), ("BINANCE:SOLUSDT", "SOL-USD"), ("FX:EURINR", "EURINR=X"), ("NSE:NIFTY", "^NSEI"),
+    ("TVC:GOLD", "GC=F"), ("FOO:ABC", "FOO:ABC"), ("OANDA:XAUUSD", "OANDA:XAUUSD")])
+def test_an_exchange_prefix_opens_that_exchanges_listing(typed_, ticker):
+    """LSE:VOD opened the New York listing, in dollars, under London's name; CRYPTO:BTC a fund at $22."""
+    assert D.resolve(typed_)[1] == ticker
+
+
+def test_an_unknown_exchange_is_named():
+    assert "FOO" in D.hint("FOO:ABC") and "XAUUSD" not in D.hint("OANDA:XAUUSD") and "Spot gold" in D.hint("OANDA:XAUUSD")

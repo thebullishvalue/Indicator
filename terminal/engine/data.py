@@ -150,7 +150,9 @@ UNAVAILABLE = {
 
 def hint(symbol: str) -> str:
     """Why a symbol has no data, when it is one we know about, else how to type one."""
-    s = symbol.strip().upper().split(":")[-1]
+    ex, _, s = symbol.strip().upper().rpartition(":")
+    if s not in UNAVAILABLE and ex and ex not in SUFFIX and ex not in US and ex not in COINS and ex not in PAIRS:
+        return f"The terminal does not know the exchange {ex}. Search by the company's name instead."
     return UNAVAILABLE.get(s, "Try the company's name, or a Yahoo ticker (AAPL, GC=F).")
 
 
@@ -161,6 +163,29 @@ def clean_symbol(symbol) -> str:
     """A symbol as typed, linked or stored, holding only what a ticker can (letters, digits, . : = ^ & % ! _ - + / and spaces):
     a link or a shared workspace cannot put markup on the page through it. '' when nothing is left."""
     return re.sub(r"\s+", " ", re.sub(r"[^\w.:=^&%!+/\- ]", "", str(symbol or ""))).strip()[:SYMBOL_MAX]
+
+
+# TradingView's exchange prefixes and the ending Yahoo gives the same exchange (help.yahoo.com/kb/SLN2310.html; one share of
+# each was quoted by Yahoo on 25 Dec 2026). Without it LSE:VOD opened Vodafone's New York listing, in dollars, as London's.
+SUFFIX = {"NSE": ".NS", "BSE": ".BO", "LSE": ".L", "TSX": ".TO", "TSE": ".T", "HKEX": ".HK", "ASX": ".AX", "SGX": ".SI", "KRX": ".KS", "SSE": ".SS",
+          "SZSE": ".SZ", "XETR": ".DE", "MIL": ".MI", "BME": ".MC", "SIX": ".SW", "TWSE": ".TW", "OMXSTO": ".ST"}
+US = {"NYSE", "NASDAQ", "AMEX", "ARCA", "NYSEARCA", "BATS", "CBOE", "OTC"}
+COINS = {"CRYPTO", "BINANCE", "COINBASE", "BITSTAMP", "KRAKEN", "BITFINEX", "BYBIT", "OKX"}
+PAIRS = {"FX", "FX_IDC", "OANDA", "FOREXCOM"}
+
+
+def _abroad(ex: str, tk: str) -> str:
+    """EXCHANGE and ticker as Yahoo writes them. A prefix not known here stays on the ticker, so Yahoo finds nothing and the
+    page says so: another listing under the same letters is the wrong share."""
+    if ex in SUFFIX:
+        return (tk.zfill(4) if ex == "HKEX" else tk) + SUFFIX[ex]
+    if ex in US:
+        return tk.replace(".", "-")                 # BRK.B is BRK-B at Yahoo
+    if ex in COINS:
+        return re.sub(r"-?USD[TC]?$", "", tk) + "-USD"
+    if ex in PAIRS and re.fullmatch(r"[A-Z]{6}", tk) and tk not in UNAVAILABLE:
+        return tk + "=X"
+    return f"{ex}:{tk}"
 
 
 def resolve(symbol: str) -> tuple[str, str, str, str]:
@@ -175,11 +200,7 @@ def resolve(symbol: str) -> tuple[str, str, str, str]:
         for row in WATCHLIST:              # TradingView's prefixed names: NSE:NIFTY, TVC:GOLD, CME_MINI:ES1!
             if tk == row[0]:
                 return row[:4]
-        if ex == "NSE":
-            return tk, f"{tk}.NS", "NSE", tk
-        if ex == "BSE":
-            return tk, f"{tk}.BO", "BSE", tk
-        return tk, tk, ex, tk
+        return tk, _abroad(ex, tk), ex, tk
     return s.upper(), s.upper(), "", s.upper()
 
 

@@ -15,6 +15,7 @@ import html as H
 import functools
 import json
 import math
+import re
 import sys
 import threading
 import uuid
@@ -206,7 +207,7 @@ STORE = _configure_store()
 
 
 # ── data ───────────────────────────────────────────────────────────────────
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False, max_entries=300)
 def load_daily(ticker: str):
     """Daily bars from the history the store keeps and a short request to Yahoo for what came since (D.daily_from);
     the history is kept again (disk now, anumaan-data every few sessions). A cold server asks Yahoo for a month, not
@@ -219,7 +220,7 @@ def load_daily(ticker: str):
     return df, meta
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False, max_entries=300)
 def load_bars(ticker: str, tfk: str):
     tf_ = D.TIMEFRAMES[tfk]
     if tf_.yf in ("1d", "1wk", "1mo"):          # D, and W and M rolled up from it, as D.fetch does
@@ -268,23 +269,23 @@ def _quietly(fn, *a) -> None:
         pass
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=900, show_spinner=False, max_entries=500)
 def load_avail(ticker: str) -> dict:
     return D.availability(ticker)
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False, max_entries=100)
 def load_intrabars(ticker: str, tfk: str, naked_age: int, n_bars: int, last_ts: int):
     df, _ = load_bars(ticker, tfk)
     return D.fetch_intrabars(ticker, D.TIMEFRAMES[tfk], df, naked_age)
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=600, show_spinner=False, max_entries=500)
 def load_search(query: str) -> list[dict]:
     return D.search(query)
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False, max_entries=1000)
 def typed(text: str) -> str | None:
     """D.typed, remembered: what a trader typed as the symbol to open."""
     return D.typed(text, quote_of=lambda t: load_quotes((t,)).get(t), search_of=load_search)
@@ -391,6 +392,9 @@ class Ahead:
             self.live_next.discard((kind, ticker))
             fut = self.pool.submit(self._fetch, kind, ticker, live)
             self.jobs[(kind, ticker)] = (time.time(), fut)
+            if len(self.jobs) > 600:                       # the oldest answers go: the server's memory is not without end
+                for k in sorted((k for k, (_, f) in self.jobs.items() if f.done()), key=lambda k: self.jobs[k][0])[:100]:
+                    del self.jobs[k]
             return fut
 
     def get(self, kind: str, ticker: str):
@@ -435,17 +439,17 @@ def last_good(kind: str, ticker: str):
     return (D.statements_unpack(obj) if kind == "statements" else obj), when
 
 
-@st.cache_data(ttl=6 * 3600, show_spinner=False)
+@st.cache_data(ttl=6 * 3600, show_spinner=False, max_entries=300)
 def load_actions(ticker: str) -> dict:
     return D.corporate_actions(ticker)
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=900, show_spinner=False, max_entries=200)
 def load_news(ticker: str, name: str = "") -> list[dict]:
     return D.news(ticker, name=name)
 
 
-@st.cache_data(ttl=50, show_spinner=False)
+@st.cache_data(ttl=50, show_spinner=False, max_entries=200)
 def load_quotes(tickers: tuple[str, ...]):
     """{ticker: (last, change, change %)} on the rules the repaired chart follows: Yahoo's batch quote, 20 symbols a
     request, with the daily bars (D.quote) for what it cannot settle."""
@@ -899,6 +903,7 @@ def _hello(ws: str, local: dict) -> bool:
     """The browser's first word: its key and every stamped key it holds. Merge both ways; True if the page must be
     drawn again (the workspace held newer copies of what is on screen, or a layout, alerts or My list)."""
     joined = bool(ss.ws_id) and ss.ws_id != ws
+    again = ss.ws_id == ws           # the bridge repeats its hello until it is answered
     ss.ws_id, ss.ws_use, ss.ws_pinned = ws, None, {}
     if joined:                       # what is not the workspace's already goes into it: the layout and settings too, if it has none
         ss.layout_saved = ss.prefs_saved = None
@@ -930,6 +935,8 @@ def _hello(ws: str, local: dict) -> bool:
     browser = {k: d for k, d in give.items() if k not in PAGE_KEYS}
     if browser:
         ss.ws_apply, ss.ws_apply_seq = browser, ss.ws_apply_seq + 1
+    if again:                        # this page has its layout: what is newer there is another tab's, and stays there
+        give.pop(LAYOUT_KEY, None)
     adopted = _adopt(give)
     ss.url_symbol = False
     if not ss.get("layout_saved"):
@@ -1099,12 +1106,17 @@ def add_alert(sym: str, tk: str, px: float, op: str | None = None, note: str = "
     notify(f"Alert set: {sym} {'crosses above' if op == 'above' else 'crosses below'} {apx(px, tk)}.", "ok")
 
 
+def _plain(text: str) -> str:
+    """Text a viewer wrote, for a page that reads markdown: shown letter for letter, never as bold, a link or mathematics."""
+    return re.sub(r"([\\`*_{}\[\]()#|~$:<>])", r"\\\1", text)
+
+
 def _announce(a: dict) -> None:
     """Say that an alert fired: a toast here, and a notification from the browser if this tab is not in front."""
     h_ = a["hit"]
     text = f"{a['s']} crossed {a['op']} {apx(a['px'], a['t'])}" + (f" on {ist(h_['ms'])}" if h_.get("past") else f" · last {apx(h_['px'], a['t'])}") + (
         f" · {a['note']}" if a.get("note") else "")
-    notify(f"Alert: {text}", "alert")
+    notify(f"Alert: {_plain(text)}", "alert")
     ss.alert_new = (ss.get("alert_new") or [])[-4:] + [{"id": a["id"], "text": text, "ms": SX.now_ms()}]
 
 
@@ -1117,6 +1129,8 @@ def _past_bars() -> dict:
 def _ask_past(tks: list[str]) -> None:
     import time
     kept, now = _past_bars(), time.monotonic()
+    for t in [t for t, (asked, _) in list(kept.items()) if now - asked > 3600]:       # nobody has asked for an hour
+        kept.pop(t, None)
     due = [t for t in tks if t not in kept or now - kept[t][0] > 300][:20]
     for t in due:
         kept[t] = (now, kept[t][1] if t in kept else None)
@@ -1195,7 +1209,7 @@ def alerts_dialog():
             state = f"fired {ist(a['hit']['ms'])} at {apx(a['hit']['px'], a['t'])}" if a.get("hit") else (
                 f"armed · {abs(a['px'] / lq - 1):.2%} away" if lq else "armed")
             c1.markdown(f"**{H.escape(a['s'])}** {'↑ crosses above' if a['op'] == 'above' else '↓ crosses below'} "
-                        f"**{apx(a['px'], a['t'])}** · <span class='srch-meta'>{state}{' · ' + H.escape(a['note']) if a.get('note') else ''}</span>",
+                        f"**{apx(a['px'], a['t'])}** · <span class='srch-meta'>{state}{' · ' + H.escape(_plain(a['note'])) if a.get('note') else ''}</span>",
                         unsafe_allow_html=True)
             if a.get("hit") and c2.button("", icon=":material/restart_alt:", key=f"al_re_{k}", help="Arm it again, for the next cross from where price is now"):
                 op_ = _side(a["t"], a["px"])
@@ -1328,7 +1342,8 @@ def workspace_dialog():
     if c1.button("Start a new workspace", help="A new key. What this browser holds goes with it; the old workspace stays as it was."):
         ss.ws_use = SX.new_id()
         st.rerun()
-    c2.download_button("Export (JSON)", lambda: json.dumps({"id": ss.ws_id, "docs": docs}, indent=1), file_name="anumaan-workspace.json",
+    whole = {"id": ss.ws_id, "docs": docs}      # read here: Streamlit writes the file outside this session, where ss does not answer
+    c2.download_button("Export (JSON)", lambda: json.dumps(whole, indent=1), file_name="anumaan-workspace.json",
                        mime="application/json", disabled=not docs, on_click="ignore")
     up = st.file_uploader("Restore from an export", type="json", key="ws_import", help="Puts back everything the file holds, over what is here now. "
                           "What the file does not hold stays.")

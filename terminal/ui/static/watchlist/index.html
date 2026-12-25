@@ -174,11 +174,21 @@
     if (live) live.postMessage({ sess: args.sess, q: prices });
     // the browser tab carries the price, as a terminal's does
     const a = args.rows.find(r => r.active);
-    try { if (a && a.last !== null) page.document.title = `${a.sym} ${Number(a.last).toLocaleString('en-US', { minimumFractionDigits: a.dec, maximumFractionDigits: a.dec })} ${a.pct >= 0 ? '\u25B2' : '\u25BC'} ${Math.abs(a.pct).toFixed(2)}% \u00B7 Anumaan`; } catch (e) {}
+    try { if (a && a.last !== null) named(`${a.sym} ${Number(a.last).toLocaleString('en-US', { minimumFractionDigits: a.dec, maximumFractionDigits: a.dec })} ${a.pct >= 0 ? '\u25B2' : '\u25BC'} ${Math.abs(a.pct).toFixed(2)}% \u00B7 Anumaan`); } catch (e) {}
     // A long symbol (NIFTY_MICROCAP250) steps its type down to fit its column before it is cut.
     document.querySelectorAll('td .sym').forEach(el => { let px = 12; while (el.scrollWidth > el.clientWidth && px > 9.5) { px -= 0.5; el.style.fontSize = px + 'px'; } });
     send('streamlit:setFrameHeight', { height: args.cap || 420 });
   }
+  // A run of the page sets its plain title again, and a list that has not changed is not drawn again: the name is kept here.
+  let name = null, watcher = null;
+  function named(t) {
+    name = t;
+    if (page.document.title !== t) page.document.title = t;
+    if (watcher) return;
+    watcher = new MutationObserver(() => { if (name && page.document.title !== name) page.document.title = name; });
+    watcher.observe(page.document.head, { childList: true, subtree: true, characterData: true });
+  }
+  window.addEventListener('pagehide', () => { if (watcher) watcher.disconnect(); });
   window.addEventListener('message', (ev) => { if (ev.source === window.parent && ev.data && ev.data.type === 'streamlit:render') render(ev.data.args); });
   send('streamlit:componentReady', { apiVersion: 1 });
 </script></body></html>

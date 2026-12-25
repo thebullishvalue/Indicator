@@ -175,3 +175,46 @@ def test_up_and_down_are_one_pair_of_colours():
     ups, downs = re.findall(r'up="(#\w+)", down="(#\w+)"', fn)
     for i, src in enumerate((css, th)):          # Slate first in both
         assert (ups, downs)[i] == (re.search(r"--long:\s*(#\w+)", src)[1], re.search(r"--short:\s*(#\w+)", src)[1])
+
+
+def _lifted(name: str, until: str, ns: dict) -> dict:
+    src = (ROOT / "app.py").read_text(encoding="utf-8")
+    exec(src[src.index(f"def {name}("):src.index(f"def {until}(")], ns)
+    return ns
+
+
+def test_a_viewers_note_is_shown_letter_for_letter():
+    import re
+    ns = _lifted("_plain", "_announce", {"re": re})
+    assert ns["_plain"]("sell at 2,400, half") == "sell at 2,400, half"
+    assert ns["_plain"]("**b** $x$ :red[z]") == r"\*\*b\*\* \$x\$ \:red\[z\]"
+
+
+def test_a_repeated_hello_leaves_the_pages_own_chart():
+    """The browser says hello until it is answered. The second one took another tab's layout over the chart this tab opened."""
+    got = []
+
+    class State(dict):
+        __getattr__ = dict.__getitem__
+        __setattr__ = dict.__setitem__
+    ss = State(ws_id=None, ws_pending={}, alerts=[], mylist=[], ws_apply_seq=0, url_symbol=True, layout_saved={"x": 1}, prefs_saved={"x": 1})
+    docs = {"lay": {"v": "other tab", "t": 9}, "al": {"v": "[]", "t": 9}}
+    ns = _lifted("_hello", "_restore", {
+        "ss": ss, "LAYOUT_KEY": "lay", "ALERTS_KEY": "al", "MINE_KEY": "mine", "PAGE_KEYS": ("lay", "al"), "json": json,
+        "STORE": NS(load=lambda ws: docs, save=lambda ws, up: docs), "SX": NS(merge=lambda a, b: {**a, **b}, newer=lambda a, b: dict(a)),
+        "_clean_alerts": lambda x: x or [], "_clean_mine": lambda x: x or [], "_wsjson": lambda d, k: None, "_save_layout": lambda: None, "_save_prefs": lambda: None, "_adopt": lambda give: got.append(set(give)) or False})
+    ns["_hello"]("w1", {})
+    ns["_hello"]("w1", {})
+    ns["_hello"]("w2", {})            # another workspace, joined on purpose: its layout is what was asked for
+    assert got == [{"lay", "al"}, {"al"}, {"lay", "al"}]
+
+
+def test_a_download_made_later_does_not_read_the_session():
+    """Streamlit runs a download's function on another thread, without the session: the workspace's export read ss there
+    and gave no file and no message."""
+    import ast
+    for f in [ROOT / "app.py", *(ROOT / "ui").glob("*.py")]:
+        for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "download_button":
+                late = [x for a in [*n.args, *(k.value for k in n.keywords)] if isinstance(a, ast.Lambda) for x in ast.walk(a)]
+                assert not [x for x in late if isinstance(x, ast.Name) and x.id in ("ss", "st")], f"{f.name}:{n.lineno}"

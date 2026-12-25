@@ -12,6 +12,22 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.20.0] — 2026-12-25 — *Trust*
+A fifth audit: the numbers worked out again with separate code, two tabs of one browser, five readers at once, hostile input, the keyboard alone.
+Measurements are in [docs/VISION.md](docs/VISION.md).
+### Added
+- TradingView's exchange prefixes open that exchange's listing: `LSE:VOD`, `HKEX:700`, `TSX:RY`, `BINANCE:SOLUSDT`, `NYSE:BRK.B`. An exchange
+  the terminal does not know is named in the message.
+### Changed
+- The server does a fifth less work for a chart, the Audit tab less than half, and every store of answers has a limit.
+### Fixed
+- **A share opened in a second browser tab could turn into the first tab's share.**
+- **`LSE:VOD` showed the New York listing, in dollars, as London's**; `CRYPTO:BTC` showed a fund at $22.
+- The workspace's Export (JSON) gave no file.
+- The keyboard could not get past the search box to the rest of the page.
+- A reloaded or second browser tab lost the price from its name.
+- An alert's note was read as markdown: `$x$` became mathematics.
+
 ## [Terminal 1.19.0] — 2026-12-25 — *One number everywhere*
 A fourth audit: whole tasks from start to finish, the same number wherever it appears, and unusual instruments. Measurements are in
 [docs/VISION.md](docs/VISION.md).

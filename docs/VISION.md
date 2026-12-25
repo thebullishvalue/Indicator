@@ -141,6 +141,43 @@ the header, the list, the Reading, the Forecast and the Plan on NIFTY, Reliance,
 Also: a phone's Symbol box is shorter, so its tabs start 84 px sooner. They are still a screen and a half down, below the chart and the
 watchlist. Contrast was checked again in Paper: no failure, the one cell left over from 1.18 included.
 
+## Fifth round (terminal 1.20): trust
+
+Written before its work, on 25 Dec 2026. The numbers on screen worked out again from raw prices with separate code; two tabs of one browser;
+five readers at once; a long session; links and notes written to break the page.
+
+| | Principle | Source | 1.19.0, measured | Target |
+|---|---|---|---|---|
+| 25 | **A tab is its own** | What was asked for is what opens (user control [4]) | With SBIN open, a link to ITC in a second tab turned into SBIN: the browser repeats its greeting until it is answered, and the repeat took the first tab's layout over the link | Each tab keeps its chart, however the greetings fall |
+| 26 | **The tab's name carries the price, always** | Principle 5: what a trader reads out of the corner of an eye | A second tab, or a reload, ended named "ANUMAAN, Chart Terminal": a later run reset the title and nothing set it again | The symbol and price on every tab |
+| 27 | **A note is what was typed** | Visibility of system status [4] | An alert's note `**b** $x$` is shown bold and as mathematics (markup in it is shown, never run) | Shown letter for letter |
+| 28 | **The server has room for everyone** | Streamlit Community Cloud gives an app 0.078 to 2 cores and 690 MB to 2.7 GB [14] | 470 MB after ten charts, 670 MB after five readers; most stores of answers had no upper limit. A chart costs the server 0.9 s of work, 0.76 s of it in the tabs, a third of that the Audit's | Every store has a limit; the Audit's cost halved |
+| 29 | **The exchange named is the exchange opened** | Accuracy before all: the wrong listing is a wrong price; Yahoo's table of exchange endings [15] | `LSE:VOD` opens Vodafone's New York listing, in dollars, under London's name; `CRYPTO:BTC` a fund at $22 | The named exchange's listing, or a plain "not known" |
+| 30 | **Everything can be reached from the keyboard** | WCAG 2.1.2, no keyboard trap [16] | Tab opens the search at the symbol box, and leaving it returns to the top of the page: the intervals, Settings, the chart and the tabs cannot be reached | Tab walks the whole page |
+| 31 | **A button does what it says** | Visibility of system status [4] | The workspace's Export gives no file and no message: it reads the session where Streamlit has none | A file, and the file restores |
+
+29 to 31 were found while the first four were being tested, and written down before they were built.
+
+### 1.20.0, measured
+
+| | Target | Result |
+|---|---|---|
+| 25 | Each tab keeps its chart | **Met.** Two tabs opened together, half a second apart and four seconds apart: each kept its own share, and changing one left the other |
+| 26 | The symbol and price on every tab | **Met.** In the same three runs |
+| 27 | Shown letter for letter | **Met.** In the list, and in the message when the alert fired on a live Bitcoin price |
+| 28 | Every store has a limit; the Audit's cost halved | **Met.** The Audit takes 131 ms (was 326), a whole chart 722 ms (was 901). Memory climbs to 540 MB over the first 24 charts, the limit, and 24 more add 35 MB. Visits come on top (Streamlit keeps a closed one for two minutes): the server stood at 820 MB after the day's tests, under a third of the most it is given |
+| 29 | The named exchange's listing, or "not known" | **Met.** 16 exchanges abroad and in India, the US ones, coins and currencies; a share on each was quoted by Yahoo. An unknown one is named in the message |
+| 30 | Tab walks the whole page | **Met.** Search, intervals, toolbar, chart, drawing tools and watchlist in order. A press, Enter, the down arrow or a letter opens the search |
+| 31 | A file, and the file restores | **Met.** Four charts exported from one browser opened in another. A test refuses any download that would fail the same way |
+
+Looked at and right: returns, averages, RSI, MACD, drawdown, value at risk, beta and correlation, worked out again from raw prices for Reliance,
+NIFTY and Apple; hostile links and notes (nothing ran); 30 charts by five readers at once, none wrong; replay, which leaves the chart as it was;
+four charts at once; drawing by touch; both CSV files.
+
+Not solved: five readers starting in the same second waited 19 s for their first chart here, where the browsers shared the server's own
+machine. Most of a chart's work is still in tabs nobody may open. Streamlit 1.52 draws every tab on every run, and drawing one only when
+opened would add a wait to each tab, so it was left.
+
 [1]: https://www.tradingview.com/charting-library-docs/v29/getting_started/Shortcuts
 [2]: https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv
 [3]: https://www.bloomberg.com/company/stories/how-bloomberg-terminal-ux-designers-conceal-complexity
@@ -154,8 +191,12 @@ watchlist. Contrast was checked again in Paper: no failure, the one cell left ov
 [11]: https://web.dev/articles/cls
 [12]: https://www.nngroup.com/articles/progressive-disclosure/
 [13]: https://tradingview.github.io/lightweight-charts/docs/api/interfaces/HandleScrollOptions
+[14]: https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app
+[15]: https://help.yahoo.com/kb/finance/SLN2310.html
+[16]: https://www.w3.org/WAI/WCAG22/Understanding/no-keyboard-trap.html
 
 Sources: TradingView's shortcuts [1], NSE's securities list [2], Bloomberg on its Terminal [3] and on consistency [4], Nielsen Norman
 Group on response times [5], Streamlit's fragments [6], Lightweight Charts [7], Baymard on the Back button [8], TradingView's
 watchlist table [9], WCAG on contrast [10], web.dev on layout shift [11], Nielsen Norman Group on
-progressive disclosure [12].
+progressive disclosure [12], Lightweight Charts' scrolling [13], Streamlit Community Cloud's limits [14], Yahoo's exchanges [15], WCAG on
+keyboard traps [16].

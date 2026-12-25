@@ -754,13 +754,17 @@ def audit(e: dict, df: pd.DataFrame, tok: dict, *, intraday: bool = False) -> No
                      help=f"{L['nP']:,} bars over {fmt(L['yrs'], '0.0')} years, one bar late, {fmt(inp.cost, '#')} bp per unit of change. "
                           "Exposure held is beneath. The dial's job is the drawdown, not the return."):
             idx = df.index[-len(s["eqF"]):]
+            # Dates and hover text go to Plotly as plain string arrays: it copies an array of 5,000 date objects one by one,
+            # several times over, and that was half of this tab's cost.
+            at = idx.strftime("%Y-%m-%d %H:%M" if intraday else "%Y-%m-%d").to_numpy(dtype=str)
+            said = lambda arr: np.array([_sg(v, ".1f") + "%" for v in arr])      # noqa: E731
             fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.72, 0.28], vertical_spacing=0.06)
             lh, lf = 100 * np.log(s["eqH"]), 100 * np.log(s["eqF"])
-            fig.add_trace(go.Scatter(x=idx, y=lh, name="Buy and hold", line=dict(color=tok["axis"], width=1),
-                                     customdata=[_sg(v, ".1f") + "%" for v in lh], hovertemplate="%{customdata}"), 1, 1)
-            fig.add_trace(go.Scatter(x=idx, y=lf, name="Following exposure", line=dict(color=tok["ink"], width=1.5),
-                                     customdata=[_sg(v, ".1f") + "%" for v in lf], hovertemplate="%{customdata}"), 1, 1)
-            fig.add_trace(go.Scatter(x=idx, y=100 * s["E"], name="Exposure", line=dict(color="rgba(76,125,240,0.85)", width=1, shape="hv"),
+            fig.add_trace(go.Scatter(x=at, y=lh, name="Buy and hold", line=dict(color=tok["axis"], width=1),
+                                     customdata=said(lh), hovertemplate="%{customdata}"), 1, 1)
+            fig.add_trace(go.Scatter(x=at, y=lf, name="Following exposure", line=dict(color=tok["ink"], width=1.5),
+                                     customdata=said(lf), hovertemplate="%{customdata}"), 1, 1)
+            fig.add_trace(go.Scatter(x=at, y=100 * s["E"], name="Exposure", line=dict(color="rgba(76,125,240,0.85)", width=1, shape="hv"),
                                      fill="tozeroy", fillcolor="rgba(76,125,240,0.10)", hovertemplate="%{y:.0f}%"), 2, 1)
             fig.update_layout(**_fig(tok, 300))
             fig.update_xaxes(gridcolor=tok["grid"], zeroline=False, hoverformat=_date_fmt(_is_intraday(idx)))

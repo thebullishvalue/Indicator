@@ -171,7 +171,7 @@
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
   }
-  function close() { if (!box || box.hidden) return; box.hidden = true; input.blur(); try { if (back && back.focus && back.tagName !== 'INPUT') back.focus({ preventScroll: true }); } catch (e) {} }
+  function close() { if (!box || box.hidden) return; box.hidden = true; input.blur(); try { if (back && back.focus) back.focus({ preventScroll: true }); } catch (e) {} }
 
   // the page answers a click at once; the bar goes when the new page has been drawn
   function busy() {
@@ -221,11 +221,18 @@
   if (P.__anumaanDeskKeys) D.removeEventListener('keydown', P.__anumaanDeskKeys, true);
   P.__anumaanDeskKeys = key;
   D.addEventListener('keydown', key, true);
-  // the toolbar's symbol box opens the search (it still takes a symbol by itself where this script does not run)
-  const onBox = (ev) => { const t = ev.target; if (t && t.closest && t.closest('.st-key-tb_symbol') && t.tagName === 'INPUT') { ev.preventDefault(); ev.stopPropagation(); t.blur(); if (ev.type !== 'focusin' || !box || box.hidden) open(''); } };
-  if (P.__anumaanDeskBox) ['mousedown', 'focusin'].forEach(e => D.removeEventListener(e, P.__anumaanDeskBox, true));
+  // The toolbar's symbol box opens the search: at a press, or at a key once it is focused. Tab only passes over it: opening at
+  // focus kept a keyboard from ever reaching the rest of the page (WCAG 2.1.2, no keyboard trap).
+  const inBox = (t) => t && t.closest && t.tagName === 'INPUT' && t.closest('.st-key-tb_symbol');
+  const onBox = (ev) => { if (!inBox(ev.target)) return;
+    if (ev.type === 'keydown') {
+      const one = ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey;
+      if (!one && ev.key !== 'Enter' && ev.key !== 'ArrowDown') return;
+      ev.preventDefault(); ev.stopImmediatePropagation(); open(one && ev.key !== ' ' && ev.key !== '/' ? ev.key.toUpperCase() : '');
+    } else { ev.preventDefault(); ev.stopPropagation(); open(''); } };
+  if (P.__anumaanDeskBox) ['mousedown', 'focusin', 'keydown'].forEach(e => D.removeEventListener(e, P.__anumaanDeskBox, true));
   P.__anumaanDeskBox = onBox;
-  ['mousedown', 'focusin'].forEach(e => D.addEventListener(e, onBox, true));
+  ['mousedown', 'keydown'].forEach(e => D.addEventListener(e, onBox, true));
   // the toolbar's own changes answer at once too, pressed by hand or from the search
   const onPress = (ev) => { const t = ev.target; if (t && t.closest && t.closest('.st-key-tf_seg button, .st-key-ap_seg button, .st-key-pane_seg button, .st-key-vol_seg button, .st-key-tb_refresh button')) busy();
     if (t && t.closest && t.closest('.st-key-al_notify button')) { try { const r = P.Notification.requestPermission(); if (r && r.then) r.then(label); } catch (e) {} } };
