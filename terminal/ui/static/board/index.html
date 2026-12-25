@@ -15,6 +15,7 @@
   .desc { display: block; font-size: 10px; margin-top: 2px; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
   .rg { display: inline-block; position: relative; width: 74px; height: 4px; border-radius: 2px; vertical-align: middle; }
   .rg i { position: absolute; top: -3px; width: 2px; height: 10px; border-radius: 1px; }
+  @media (max-width: 560px) { th button { padding: 10px 6px; } td { padding: 7px 6px; } .desc { max-width: 104px; } .sym { max-width: 112px; overflow: hidden; text-overflow: ellipsis; } }
 </style></head>
 <body><div id="box"><table><thead><tr id="h"></tr></thead><tbody id="b"></tbody></table></div>
 <script>
@@ -23,12 +24,15 @@
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = (x, d) => Number(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }).replace('-', '\u2212');
   const sg = (x, d) => { const s = num(Math.abs(x), d); return (/[1-9]/.test(s) ? (x > 0 ? '+' : '\u2212') : '') + s; };
-  const COLS = [
+  const ALL = [
     { k: 'sym', n: 'Symbol', t: 'Sort by symbol' }, { k: 'last', n: 'Last', t: 'Last price' },
     { k: 'd1', n: '1D', t: 'Change today', p: 1 }, { k: 'w1', n: '1W', t: 'Change over a week', p: 1 }, { k: 'm1', n: '1M', t: 'Change over a month', p: 1 }, { k: 'ytd', n: 'YTD', t: 'Change this year', p: 1 },
     { k: 'pos', n: '52-week', t: 'Where the price stands between its 52-week low and high' },
     { k: 'trend', n: 'Trend', t: 'The trend, in standard moves', w: 1 }, { k: 'ladder', n: 'Ladder', t: 'How many of the four horizons are beyond their bands', w: 1 },
     { k: 'risk', n: 'Risk', t: 'Where risk stands in its last 500 bars, and whether it is moving', w: 1 }, { k: 'exp', n: 'Exposure', t: 'The share of a full position the script would carry' }];
+  // a phone shows three or four columns before a sideways scroll: the script's reading first, the returns after it
+  const SMALL = ['sym', 'd1', 'trend', 'risk', 'ladder', 'exp', 'last', 'w1', 'm1', 'ytd', 'pos'];
+  const COLS = window.innerWidth < 560 ? SMALL.map(k => ALL.find(c => c.k === k)) : ALL;
   let a = null, tk = {}, sort = null;
   // the column sorted by is kept in this browser, so a list opened again reads as it was left
   try { const x = JSON.parse(localStorage.getItem('anumaan:board-sort') || 'null'); if (x && COLS.some(c => c.k === x.k) && Math.abs(x.d) === 1) sort = x; } catch (e) { /* storage refused */ }

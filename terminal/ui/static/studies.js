@@ -313,7 +313,7 @@
     if (spec !== 'all' && li - from < 2) A.setStatus(`That is ${li - from + 1 === 1 ? 'one bar' : li - from + 1 + ' bars'} on ${A.title.tf}: the last 8 are shown. A shorter interval shows more`, 4500);
     else if (spec !== 'all' && last - spec < T[0] - 5 * DAY) A.setStatus(`Every bar is shown: this ${A.title.tf} chart starts ${dayOf(T[0])}`, 4500);
     from = Math.min(from, Math.max(0, li - 7));
-    chart.timeScale().setVisibleLogicalRange({ from: from - 0.5, to: li + Math.min(58, Math.max(5, (li + 1 - from) * 0.3)) });   // room for the profile and cone
+    chart.timeScale().setVisibleLogicalRange({ from: from - 0.5, to: li + (document.body.classList.contains('replaying') ? Math.max(5, (li + 1 - from) * 0.1) : A.roomBars(li + 1 - from)) });   // room for the profile and cone
     chart.priceScale('right', 0).applyOptions({ autoScale: true });
     A.later();
   }

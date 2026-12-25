@@ -177,6 +177,7 @@
     coneCache = [t, out];
     return out;
   }
+  const VP_PX = () => ((document.getElementById('chart').clientWidth || window.innerWidth) < 640 ? 1.1 : 3.6);
   const NO_PROFILE = { boxes: [], lines: [], tags: [] };
 
   // ── drawings: the profile, its levels and tags, the cone and the stops ──
@@ -195,23 +196,31 @@
       return [{ zOrder: () => self.z, renderer: () => ({ draw: (target) => target.useMediaCoordinateSpace(({ context: ctx }) => self.draw(ctx)) }) }];
     }
     X(i) { return this.c.timeScale().logicalToCoordinate(i); }
+    // The profile stands to the right of the last bar, and its width is volume, not time: it is drawn in its own unit
+    // there, so that it does not take the candles' room or swell with the zoom. The cone keeps the bars' own scale.
+    XP(i) {
+      const last = p.bars.length - 1;
+      if (i <= last) return this.X(i);
+      const x = this.X(last);
+      return x === null ? null : x + (i - last) * Math.min(VP_PX(), this.c.timeScale().options().barSpacing);
+    }
     Y(v) { return this.s.priceToCoordinate(v); }
-    seg(x1, y1, x2, y2, color, width, style) {
-      const a = this.X(x1), b = this.X(x2), ya = this.Y(y1), yb = this.Y(y2);
+    seg(x1, y1, x2, y2, color, width, style, prof) {
+      const a = prof ? this.XP(x1) : this.X(x1), b = prof ? this.XP(x2) : this.X(x2), ya = this.Y(y1), yb = this.Y(y2);
       if (a === null || b === null || ya === null || yb === null) return;
       const ctx = this.ctx;
       ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width || 1;
       ctx.setLineDash(style === 'dotted' ? [1, 2] : style === 'dashed' ? [4, 3] : []);
       ctx.beginPath(); ctx.moveTo(a, ya); ctx.lineTo(b, yb); ctx.stroke(); ctx.restore();
     }
-    label(x, y, text, color, bg, style) {
-      const px = this.X(x), py = this.Y(y);
+    label(x, y, text, color, bg, style, at) {
+      const px = style === 'left' ? this.XP(x) : this.X(x), py = this.Y(y);
       if (px === null || py === null) return;
       const ctx = this.ctx;
       ctx.save(); ctx.font = `10px ${K.monoFont}`;
       const linesT = String(text).split('\n');
       const w = Math.max(...linesT.map(t => ctx.measureText(t).width)) + 8, lh = 12, hgt = lh * linesT.length + 3;
-      let bx = px, by = py - hgt / 2;
+      let bx = px, by = (at ?? py) - hgt / 2;
       if (style === 'left') { bx = px + 5; }
       if (style === 'lower_right') { bx = px - w; by = py - hgt - 2; }
       if (style === 'upper_right') { bx = px - w; by = py + 2; }
@@ -219,7 +228,7 @@
       if (bg) {
         ctx.fillStyle = bg;
         ctx.beginPath();
-        if (style === 'left') { ctx.moveTo(px, py); ctx.lineTo(bx, py - 4); ctx.lineTo(bx, py + 4); ctx.closePath(); ctx.fill(); }
+        if (style === 'left') { ctx.moveTo(px, py); ctx.lineTo(bx, (at ?? py) - 4); ctx.lineTo(bx, (at ?? py) + 4); ctx.closePath(); ctx.fill(); }
         ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, by, w, hgt, 2) : ctx.rect(bx, by, w, hgt); ctx.fill();
       }
       ctx.fillStyle = color; ctx.textBaseline = 'top';
@@ -227,7 +236,7 @@
       ctx.restore();
     }
     box(b) {
-      const x1 = this.X(b.x1), x2 = this.X(b.x2), y1 = this.Y(b.y1), y2 = this.Y(b.y2);
+      const x1 = this.XP(b.x1), x2 = this.XP(b.x2), y1 = this.Y(b.y1), y2 = this.Y(b.y2);
       if (x1 === null || x2 === null || y1 === null || y2 === null) return;
       const ctx = this.ctx;
       const L = Math.min(x1, x2), T = Math.min(y1, y2), W = Math.abs(x2 - x1), Hh = Math.max(1, Math.abs(y2 - y1));
@@ -249,11 +258,25 @@
           this.seg(cn.x0, cn.stopL, cn.x1, cn.stopL, cn.stopLc, 1, 'dashed');
           this.seg(cn.x0, cn.stopS, cn.x1, cn.stopS, cn.stopSc, 1, 'dashed');
         }
-        (sp.profile.lines || []).forEach(l => this.seg(l.x1, l.y, l.x2, l.y, l.color, l.width, l.style));
+        (sp.profile.lines || []).forEach(l => this.seg(l.x1, l.y, l.x2, l.y, l.color, l.width, l.style, true));
         return;
       }
       (sp.profile.boxes || []).filter(b => b.kind !== 'va').forEach(b => this.box(b));
-      (sp.profile.tags || []).forEach(t => this.label(t.x, t.y, t.text, t.color, t.bg, 'left'));
+      // price tags closer than their own height are moved apart, each still pointing at its price
+      const tags = (sp.profile.tags || []).map(t => ({ t, y: this.Y(t.y) })).filter(o => o.y !== null).sort((a, b) => a.y - b.y);
+      const runs = [];
+      tags.forEach(o => {
+        let g = { items: [o], mid: o.y };
+        while (runs.length) {
+          const q = runs[runs.length - 1], reach = (q.items.length + g.items.length) * 8;
+          if (g.mid - q.mid >= reach) break;
+          runs.pop();
+          const items = q.items.concat(g.items);
+          g = { items, mid: items.reduce((s, v) => s + v.y, 0) / items.length };
+        }
+        runs.push(g);
+      });
+      runs.forEach(g => g.items.forEach((o, k) => this.label(o.t.x, o.t.y, o.t.text, o.t.color, o.t.bg, 'left', g.mid + (k - (g.items.length - 1) / 2) * 16)));
       const cn = sp.cone;
       if (cn && cn.on) {
         this.label(cn.tagX, cn.topY, cn.topTxt, cn.tagC, null, 'lower_right');
@@ -354,7 +377,7 @@
     const val = p.pane === 'Surprise' ? (c && c.value !== undefined ? c.value : null) : null;
     const raw = p.pane === 'Surprise' ? p.uRaw[i] : val;
     leg1.innerHTML = `<span class="ind">Anumaan</span>` + (p.pane === 'Surprise'
-      ? `<span class="v" style="color:${(c && c.color) || K.axis}">${raw === null || raw === undefined ? '∅' : Number(raw).toFixed(2).replace('-', '\u2212')}</span>`
+      ? `<span class="v" style="color:${K.ink}">${raw === null || raw === undefined ? '∅' : Number(raw).toFixed(2).replace('-', '\u2212')}</span>`
       : `<span class="v">${p.proofF[i].value !== undefined ? p.proofF[i].value.toFixed(1).replace('-', '\u2212') : '∅'}</span>` +
         `<span class="v muted">${p.proofH[i].value !== undefined ? p.proofH[i].value.toFixed(1).replace('-', '\u2212') : '∅'}</span>`);
   }
@@ -393,12 +416,23 @@
 
   // first view: the last ~150 bars and the profile beside them
   const n = p.bars.length;
+  // The room kept at the right of the last bar, in pixels: the profile and its price tags, or the tapes' words.
+  const roomPx = () => {
+    const tx = p.profile.tag_x, tags = (p.profile.tags || []).length;
+    const vp = tx ? (tx - n + 1) * VP_PX() + (tags ? 13 + 6.1 * Math.max(...p.profile.tags.map(t => t.text.length)) : 0) : 0;
+    const words = p.pane === 'Surprise' && p.tapes ? 8 + 6.1 * Math.max(0, ...(p.tapeTags || []).flatMap(g => g.text.split('\n')).map(s => s.length)) : 0;
+    return Math.max(24, vp, words) + 6;
+  };
+  const roomBars = (shown) => {
+    const plot = Math.max(120, (el.clientWidth || window.innerWidth) - chart.priceScale('right').width()), px = Math.min(roomPx(), plot * 0.5);
+    return Math.max(p.cone && p.cone.on ? p.cone.x1 - n + 4 : 0, shown * px / (plot - px));
+  };
   const home = () => {
     const w = el.clientWidth || window.innerWidth;
     const narrow = w < 640;
-    const shown = narrow ? Math.max(28, Math.round(w / 10)) : Math.max(40, Math.min(220, Math.round(w / 7.5)));  // ~7.5px a bar
-    const right = narrow ? 74 : 58;            // room for the profile and its tags; a phone's bars are narrower than a tag
-    chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - shown), to: n + right });
+    const plot = Math.max(120, w - chart.priceScale('right').width()), per = narrow ? 4.4 : 7;       // px a bar
+    const shown = Math.min(n, Math.max(24, Math.min(240, Math.round((plot - roomPx()) / per))));
+    chart.timeScale().setVisibleLogicalRange({ from: n - shown, to: n + roomBars(shown) });
   };
   // The view you left on this symbol and interval (a theme change, a toggle, a refresh or new bars redraw the chart):
   // kept for this browser tab, in bars from the last one, once you have moved it yourself.
@@ -406,6 +440,7 @@
   const views = () => { try { return JSON.parse(sessionStorage.getItem(VIEW) || '{}') || {}; } catch (e) { return {}; } };
   const keepView = (v) => { try { const m = views(); delete m[viewKey]; if (v) m[viewKey] = v; const k = Object.keys(m); if (k.length > 24) delete m[k[0]]; sessionStorage.setItem(VIEW, JSON.stringify(m)); } catch (e) { /* blocked */ } };
   home();
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (!moved && !views()[viewKey] && cut === null) home(); }));     // again once the price scale has its width
   { const v = views()[viewKey]; if (v && v.to > v.from) chart.timeScale().setVisibleLogicalRange({ from: n + v.from, to: n + v.to }); }
   let moved = false, viewT = null, lastTouch = 0;
   ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(e => window.addEventListener(e, () => { moved = true; lastTouch = Date.now(); }, { capture: true, passive: true }));
@@ -669,7 +704,7 @@
     pageKeys, LW, LS, chart, K, p, title, el, wrapEl, mk, fmtPx, fmtVol, legend: leg0, paneLegend: leg1, home, later,
     getMain: () => candles, onMain, toggleLog: () => setLog(!isLog()), alert: title.alerts ? (px) => link.alert(px) : null, onLast: (f) => lastListeners.push(f),
     feed, unfeed: (sr) => fed.delete(sr), setCut, cut: () => cut, onCut: (f) => cutListeners.push(f),
-    lastIndex: () => (cut === null ? p.bars.length - 1 : cut), coneAt, coneNow: () => (cut === null ? p.cone : coneAt(cut)),
+    roomBars, lastIndex: () => (cut === null ? p.bars.length - 1 : cut), coneAt, coneNow: () => (cut === null ? p.cone : coneAt(cut)),
     setExtraMarkers: (m) => { extraMarkers = m || []; if (markersApi) markersApi.setMarkers(markersNow()); },
     paintLegend: () => paintLegend(),
     sizePanes: () => { sizePanes(); placePaneLegend(); requestAnimationFrame(() => requestAnimationFrame(placePaneLegend)); },

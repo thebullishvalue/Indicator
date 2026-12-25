@@ -227,7 +227,7 @@ def html(p: dict, tokens: dict, title: dict, height: int = 796, ws: dict | None 
     fonts = ("<link rel='preconnect' href='https://fonts.googleapis.com'><link rel='stylesheet' "
              "href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap' "
              "media='print' onload=\"this.media='all'\">")
-    return (f"<!doctype html><html><head><meta charset='utf-8'>{fonts}<style>{root}{css}</style></head><body>"
+    return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Chart</title>{fonts}<style>{root}{css}</style></head><body>"
             f"<div id='frame'><div id='strip'></div><div id='body'><div id='rail'></div>"
             f"<div id='wrap'><div id='chart'></div></div></div></div>"
             f"<script>{js}</script><script>window.ANUMAAN={data};</script><script>{app}</script></body></html>")

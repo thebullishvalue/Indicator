@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8"><title>Watchlist</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
   html, body { margin: 0; padding: 0; background: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -140,7 +140,7 @@
       const was = prices[r.t], mv = was !== undefined && was !== null && r.last !== null && r.last !== was ? (r.last > was ? 'upf' : 'dnf') : '';
       const col = r.pct > 0.005 ? tk.up : r.pct < -0.005 ? tk.down : tk.tertiary;
       const f = (x) => x === null ? '—' : Number(x).toLocaleString('en-US', { minimumFractionDigits: r.dec, maximumFractionDigits: r.dec }).replace('-', '\u2212');
-      tr.innerHTML = `<td>${r.mine ? `<button class="rm" title="Remove from My list" style="color:${tk.tertiary}">×</button>` : ''}<span class="sym">${esc(r.sym)}</span><span class="desc" style="color:${tk.quaternary}">${esc(r.desc)}</span></td>` +
+      tr.innerHTML = `<td>${r.mine ? `<button class="rm" title="Remove from My list" style="color:${tk.tertiary}">×</button>` : ''}<span class="sym">${esc(r.sym)}</span><span class="desc" style="color:${tk.tertiary}">${esc(r.desc)}</span></td>` +
         `<td class="${mv}" style="color:${tk.ink}">${f(r.last)}</td><td style="color:${col}">${r.chg === null ? '—' : signed(r.chg, f)}</td>` +
         `<td style="color:${col}">${r.pct === null ? '—' : signed(r.pct, x => x.toFixed(2)) + '%'}</td>`;
       tr.title = r.sym + ' · ' + r.desc;

@@ -90,8 +90,7 @@ html body .st-key-toolbar .st-key-tb_symbol [data-testid="stMarkdownContainer"]:
 
 /* the command bar's tablet/phone line (mark and market state) and the Symbol box's small-screen rows: hidden on a desktop */
 .command-bar .cb-top { display: none; }
-.st-key-panel-details .kv .kv-row.kv-x, .st-key-panel-details .kv .kv-row.kv-p { display: none; }
-.st-key-panel-details .kv .kv-row:nth-child(3) { border-bottom: none; }
+@media (min-width: 1101px) { .st-key-workspace [data-testid="stLayoutWrapper"]:has(> .st-key-panel-details), .st-key-workspace .st-key-panel-details { display: none !important; } }
 
 /* the app's own controls (compare, layout, alerts, workspace, My list, refresh, settings): one track, drawn as the
    interval and pane controls are (the page's background, a hairline, 2px inset), each control a cell inside it */
@@ -125,6 +124,26 @@ html body .st-key-toolbar .st-key-tb_actions button p:empty { display: none; }
 
 /* the Overview's profile */
 .t-prose { padding: 14px 16px; font-size: var(--fs-sm); line-height: 1.6; color: var(--ink-secondary); }
+/* the Reading: one question to a column, as many columns as there are answers; stacked on a small screen */
+.t-reading { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.t-reading > div { padding: 14px 16px 16px; border-left: 1px solid var(--line-faint); }
+.t-reading > div:first-child { border-left: none; }
+.t-reading .rk { display: block; margin-bottom: 7px; font: 600 9px/1.2 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-tertiary); }
+.t-reading p { margin: 0 !important; font: 400 13px/1.55 var(--sans) !important; color: var(--ink-secondary) !important; }
+.t-reading b { font-weight: 600; color: var(--ink); }
+@media (max-width: 1100px) {
+  .t-reading { grid-auto-flow: row; grid-auto-columns: auto; }
+  .t-reading > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); padding: 9px 16px; border-left: none; border-top: 1px solid var(--line-faint); }
+  .t-reading > div:first-child { border-top: none; }
+  .t-reading .rk { margin: 0; line-height: 20px; }
+}
+@media (max-width: 640px) { .t-reading > div { display: block; padding: 10px 16px; } .t-reading .rk { margin-bottom: 2px; } }
+/* a small laptop: the toolbar gives up air before it gives up a control */
+@media (min-width: 1101px) and (max-width: 1320px) {
+  .st-key-toolbar [data-testid="stButtonGroup"] button { padding: 0 7px !important; }
+  html body .st-key-toolbar .st-key-tb_settings button [data-testid="stMarkdownContainer"] { display: none !important; }
+  html body .st-key-toolbar .st-key-tb_actions button { padding: 0 7px !important; }
+}
 .t-prose .t-facts { margin-top: 10px; font: 500 var(--fs-xs)/1.4 var(--mono); color: var(--ink-tertiary); }
 .t-prose a { color: var(--accent); }
 
@@ -167,7 +186,7 @@ html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px 
    on screen on a laptop. The rail is as tall as the chart: 188px of it are its other panel, the headers and the gap (app.py). */
 :root { --chart-h: clamp(540px, calc(100dvh - 217px), 1100px); }
 .st-key-chartframe iframe { display: block; border: 0; height: var(--chart-h); }
-@media (min-width: 1101px) { .st-key-panel-watch iframe { height: calc(var(--chart-h) - 188px) !important; } }
+@media (min-width: 1101px) { .st-key-panel-watch iframe { height: calc(var(--chart-h) - 42px) !important; } }
 
 /* the multi-chart grid: columns of equal width inside the chart column, each chart a framed panel; the active one in
    the accent (app.py). These out-specify the chart-and-rail column rule above, which would match a two-column grid. */
@@ -383,10 +402,10 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
      toolbar takes three lines: search with the settings icon; the intervals across the width; pane, volume and
      appearance spread across the width.
    The chart and the watchlist fill whatever height their frames are given. */
-/* The command bar keeps one line: what matters least gives way first - profile and currency, then the bar count. */
-@media (max-width: 1400px) { .command-bar .m-profile, .command-bar .m-currency { display: none !important; } }
+/* The command bar keeps one line: what matters least gives way first - the currency, then the volume. */
+@media (max-width: 1400px) { .command-bar .m-currency { display: none !important; } }
+@media (max-width: 1240px) { .command-bar .m-volume { display: none !important; } }
 @media (max-width: 1100px) {
-  .command-bar .m-bars { display: none !important; }
 
   /* command bar: one line, as on a desktop - the mark, the instrument, the quote, and the market's state at the right.
      The details (exchange, last bar, as of...) move to the Symbol box under the chart. */
@@ -408,11 +427,9 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
   .st-key-chartgrid iframe { height: 520px !important; }
   .st-key-chartgrid .pane-err { height: 160px !important; }
   .st-key-workspace [class*="st-key-panel-watch"] iframe { height: 420px !important; }
-  /* the Symbol box takes the command bar's details, in two columns: eight rows as four */
-  .st-key-panel-details .kv .kv-row.kv-x, .st-key-panel-details .kv .kv-row.kv-p { display: flex; }
+  /* the Symbol box takes the command bar's details, in two columns */
   .st-key-panel-details .kv { display: grid; grid-template-columns: 1fr 1fr; }
   .st-key-panel-details .kv .kv-row:nth-child(odd) { border-right: 1px solid var(--line-faint); }
-  .st-key-panel-details .kv .kv-row:nth-child(3) { border-bottom: 1px solid var(--line-faint); }
   .st-key-panel-details .kv .kv-row:nth-last-child(-n+2) { border-bottom: none; }
 
   /* toolbar, two lines: search and the intervals; then how it is drawn (pane, volume) on the left and the app's controls
@@ -436,6 +453,10 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
   [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"] { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
     gap: 12px !important; }
   [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { width: auto !important; min-width: 0 !important; flex: none !important; }
+}
+/* eight cards in one row broke their numbers in two on a tablet: two rows of four */
+@media (min-width: 641px) and (max-width: 1100px) {
+  html body [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
 }
 @media (max-width: 640px) {
   html body [data-testid="stMain"] .block-container, html body [data-testid="stMain"] [data-testid="stMainBlockContainer"] {
@@ -669,3 +690,6 @@ html body [data-testid="stDialog"] [role="dialog"]:has(.board-dialog) { width: m
 
 /* a phone: the symbol keeps room for its name. Refresh gives way: the page renews itself, and the search has it by name */
 @media (max-width: 640px) { html body .st-key-toolbar .st-key-tb_actions > *:has(.st-key-tb_refresh), html body .st-key-toolbar .st-key-tb_actions .st-key-tb_refresh { display: none !important; } }
+/* a form's own notes are read, not glanced at: one step darker than the family's faint caption */
+[data-testid="stDialog"] [data-testid="stCaptionContainer"] { opacity: 1 !important; }
+[data-testid="stDialog"] [data-testid="stCaptionContainer"] p { color: var(--ink-secondary) !important; }

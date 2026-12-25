@@ -891,6 +891,47 @@ _IV_WORDS = {"1m": "1-minute", "5m": "5-minute", "15m": "15-minute", "30m": "30-
              "D": "daily", "W": "weekly", "M": "monthly"}
 
 
+def reading(e: dict, df: pd.DataFrame, name: str, decimals: int, *, tf: str, sec: int) -> None:
+    """The script's reading of the last bar in plain sentences, one question each, first on the first tab. Every number is the Forecast's, the
+    Plan's or the Audit's own; this says them, it does not add to them."""
+    s, inp, t = e["series"], e["inputs"], e["n"] - 1
+    sig, c, H = s["sig"][t], float(df.close.iloc[-1]), inp.H
+    ctx = f"Anumaan on {e['n']:,} {_IV_WORDS.get(tf, tf)} bars"
+    with K.panel("reading", "Reading", context=ctx, help="What the script reads on the last bar, in words. The Forecast tab has the ranges, the Plan the "
+                 "stops and sizes, and the Audit how often each has been right on this chart. A description, not advice."):
+        if _na(sig):
+            K.note(f"Not yet: the script needs {252 + H} bars to read risk, and this chart has {e['n']:,}.")
+            return
+        W, b = words(e, t), lambda x: f"<b>{_html.escape(str(x))}</b>"      # noqa: E731
+        out = []
+        if W["trWord"] != "warming":
+            out.append(("Now", f"The trend is {b(W['trWord'])}" + (f" and risk is {b(W['regTxt'])}" if W["regTxt"] != "warming" else "")
+                        + (f", {W['rmWord']}" if W["rmWord"] in ("rising", "falling") else "") + "."))
+        if s["ladOk"][t]:
+            up, dn = int(s["ladUp"][t]), int(s["ladDn"][t])
+            many = {1: "one", 2: "two", 3: "three", 4: "all"}
+            out.append(("Against its forecast", "Where it was expected to be: inside all four forecast ranges." if not up and not dn else
+                        " and ".join(f"{b(w)} {many[k]}" for w, k in (("Above", up), ("below" if up else "Below", dn)) if k)
+                        + " of its four forecast ranges."))
+        lo, hi = c * math.exp(-s["qD1"][t] * sig * math.sqrt(H)), c * math.exp(s["qU1"][t] * sig * math.sqrt(H))
+        ok = s["ok1"].astype(bool)
+        held = 1 - float(s["mU1"][ok].mean() + s["mD1"][ok].mean()) if ok.any() else float("nan")
+        end = EV.horizon_end(df.index, H, tf, sec)
+        out.append((f"Next {H} bars", f"{b(_px(lo, decimals))} to {b(_px(hi, decimals))} " + (f"in {end}" if end.endswith(("sessions", "session")) else f"by {end}")
+                    + ("." if _na(held) else f". Ranges like this held {100 * held:.0f}% of the time here; the aim is {fmt(inp.cover, '#')}%.")))
+        out.append(("Which way", {
+            "proven positive": f"{b('Up')} more than usual: what followed bars like this one beat this chart's average by more than chance.",
+            "proven negative": f"{b('Down')} against its usual: what followed bars like this one trailed this chart's average by more than chance.",
+            "unproven": f"{b('Unproven')}. What followed bars like this one is within chance of what follows any bar.",
+        }.get(_verdict(s, t), f"{b('Too early to say')}: this chart has had too few bars like this one.")))
+        exp_ = s["E"][t]
+        if tf in ("D", "W") and not _na(exp_):
+            out.append(("How much", f"{b(f'{100 * exp_:.0f}%')} of a full position is what the script would hold at this risk"
+                        + ("." if inp.mode == "Risk only" else " and trend.")))
+        st.markdown('<div class="t-reading">' + "".join(f'<div><span class="rk">{_html.escape(k)}</span><p>{v}</p></div>' for k, v in out) + "</div>",
+                    unsafe_allow_html=True)
+
+
 def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str, decimals: int, currency: str, intraday: bool,
              interval: str) -> None:
     """Performance over the usual windows (from daily bars), Yahoo's key statistics and profile where it has them, and
@@ -948,28 +989,21 @@ def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str,
                     K.note({"none": "Yahoo reports no company statistics for this kind of instrument (an index, a future, a currency or a coin).",
                             "failed": "Yahoo did not answer for statistics just now (it limits how often they are asked for). Refresh in a minute."}
                            .get(fund_state, "No statistics."))
-            if fund.get("longBusinessSummary") or fund.get("sector"):
-                with K.panel("profile", "Profile", context=" · ".join(x for x in (fund.get("sector"), fund.get("industry"), fund.get("country")) if x)):
-                    facts = []
-                    if fund.get("fullTimeEmployees"):
-                        facts.append(f"{fund['fullTimeEmployees']:,} employees")
-                    if fund.get("website"):
-                        facts.append(f'<a href="{_html.escape(fund["website"])}" target="_blank" rel="noopener">{_html.escape(fund["website"].split("//")[-1].rstrip("/"))}</a>')
-                    summary = fund.get("longBusinessSummary") or ""
-                    st.markdown(f'<div class="t-prose">{_html.escape(summary[:1400])}{"…" if len(summary) > 1400 else ""}'
-                                + (f'<div class="t-facts">{" · ".join(facts)}</div>' if facts else "") + "</div>", unsafe_allow_html=True)
     with contextlib.nullcontext():
         o, h, l, cc = (df[k].astype(float).to_numpy() for k in ("open", "high", "low", "close"))
         px = cc[-1]
         s = pd.Series(cc)
-        rows = []
+        avg: dict = {}
         for kind, n in (("SMA", 10), ("SMA", 20), ("SMA", 50), ("SMA", 100), ("SMA", 200), ("EMA", 10), ("EMA", 20), ("EMA", 50),
                         ("EMA", 100), ("EMA", 200)):
             if len(s) < n:
                 continue
             v = float(s.rolling(n).mean().iloc[-1]) if kind == "SMA" else float(s.ewm(span=n, adjust=False, min_periods=n).mean().iloc[-1])
-            rows.append(dict(Study=f"{kind} {n}", Value=_px(v, decimals), Price=f"{'above' if px > v else 'below'} · {_signed_pct(px / v - 1)}"))
-        above = sum(r["Price"].startswith("above") for r in rows)
+            avg.setdefault(n, {})[kind] = v
+        above, n_avg = sum(px > v for r in avg.values() for v in r.values()), sum(len(r) for r in avg.values())
+        side = lambda v: f"{'above' if px > v else 'below'} · {_signed_pct(px / v - 1)}"      # noqa: E731
+        rows = [{"Bars": str(n), "SMA": _px(r["SMA"], decimals), "Price to SMA": side(r["SMA"]), "EMA": _px(r["EMA"], decimals),
+                 "Price to EMA": side(r["EMA"])} for n, r in avg.items()]
         # oscillators, with Pine's seeds
         d = s.diff()
         rs = d.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean() / (-d.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
@@ -991,17 +1025,28 @@ def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str,
                ("CCI 20", "—" if na_(cci) else _sg(cci, ".0f"), "—" if na_(cci) else "above +100" if cci > 100 else "below −100" if cci < -100 else "between ±100"),
                ("MACD 12 26", _sg(float(macd.iloc[-1]), f",.{min(decimals, 4)}f"), "above its signal" if macd.iloc[-1] > sig_.iloc[-1] else "below its signal"),
                ("Momentum 10", "—" if na_(mom) else _sg(mom, f",.{min(decimals, 4)}f"), "—" if na_(mom) else "rising" if mom > 0 else "falling")]
-        avg_t = dict(align_left=("Study", "Price"), tone={"Price": lambda x: "var(--long)" if str(x).startswith("above") else "var(--short)"})
+        tone_ = lambda x: "var(--long)" if str(x).startswith("above") else "var(--short)"      # noqa: E731
+        avg_t = dict(align_left=("Bars", "Price to SMA", "Price to EMA"), tone={"Price to SMA": tone_, "Price to EMA": tone_})
         osc_df = pd.DataFrame([dict(Oscillator=a, Value=b, Reading=r) for a, b, r in osc])
         bars_ = f"on this chart's {_IV_WORDS.get(interval, interval)} bars"
         help_ = ("Where the last close stands against ten common moving averages, and where five common oscillators read. "
                  "A description of the chart, not a forecast: Anumaan's own forecast is in the Forecast tab.")
         if company:
-            with right, K.panel("technicals", "Technicals", context=f"{bars_} · price above {above} of {len(rows)} averages", help=help_):
+            with right, K.panel("technicals", "Technicals", context=f"{bars_} · price above {above} of {n_avg} averages", help=help_):
                 K.table(pd.DataFrame(rows), **avg_t)
                 K.table(osc_df, align_left=("Oscillator", "Reading"))
         else:
-            with left, K.panel("technicals", "Moving averages", context=f"{bars_} · price above {above} of {len(rows)}", help=help_):
+            with left, K.panel("technicals", "Moving averages", context=f"{bars_} · price above {above} of {n_avg}", help=help_):
                 K.table(pd.DataFrame(rows), **avg_t)
             with right, K.panel("oscillators", "Oscillators", context=bars_, help=help_):
-                K.table(osc_df, align_left=("Oscillator", "Reading"), height=_table_h(len(rows)))
+                K.table(osc_df, align_left=("Oscillator", "Reading"))
+    if company and (fund.get("longBusinessSummary") or fund.get("sector")):       # beside the statistics, under the technicals
+        with right, K.panel("profile", "Profile", context=" · ".join(x for x in (fund.get("sector"), fund.get("industry"), fund.get("country")) if x)):
+            facts = []
+            if fund.get("fullTimeEmployees"):
+                facts.append(f"{fund['fullTimeEmployees']:,} employees")
+            if fund.get("website"):
+                facts.append(f'<a href="{_html.escape(fund["website"])}" target="_blank" rel="noopener">{_html.escape(fund["website"].split("//")[-1].rstrip("/"))}</a>')
+            summary = fund.get("longBusinessSummary") or ""
+            st.markdown(f'<div class="t-prose">{_html.escape(summary[:1400])}{"…" if len(summary) > 1400 else ""}'
+                        + (f'<div class="t-facts">{" · ".join(facts)}</div>' if facts else "") + "</div>", unsafe_allow_html=True)

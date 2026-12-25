@@ -107,11 +107,10 @@ console.banner(theme.PRODUCT.upper(), f"v{theme.VERSION}", "Terminal · Calibrat
 
 INTERVALS = list(D.TIMEFRAMES)
 CHART_H = 796
-# The rail is exactly as tall as the chart frame (CHART_H + its 1px borders), so the Symbol box's bottom is flush with
-# the chart's. terminal.css fixes the numbers this adds up: a rail panel is 2px of border plus a 42px header, a key/value
-# row is 30px, the rail's gap is 12px.
-GAP, PANEL_CHROME, KV_ROW, SYMBOL_ROWS = 12, 2 + 42, 30, 3
-WATCH_H = (CHART_H + 2) - GAP - (PANEL_CHROME + SYMBOL_ROWS * KV_ROW) - PANEL_CHROME
+# The watchlist is exactly as tall as the chart frame (CHART_H + its 1px borders): a rail panel is 2px of border plus a
+# 42px header. terminal.css sets the same sum for the screen's own height.
+GAP, PANEL_CHROME = 12, 2 + 42
+WATCH_H = (CHART_H + 2) - PANEL_CHROME
 
 # ── state ──────────────────────────────────────────────────────────────────
 ss = st.session_state
@@ -171,6 +170,8 @@ def dialog(title: str, **kw):
         @functools.wraps(fn)
         def inner(*a, **k):
             ss.dialog_open = True
+            if fn.__name__ != "board_dialog":          # a form's width, one for all of them; the Board is a table and sets its own
+                st.html('<span class="set-dialog"></span>')
             return fn(*a, **k)
         return st.dialog(title, on_dismiss="rerun", **kw)(inner)
     return deco
@@ -458,12 +459,13 @@ def warm_pool():
 
 
 def list_tokens() -> dict:
-    """The colours the watchlist and the Board draw with, in the page's appearance."""
+    """The colours the watchlist and the Board draw with, in the page's appearance: up and down are theme.css's --long and
+    --short, as in the header and the tabs. The candles' brighter pair is under 4.5:1 as text on white."""
     if ss.appearance == "Slate":
         return dict(ink="#E6EAF1", tertiary="#8B95A6", quaternary="#737D8E", line="rgba(255,255,255,0.13)", lineFaint="rgba(255,255,255,0.05)",
-                    up="#089981", down="#F23645", accent="#4C7DF0", active="rgba(76,125,240,0.10)", hover="#151920", bg="#0F1217")
+                    up="#2CA36B", down="#DD5A5A", accent="#4C7DF0", active="rgba(76,125,240,0.10)", hover="#151920", bg="#0F1217")
     return dict(ink="#141920", tertiary="#5E6979", quaternary="#6B7482", line="rgba(15,23,42,0.18)", lineFaint="rgba(15,23,42,0.06)",
-                up="#089981", down="#F23645", accent="#2B5FD9", active="rgba(43,95,217,0.07)", hover="#EEF1F5", bg="#FFFFFF")
+                up="#0F7A54", down="#C0392F", accent="#2B5FD9", active="rgba(43,95,217,0.07)", hover="#EEF1F5", bg="#FFFFFF")
 
 
 # ── the Board: the script's reading of a whole list at once ────────────────
@@ -527,7 +529,6 @@ def board_dialog():
 # ── settings: every input of the script, as the script words it ────────────
 @dialog("Anumaan · Settings", width="large")
 def settings_dialog():
-    st.html('<span class="set-dialog"></span>')
     specs = I.load()
     cur, base = ss.inputs, P.Inputs().as_dict()
     groups = list(dict.fromkeys(s["group"] for s in specs))
@@ -618,7 +619,7 @@ def search_dialog():
 COMPARE_COLORS = ["#FF6D00", "#AB47BC", "#00897B", "#E91E63"]
 
 
-@dialog("Compare symbols")
+@dialog("Compare symbols", width="large")
 def compare_dialog():
     st.caption("Draw up to four symbols on this chart, rebased to its price at the left edge of the view, as TradingView "
                "compares. Their status lines give each one's change across the view against this chart's.")
@@ -1432,7 +1433,7 @@ try:
     avail = load_avail(ticker)
 except Exception:
     avail = {k: "" for k in INTERVALS}          # cannot tell: let the bars request decide
-if all(avail.get(k) for k in INTERVALS):         # not one interval, D among them: Yahoo did not answer, which says nothing of the symbol
+if all(avail.get(k) for k in INTERVALS) and not load_quotes(("^NSEI", "^GSPC", "BTC-USD")):     # nothing for any symbol: Yahoo did not answer, which says nothing of this one
     load_avail.clear(ticker)
     avail = {k: "" for k in INTERVALS}
 if all(avail.values()):
@@ -1717,6 +1718,7 @@ try:
 except Exception as exc:
     engine_failed("draw its profile and table", exc)
 ss.last_ran = ss.symbol
+progress_slot.empty()              # before the chart is drawn, so the chart is drawn where it stays
 
 # ── command bar ────────────────────────────────────────────────────────────
 last, prev = float(df.close.iloc[-1]), float(df.close.iloc[-2])
@@ -1744,6 +1746,20 @@ as_of_txt = "" if as_of is None else as_of.strftime("%d %b %H:%M %Z") if as_of.d
 profile_txt = (f"{ib_info.get('yf_ltf')} intrabars" if ib_info.get("bars_with_intrabars") else "bar ranges") if inp.vp else ""
 
 
+def day_facts(price: float | None = None) -> list[tuple[str, str]]:
+    """The day's range, the year's and the day's volume, from daily bars whatever the chart's interval, and stretched to
+    the price beside them, which is newer than the bars."""
+    d = df if ss.tf == "D" else load_bars(ticker, "D")[0]
+    if d is None or d.empty:
+        return []
+    yr, day = d[d.index > d.index[-1] - pd.DateOffset(years=1)], d.iloc[-1]
+    near = [price] if price and abs(price / float(day.close) - 1) < 0.25 else []
+    rng = lambda lo, hi: f"{min([lo, *near]):,.{decimals}f} – {max([hi, *near]):,.{decimals}f}"      # noqa: E731
+    vol = float(day.volume) if day.volume == day.volume else 0.0
+    return [("Day range", rng(float(day.low), float(day.high))), ("52-week range", rng(float(yr.low.min()), float(yr.high.max())))] + (
+        [("Volume", PN._big(vol))] if vol > 0 else [])
+
+
 @st.fragment(run_every=60)
 def header() -> None:
   """The command bar, on its own clock, with the watchlist's price (the market's own, whatever the last bar here closed at): the price and the market's state keep themselves current."""
@@ -1759,9 +1775,7 @@ def header() -> None:
   K.command_bar(
     name=name, description=meta.get("longName") or meta.get("shortName") or description, price=hq[0] if hq else last,
     change_pct=hq[2] if hq else (last / prev - 1) * 100, decimals=decimals,
-    meta=[("Exchange", ex_name or "—"), ("Interval", ss.tf), ("Bars", f"{len(df):,} of {P.CALC_BARS:,}"),
-          ("Last bar", df.index[-1].strftime("%d %b %Y %H:%M" if intraday else "%d %b %Y")), ("As of", as_of_txt),
-          ("Currency", meta.get("currency") or ""), ("Profile", profile_txt)],
+    meta=[("Exchange", ex_name or "—"), *day_facts(hq[0] if hq else None), ("Currency", meta.get("currency") or ""), ("As of", as_of_txt)],
     status=market,
   )
 
@@ -1969,22 +1983,10 @@ with rail:
     watch()
     unquoted = sum(tk not in load_quotes(tickers) for tk in tickers)
     with K.panel("details", "Symbol", context=ticker):
-        yr = df
-        if not intraday:            # a year of daily bars, as the Board counts it: 252 weekly bars are five years
-            yr = df if ss.tf == "D" else load_bars(ticker, "D")[0]
-            yr = yr[yr.index > yr.index[-1] - pd.DateOffset(years=1)]
-        hi52, lo52 = yr.high.max(), yr.low.min()
+        # the command bar's facts, where a tablet or a phone has no room for them there (terminal.css hides the box on a desktop)
         kind = (meta.get("instrumentType") or "").replace("_", " ").title()
-        K.kv_list([("Exchange", " · ".join(x for x in (ex_name, kind) if x) or "—"),
-                   ("Day range", f"{df.low.iloc[-1]:,.{decimals}f} – {df.high.iloc[-1]:,.{decimals}f}"),
-                   ("52-week range" if not intraday else "Loaded range", f"{lo52:,.{decimals}f} – {hi52:,.{decimals}f}"),
-                   # What the command bar has no room for on a tablet (kv-x) or a phone (kv-x and kv-p); hidden on a desktop,
-                   # where the command bar shows it and the box keeps its three rows.
-                   ("Bars", f"{len(df):,} of {P.CALC_BARS:,}", "kv-x"),
-                   ("Currency", meta.get("currency") or "—", "kv-x"),
-                   ("Profile", profile_txt or "off", "kv-x"),
-                   ("Last bar", df.index[-1].strftime("%d %b %Y %H:%M" if intraday else "%d %b %Y"), "kv-p"),
-                   ("As of", as_of_txt or "—", "kv-p")])
+        K.kv_list([("Exchange", " · ".join(x for x in (ex_name, kind) if x) or "—"), *day_facts(),
+                   ("Currency", meta.get("currency") or "—"), ("As of", as_of_txt or "—")])
 
 # ── bottom panel ───────────────────────────────────────────────────────────
 # Two desks, the security's first. The security's: what it is, what the business earns and owes, how it moves, what is
@@ -2030,6 +2032,7 @@ def _kept_note(what: str, when: str | None) -> None:
 
 def _overview():
     _kept_note("the key statistics", fund_kept)
+    PN.reading(e, df, name, decimals, tf=ss.tf, sec=tfo.sec)
     PN.overview(daily_bars(), df, fund, fund_state, decimals, meta.get("currency") or "", intraday, ss.tf)
 
 
@@ -2105,7 +2108,7 @@ def _plan():
 
 
 # Each tab draws on its own: one that fails says so in its place, and the others still draw.
-for tab, draw in zip(tabs, (_overview, _financials, _risk, _news, lambda: DK.data(df, e, decimals, intraday, name, ss.tf, tok),
+for tab, draw in zip(tabs, (_overview, _financials, _risk, _news, lambda: DK.data(df, e, decimals, intraday, name, ss.tf, tok, profile_txt),
                             lambda: PN.forecast(e, df, tok, decimals, tf=ss.tf, sec=tfo.sec, earnings=next_earnings, key=f"{ticker}_{ss.tf}"), _plan,
                             lambda: PN.audit(e, df, tok, intraday=intraday),
                             lambda: PN.events(e, df, intraday, decimals, forming=bar_forming(),

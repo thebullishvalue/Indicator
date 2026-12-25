@@ -130,3 +130,48 @@ def test_the_boards_returns_follow_the_price_beside_them():
     got = BD.at_price(r, 110.0)
     assert round(got["w1"], 6) == 21.0 and got["m1"] is None and round(got["ytd"], 6) == -12.0 and got["pos"] == 75.0
     assert BD.at_price(r, 124.0)["pos"] == 100.0 and BD.at_price(r, None) is r and BD.at_price({"why": "x"}, 5.0) == {"why": "x"}
+
+
+def _reading(monkeypatch, n):
+    """The Reading panel's text on n made-up daily bars, with the engine's own output."""
+    import contextlib
+    import numpy as np
+    import pandas as pd
+    from engine import anumaan as P
+    from ui import panels as PN
+    rng = np.random.default_rng(3)
+    ix = pd.bdate_range(end="2026-12-24", periods=n, tz="Asia/Kolkata")
+    c = pd.Series(100 * np.exp(np.cumsum(rng.normal(0.0004, 0.012, n))), index=ix)
+    d = pd.DataFrame(dict(open=c.shift(1).fillna(100.0), close=c, volume=1e6))
+    d["high"], d["low"] = d[["open", "close"]].max(axis=1) * 1.004, d[["open", "close"]].min(axis=1) * 0.996
+    e, said = P.run(d, P.Inputs()), []
+    monkeypatch.setattr(PN.K, "panel", lambda *a, **k: contextlib.nullcontext())
+    monkeypatch.setattr(PN.K, "note", said.append)
+    monkeypatch.setattr(PN.st, "markdown", lambda s, **k: said.append(s))
+    PN.reading(e, d, "TEST", 2, tf="D", sec=86400)
+    return e, d, " ".join(said)
+
+
+def test_the_reading_says_what_the_tabs_say(monkeypatch):
+    from engine import table as TB
+    e, d, said = _reading(monkeypatch, 1300)
+    tb, w = {x["key"].split()[0]: x["value"] for x in TB.rows(e, float(d.close.iloc[-1]), 2)}, TB.words(e, e["n"] - 1)
+    lo, hi = tb["CONE"].split(" – ")
+    assert f"<b>{lo}</b>" in said and f"<b>{hi}</b>" in said
+    assert f"<b>{tb['EXPOSURE']}</b> of a full position" in said
+    assert f"trend is <b>{w['trWord']}</b>" in said and f"risk is <b>{w['regTxt']}</b>" in said
+    assert "nan" not in said
+
+
+def test_the_reading_of_a_short_chart_says_why_there_is_none(monkeypatch):
+    assert "bars to read risk" in _reading(monkeypatch, 100)[2]
+
+
+def test_up_and_down_are_one_pair_of_colours():
+    """The lists' frames cannot see the page's variables, so their copy must match theme.css and the Paper tokens."""
+    import re
+    app, css, th = ((ROOT / f).read_text(encoding="utf-8") for f in ("app.py", "ui/theme.css", "ui/theme.py"))
+    fn = app[app.index("def list_tokens("):app.index("# ── the Board")]
+    ups, downs = re.findall(r'up="(#\w+)", down="(#\w+)"', fn)
+    for i, src in enumerate((css, th)):          # Slate first in both
+        assert (ups, downs)[i] == (re.search(r"--long:\s*(#\w+)", src)[1], re.search(r"--short:\s*(#\w+)", src)[1])

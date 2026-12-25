@@ -12,6 +12,22 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.18.0] — 2026-12-25 — *The first minute*
+A third audit, as a new reader meets the terminal. Principles, measurements and what was not done are in
+[docs/VISION.md](docs/VISION.md).
+### Added
+- **Reading**, first on Overview: what the script says on the last bar, in plain sentences.
+- Day range, 52-week range and volume in the header, on every interval.
+### Changed
+- Candles get more of the chart: 52% of a phone's (was 32%), 77% of a laptop's (was 69%). The volume profile has its own scale beside the last bar.
+- The watchlist is as tall as the chart; the Symbol box is for tablets and phones. Bars and the profile's source moved to the Data tab.
+- The watchlist and the Board use the page's own green and red, readable on white.
+- Every form is one width, its notes darker. Moving averages read by length, SMA beside EMA. A phone's Board shows the reading first.
+### Fixed
+- A link with a plain name (`?symbol=RELIANCE`) opened an empty page since 1.16.
+- The chart jumped 109 px on a first visit when the progress card left.
+- Near 1,200 px wide the toolbar ran past the page; close price tags covered each other; a tablet cut performance figures in two.
+
 ## [Terminal 1.17.0] — 2026-12-25 — *Clean bars*
 An audit of the Board and the bottom tabs, against NSE's own prices. What was tested is in [docs/TABS.md](docs/TABS.md).
 ### Added

@@ -487,7 +487,7 @@ def news(items: list | None, actions: dict | None, earnings: pd.DataFrame | None
 
 
 # ═══ DATA ═══════════════════════════════════════════════════════════════════
-def data(df: pd.DataFrame, e: dict, decimals: int, intraday: bool, name: str, interval: str, tok: dict) -> None:
+def data(df: pd.DataFrame, e: dict, decimals: int, intraday: bool, name: str, interval: str, tok: dict, profile: str = "") -> None:
     """Every bar of this chart with Anumaan's own series beside it: the last 120 to read, all of them to download."""
     _tok(tok)
     s, H = e["series"], e["inputs"].H
@@ -501,7 +501,7 @@ def data(df: pd.DataFrame, e: dict, decimals: int, intraday: bool, name: str, in
     idx = df.index.tz_localize(None) if df.index.tz is not None else df.index
     out.index = idx
     out.index.name = "time"
-    with K.panel("data", "Bars", context=f"{name} · {interval} · {len(out):,} bars · with Anumaan's series",
+    with K.panel("data", "Bars", context=f"{name} · {interval} · {len(out):,} bars" + (f" · volume profile from {profile}" if profile else ""),
                  help=f"Open, high, low, close and volume as charted, with the surprise, the exposure, the {H}-bar risk (±%), the cone and the stops "
                       "on each bar. The download has every bar."):
         dl = st.container(key="data_dl")

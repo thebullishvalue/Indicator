@@ -77,6 +77,39 @@ Found on the way and fixed: with several charts, 1.15.0 set them 12 px below the
 Not done: a Board of all of NSE (2,663 shares would take Yahoo many minutes; Sanket scans NSE each night), and colour-blind candle
 colours (every change also carries its sign, and hollow candles tell direction without colour).
 
+## Third round (terminal 1.18): the first minute, and what the eye meets
+
+Written before its work, on 25 Dec 2026. The terminal opened as a new reader opens it: cold, from a link, on a laptop, a large
+screen and a phone; then every tab and dialog looked at side by side.
+
+| | Principle | Source | 1.17.0, measured | Target |
+|---|---|---|---|---|
+| 13 | **A link opens what it names** | Principle 2 | `?symbol=RELIANCE` ends on an empty page: 1.16's guard for a silent Yahoo also stopped a plain name being looked up | The share |
+| 14 | **Nothing moves on the first load either** | Cumulative Layout Shift [11] | The chart is drawn, then jumps 109 px up when the progress card leaves, up to 3 s later | 0 px |
+| 15 | **The candles get the chart** | Principle 7 | On a phone the candles take 32% of the chart's width and blank space the rest; on a laptop 69%. The volume profile is drawn in bars, and keeps 58 to 74 of them | Over half on a phone, over 75% on a laptop |
+| 16 | **One fact, one colour, readable** | WCAG 4.5:1 [10]; consistency [4] | A fall is one red in the header and the tabs, another in the watchlist and the Board, at 3.89:1: 113 and 40 cells under the standard | One pair of colours, none under |
+| 17 | **Say it once** | Tufte's data-ink; Bloomberg on hiding complexity [3] | The header gives a third of its room to the interval (shown twice below it), a count of bars and the profile's source; the day's and the year's range sit in a box that takes 134 px from the watchlist | The header holds what a trader reads; the watchlist gets the room |
+| 18 | **The answer before the evidence** | Progressive disclosure [12] | The script's reading is spread over three tabs and the chart's margin, in its own words (ladder, state, rank) | A few plain sentences, first on the first tab, the same numbers as the tabs |
+| 19 | **Forms the width of a form** | Consistency [4] | Dialogs in four widths, 500 to 1,280 px; an alert's price field is 510 px wide | One width, but for the Board's table |
+
+### 1.18.0, measured
+
+| | Target | Result |
+|---|---|---|
+| 13 | A link opens what it names | **Met.** `?symbol=RELIANCE` and `?symbol=TCS` open the shares; a name nobody has says so and shows NIFTY. With Yahoo cut off the page still says Yahoo is not answering |
+| 14 | 0 px | **Met.** The chart is drawn at its final place and never moves; the card leaves first |
+| 15 | Over half on a phone, over 75% on a laptop | **Met.** 52% at 390 px, 77% at 1440, 84% at 1920. The profile has its own scale beside the last bar, 3.6 px a step (1.1 on a phone), and does not swell when the chart is zoomed in. Between the two, less: 68% at 820, 70% at 1200 |
+| 16 | One pair of colours, none under 4.5:1 | **Met in Paper:** the watchlist and the Board take the page's green and red, checked by a test; the last cell, a description on the selected row at 4.28:1, was darkened. Slate uses the family's pair (5.9:1 and 5.1:1); the checking tool cannot read text in its see-through frames. Candles keep TradingView's colours |
+| 17 | The header holds what a trader reads | **Met.** Day range, 52-week range and volume in the header. The watchlist takes the chart's whole height on a desktop, 134 px more. The Symbol box shows on tablets and phones only, six rows instead of eight |
+| 18 | A few plain sentences, the same numbers | **Met.** The Reading, first on Overview; a test checks it against the script's own table |
+| 19 | One width | **Met.** Every form 720 px, the Board 1,080 |
+
+Found on the way and fixed: at 1,200 px the toolbar ran 84 px past the page; the profile's price tags covered each other when close;
+a tablet broke the performance figures in two; a phone's Board opened on prices with the reading off its edge; five oscillator rows
+were stretched to the height of ten averages.
+
+Not done: the unlabelled − and + of number fields and the file field are Streamlit's own.
+
 [1]: https://www.tradingview.com/charting-library-docs/v29/getting_started/Shortcuts
 [2]: https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv
 [3]: https://www.bloomberg.com/company/stories/how-bloomberg-terminal-ux-designers-conceal-complexity
@@ -87,7 +120,10 @@ colours (every change also carries its sign, and hollow candles tell direction w
 [8]: https://baymard.com/blog/back-button-expectations
 [9]: https://www.tradingview.com/support/solutions/43000771546-watchlist-advanced-view-mode/
 [10]: https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html
+[11]: https://web.dev/articles/cls
+[12]: https://www.nngroup.com/articles/progressive-disclosure/
 
 Sources: TradingView's shortcuts [1], NSE's securities list [2], Bloomberg on its Terminal [3] and on consistency [4], Nielsen Norman
 Group on response times [5], Streamlit's fragments [6], Lightweight Charts [7], Baymard on the Back button [8], TradingView's
-watchlist table [9], WCAG on contrast [10].
+watchlist table [9], WCAG on contrast [10], web.dev on layout shift [11], Nielsen Norman Group on
+progressive disclosure [12].

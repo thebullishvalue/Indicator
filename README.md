@@ -56,7 +56,7 @@ opens on any device, stored in a private repository, anumaan-data, which also ke
 | **Forecast** | How far can it go? | The four horizons as a fan and a term structure · the stops' record here · what followed the current state |
 | **Audit** | Has it been honest here? | Calibration by horizon, risk regime and trend · every surprise in band widths · the exposure against buy and hold · the ledger |
 | **Signals** | What changed, and when? | Every alert condition as it fired, filterable by kind |
-| **Overview** | What is this instrument? | Performance 1W to 5Y · key statistics · profile · technicals on this chart's bars |
+| **Overview** | What is this instrument? | Anumaan's reading in plain sentences · performance 1W to 5Y · key statistics · profile · technicals on this chart's bars |
 | **Financials** | What does the business earn and owe? | Income statement, balance sheet, cash flow (annual or quarterly) · margins and growth · the earnings record and next date |
 | **Risk** | How does it move, and with what? | Volatility · drawdowns · value at risk and expected shortfall · beta and correlation · return spread · seasonality |
 | **News** | What is said, and what is due? | Headlines · the earnings calendar · dividends and splits |
