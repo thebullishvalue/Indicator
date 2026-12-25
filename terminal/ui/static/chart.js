@@ -369,7 +369,7 @@
     const b = p.bars[i];
     if (!b) return;
     const ch = b.close - prevClose(i), pc = ch / prevClose(i) * 100;
-    const col = b.close >= b.open ? K.candleUp : K.candleDown;
+    const col = b.close >= b.open ? K.textUp : K.textDown;   // the candle's hue, deep enough to read at 11px in Paper
     const v = (k, x) => `<span class="q q${k}"><span class="k">${k}</span><span class="v" style="color:${col}">${fmtPx(x)}</span></span>`;
     row1.innerHTML = `<span class="sym">${esc(title.name)}</span><span class="dot">·</span><span class="tf">${title.tf}</span>` +
       `<span class="dot">·</span><span class="ex">${esc(title.exchange)}</span>` +

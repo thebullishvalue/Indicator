@@ -12,7 +12,7 @@ a chart or a number looks.
 
 ---
 
-## [Terminal 1.20.0] — 2026-12-25 — *Trust*
+## [Terminal 1.21.0] — 2026-12-25 — *Trust*
 A fifth audit: the numbers worked out again with separate code, two tabs of one browser, five readers at once, hostile input, the keyboard alone.
 Measurements are in [docs/VISION.md](docs/VISION.md).
 ### Added
@@ -27,6 +27,21 @@ Measurements are in [docs/VISION.md](docs/VISION.md).
 - The keyboard could not get past the search box to the rest of the page.
 - A reloaded or second browser tab lost the price from its name.
 - An alert's note was read as markdown: `$x$` became mathematics.
+
+## [Terminal 1.20.0] — 2026-12-25 — *The December look*
+### Changed
+- **Turning an iPad leaves no blank.** After a turn the page asks Safari to measure it again, for when Safari
+  keeps the zoom of the way it was held.
+- **Message boxes have no coloured bar**: a hairline, a faint tint and the title in its colour, in every kind
+  of box.
+- On a phone an odd number of headline figures gives the first the full width, not the last.
+
+### Fixed
+- In Paper the chart's open, high, low and close read at 3.9:1. They take a deeper green and red; the candles
+  keep theirs.
+- News summaries and two notes were in the wrong typeface.
+- The palest text and words in the accent on a tint now reach the 4.5:1 that small text needs.
+- The README's badge said 1.17.0.
 
 ## [Terminal 1.19.0] — 2026-12-25 — *One number everywhere*
 A fourth audit: whole tasks from start to finish, the same number wherever it appears, and unusual instruments. Measurements are in

@@ -141,7 +141,7 @@ the header, the list, the Reading, the Forecast and the Plan on NIFTY, Reliance,
 Also: a phone's Symbol box is shorter, so its tabs start 84 px sooner. They are still a screen and a half down, below the chart and the
 watchlist. Contrast was checked again in Paper: no failure, the one cell left over from 1.18 included.
 
-## Fifth round (terminal 1.20): trust
+## Fifth round (terminal 1.21): trust
 
 Written before its work, on 25 Dec 2026. The numbers on screen worked out again from raw prices with separate code; two tabs of one browser;
 five readers at once; a long session; links and notes written to break the page.
@@ -158,7 +158,7 @@ five readers at once; a long session; links and notes written to break the page.
 
 29 to 31 were found while the first four were being tested, and written down before they were built.
 
-### 1.20.0, measured
+### 1.21.0, measured
 
 | | Target | Result |
 |---|---|---|

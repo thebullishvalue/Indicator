@@ -8,10 +8,12 @@ description: Bring a Pragyam-family Streamlit app (Tattva, Nishkarsh, Arthagati,
 The twelve apps share one design system and one set of conventions. Owners keep changing the apps, so
 fidelity drifts. This skill finds the drift and fixes it, then releases the fix the way each app releases.
 
-- `reference/standards.md`: the rules, with the defects that set them, and the settled exceptions (§12).
+- `reference/standards.md`: the rules, with the defects that set them, the settled exceptions (§12), the
+  December 2026 look every new page follows (§14 to §16), and what is still to be carried (§17).
 - `reference/apps.md`: per-app run, test, version, changelog and data facts.
 - `scripts/drift.py`: proves the shared code is still shared, in all twelve at once (no server needed).
 - `scripts/sweep.js`: measures type, contrast, clipping, overflow and whole words at eleven widths.
+- `scripts/turn.js`: turns a tablet from upright to landscape and compares it with a page loaded in landscape.
 - `scripts/walk.js`: full-height screenshots, number and text scans, every chart's hover.
 - `scripts/slice.py`, `scripts/measure.js`: cut screenshots to read; measure an alignment.
 
@@ -85,6 +87,14 @@ Read every new or changed page, chart builder and formatter in full, not just th
 - a widget this app never used before (check it on Paper);
 - cache or store writes that two sessions could make at once;
 - an element drawn only on some runs (it resets the tabs);
+- a page that opens on a description, a chart or settings before its answer; a figure or notice repeated;
+- an `st.form` or a list of checkboxes outside a panel; a note or button loose under a table;
+- a default that would be saved unnoticed (first account, today, 0%); a reset or delete that does not ask;
+- a delete button that is the form's first submit button (Enter presses it);
+- `str.contains` on typed text without `regex=False`;
+- a return under a year annualised; an outage or missing data drawn as 0;
+- `st.query_params` written on every run (Back then never leaves the page);
+- the same figure formatted in two places;
 - mid-file imports;
 - dead branches.
 
@@ -119,6 +129,10 @@ for t in Paper Slate; do for w in 1440,1024 834,390 1920,1280,768 600,430,360,32
   NODE_PATH=$(npm root -g) node sweep.js 8651 $w $t > sweep-$t-$w.jsonl 2> sweep-$t-$w.err & done; done; wait
 tail -qn1 sweep-*.jsonl; cat sweep-*.err      # every part must end in {"done":true}, with the page count you expect
 ```
+- **Many pages (Nivesa: 23): split them too**, `PART=0/2` and `PART=1/2`. A part stopped by a time limit has no `done`
+  line and is void, however clean it looks.
+- **Then turn a tablet**: `node turn.js 8651 ",page,page"`. SAME for every line; VOID means the page never drew. Safari
+  on a real iPad can keep its old zoom, which nothing here shows: ask the owner to try it, and say so in the report.
 - **A clean result counts only if the pages were reached.** The scanners once called four apps clean without
   getting past their run. Check the page count, the `done` line and a screenshot of each page. In the report,
   name what was not reached.
@@ -129,6 +143,8 @@ tail -qn1 sweep-*.jsonl; cat sweep-*.err      # every part must end in {"done":t
 - Every output line is a candidate defect. Read the `alerts` lines: they are the app's own warnings.
 
 ### A6. Look at the screenshots
+- **A clean sweep is not a look.** It once passed a wide desktop with four cards two by two, because no space was left
+  blank. Look at a row of 4, 5 and 6 cards at 1440, 1194 and 834 before calling a layout done.
 - The walker misses layout defects: misalignment, a button at the wrong place, a column that should be
   right-aligned, an empty cell, a truncated column, a legend over a plot.
 - Run `$S/venv/bin/python slice.py shots` and read the slices.
@@ -140,6 +156,13 @@ tail -qn1 sweep-*.jsonl; cat sweep-*.err      # every part must end in {"done":t
 ### A7. Exercise what the walker can't
 Drive the forms and dialogs with small Playwright scripts:
 - submit, validate, error paths, override and clear, save and reset, uploads, links between pages.
+- **Do whole tasks, as a reader would** (standards §15 and §16), and note what broke:
+  - press each button with nothing filled in: is the refusal beside it, and is nothing saved?
+  - save, then look: is it said back in words, with a link, and are the fields clear? Save the same again.
+  - choose an appearance, window and account; go to another page; refresh; press Back. What was lost?
+  - cut the source off, and open an empty book: is there a zero, an error, or a page with no way on?
+  - on a phone, swipe from the middle of a chart; on a 1366×768 screen, look for the chart's dates;
+  - read one figure in every place it appears.
 - Click inputs with `locator.evaluate(el => el.click())` on phones (the rail intercepts clicks).
 - Text in CSS uppercase reads uppercase in `innerText`: match case-insensitively.
 - For charts in `closest` hover mode, hover each mark directly (the walker does this).
@@ -186,6 +209,10 @@ Drive the forms and dialogs with small Playwright scripts:
 5. Ask once, for all of them: "Want me to push these N branches to main?". On "Push", fast-forward each and
    report every new main hash.
 
+**A shared change is patched by one script, from each member's committed state,** so it can be corrected and run again on
+all twelve: that is how the December 2026 look was carried. Line endings differ (`drift.py` checks them), so patch bytes.
+Run `drift.py` on the result before opening a browser.
+
 ## Procedure C: a new member joins
 1. Attach the repo (`add_repo`) and clone it. Read all of it.
 2. Diff its shared files against the family. Port every missing family rule (procedure A2 in reverse).
@@ -201,6 +228,10 @@ a check to a script if it can be measured) in the same release. The twelve copie
 copy it to all, on branches, and ask before main.
 
 ## Pitfalls already paid for
+- **Never commit a screenshot, or a walker's output folder.** A picture of a page holds the owner's data, and some of
+  these repositories are public. Write shots to scratch, with the output folder given: with it left out, `walk.js`
+  made a folder called `undefined` in the repository. Look at `git status` for new files before every commit.
+- A walk that says `pages=1` on an app with pages is void: its run had not finished.
 - Full-page screenshots capture one viewport, because Streamlit scrolls `stMain`. Resize the viewport to
   `stMain.scrollHeight` (the walker does).
 - Nav link `innerText` starts with the material icon's name. Take the last line.
@@ -212,6 +243,16 @@ copy it to all, on branches, and ask before main.
 - A scanner that has never failed proves nothing: when you write or change one, run it on the version before
   the fix, or on a planted defect, and see it fail.
 - A blank band in a screenshot is often a chart still drawing. Look again before reporting it.
+- **Two runs that agree can both be empty.** A comparison (turned against fresh, before against after) must check that
+  both pages drew, or a dead server reads SAME.
+- **More `:has()` wins over a later rule.** A general rule with four of them outranked the ones for each number of cards.
+  Give the general value as the fallback, `var(--track, …)`, not as a declaration of its own.
+- **Look for a token's name before adding it.** A new `--accent-fill` for buttons would have painted every hovered and
+  ticked row solid blue: the name was taken, for a tint.
+- **Measuring contrast:** `color-mix()` computes to `color(srgb …)`, not `rgb(…)`, and a tint is what it makes of the
+  ground under it. A scanner that skips either one reports false faults and misses real ones.
+- **Don't watch `innerWidth`** to notice a turn: a pinch changes it on an iPad, and the page would undo a reader's zoom.
+- A pattern for signed numbers must allow a currency mark: "-₹11,800" passed as text in 700 cells.
 - Playwright on phone widths: set the viewport, then reload; also turn portrait to landscape and back,
   because Plotly keeps margins from the old width.
 - A crash during an audit may be the test setup. Reproduce it with the app's own command first.

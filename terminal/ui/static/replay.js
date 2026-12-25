@@ -106,12 +106,12 @@
     let txt = '';
     if (pos) {
       const r = pos * (C[k] / entry - 1);
-      txt = `<span style="color:${pos > 0 ? K.candleUp : K.candleDown}">${pos > 0 ? 'Long' : 'Short'}</span> ${A.fmtPx(entry)} <span style="color:${r >= 0 ? K.candleUp : K.candleDown}">${pct(r)}</span>`;
+      txt = `<span style="color:${pos > 0 ? K.textUp : K.textDown}">${pos > 0 ? 'Long' : 'Short'}</span> ${A.fmtPx(entry)} <span style="color:${r >= 0 ? K.textUp : K.textDown}">${pct(r)}</span>`;
     }
     if (trades.length) {
       const tot = trades.reduce((a, t) => a * (1 + t.ret), 1) - 1, won = trades.filter(t => t.ret > 0).length;
       txt += `${txt ? ' · ' : ''}<span class="muted">${trades.length} trade${trades.length > 1 ? 's' : ''}, ${won} won</span> ` +
-             `<span style="color:${tot >= 0 ? K.candleUp : K.candleDown}">${pct(tot)}</span>`;
+             `<span style="color:${tot >= 0 ? K.textUp : K.textDown}">${pct(tot)}</span>`;
     }
     if ((pos || trades.length) && began) txt += ` <span class="muted" title="Buying at the replay's first bar and holding">hold ${pct(C[k] / began - 1)}</span>`;
     bar.querySelector('.rpnl').innerHTML = txt || '<span class="muted">No position</span>';
