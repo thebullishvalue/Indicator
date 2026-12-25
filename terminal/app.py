@@ -160,7 +160,7 @@ if "booted" not in ss:              # a link or a reload opens the chart in the 
         ss.ws_ask = st.query_params["ws"]
         del st.query_params["ws"]
 
-ICONS = dict(info=":material/info:", ok=":material/check_circle:", warn=":material/warning:", error=":material/error:")
+ICONS = dict(info=":material/info:", ok=":material/check_circle:", warn=":material/warning:", error=":material/error:", alert=":material/notifications_active:")
 
 
 def dialog(title: str, **kw):
@@ -183,7 +183,7 @@ def notify(msg: str, kind: str = "info") -> None:
 
 def flush_notes() -> None:
     for msg, kind in ss.notes:
-        st.toast(msg, icon=ICONS[kind], duration="long" if kind in ("warn", "error") else "short")
+        st.toast(msg, icon=ICONS[kind], duration="long" if kind in ("warn", "error", "alert") else "short")
     ss.notes = []
 
 
@@ -574,12 +574,16 @@ def compare_dialog():
 
 
 def _toggle_mine(sym: str, desc: str) -> None:
+    _sync_lists()                        # another tab may have changed it since this page was drawn
+    if ss.mylist is None and not ss.ws_id:
+        notify("My list is still loading. Try again in a moment.", "info")
+        return
     mine = list(ss.mylist or [])
     if any(m["s"] == sym for m in mine):
-        ss.mylist = [m for m in mine if m["s"] != sym]
+        _set_mine([m for m in mine if m["s"] != sym])
         notify(f"{sym} removed from My list.", "info")
     else:
-        ss.mylist = [{"s": sym, "d": desc}] + mine
+        _set_mine([{"s": sym, "d": desc}] + mine)
         notify(f"{sym} added to My list, at the top of the watchlist.", "ok")
 
 
@@ -717,6 +721,39 @@ def _clean_mine(items) -> list[dict]:
     return [{"s": D.clean_symbol(m["s"]), "d": str(m.get("d") or "")[:80]} for m in items or [] if isinstance(m, dict) and D.clean_symbol(m.get("s"))]
 
 
+def _clean_alerts(items) -> list[dict]:
+    return [a for a in items or [] if isinstance(a, dict) and a.get("t") and a.get("id") and a.get("op") in ("above", "below")
+            and isinstance(a.get("px"), (int, float))]
+
+
+def _set_mine(items: list[dict]) -> None:
+    ss.mylist = items
+    ws_put(MINE_KEY, items)
+
+
+def _sync_lists() -> bool:
+    """Take My list and the alerts as the workspace holds them now. Both are kept as one value each, so a page drawn
+    before another tab or device changed them would write its old copy over the change. True if anything was new."""
+    if not ss.ws_id or ss.ws_error:
+        return False
+    try:
+        docs = STORE.load(ss.ws_id)
+    except Exception:  # noqa: BLE001 - the page keeps what it has
+        return False
+    changed = False
+    al = _wsjson(docs, ALERTS_KEY)
+    if isinstance(al, list) and (al := _clean_alerts(al)) != ss.alerts:
+        armed = {a["id"] for a in ss.alerts if not a.get("hit")}
+        for a in al:
+            if a.get("hit") and a["id"] in armed:       # it fired on another page: say so here too
+                _announce(a)
+        ss.alerts, changed = al, True
+    mine = _wsjson(docs, MINE_KEY)
+    if isinstance(mine, list) and (mine := _clean_mine(mine)) != ss.mylist:
+        ss.mylist, changed = mine, True
+    return changed
+
+
 def _adopt(docs: dict) -> bool:
     """Take the workspace's layout, alerts and My list into the page. True if the page has to be drawn again."""
     changed = False
@@ -745,21 +782,38 @@ def _adopt(docs: dict) -> bool:
             changed = True
         ss.prefs_saved = json.loads(json.dumps(_prefs_doc()))
     al = _wsjson(docs, ALERTS_KEY)
-    if isinstance(al, list) and al != ss.alerts:
-        ss.alerts, changed = [a for a in al if isinstance(a, dict) and a.get("t") and isinstance(a.get("px"), (int, float))], True
+    if isinstance(al, list) and (al := _clean_alerts(al)) != ss.alerts:
+        ss.alerts, changed = al, True
     mine = _wsjson(docs, MINE_KEY)
-    if isinstance(mine, list) and mine != ss.mylist:
-        ss.mylist, ss.mylist_from_ws, changed = _clean_mine(mine), True, True
+    if isinstance(mine, list) and (mine := _clean_mine(mine)) != ss.mylist:
+        ss.mylist, changed = mine, True
     return changed
 
 
 def _hello(ws: str, local: dict) -> bool:
     """The browser's first word: its key and every stamped key it holds. Merge both ways; True if the page must be
     drawn again (the workspace held newer copies of what is on screen, or a layout, alerts or My list)."""
+    joined = bool(ss.ws_id) and ss.ws_id != ws
     ss.ws_id, ss.ws_use, ss.ws_pinned = ws, None, {}
+    if joined:                       # what is not the workspace's already goes into it: the layout and settings too, if it has none
+        ss.layout_saved = ss.prefs_saved = None
     try:
         server = STORE.load(ws)
         mine = SX.merge(local, ss.ws_pending)
+        # The later write wins, key by key; but an alert set before the workspace was known, or the lists of a browser
+        # joining another workspace, are added to what is there. The later list alone would drop the other's.
+        if joined or ALERTS_KEY in ss.ws_pending:
+            had = _clean_alerts(_wsjson(server, ALERTS_KEY))
+            add = [a for a in ss.alerts if a["id"] not in {x["id"] for x in had}]
+            mine.pop(ALERTS_KEY, None)
+            if add:
+                mine[ALERTS_KEY] = {"v": json.dumps(had + add, separators=(",", ":")), "t": SX.now_ms()}
+        if joined and ss.mylist:
+            had = _clean_mine(_wsjson(server, MINE_KEY))
+            add = [m for m in ss.mylist if m["s"] not in {x["s"] for x in had}]
+            mine.pop(MINE_KEY, None)
+            if add:
+                mine[MINE_KEY] = {"v": json.dumps(had + add, separators=(",", ":")), "t": SX.now_ms()}
         ss.ws_pending, ss.ws_mine = {}, set()
         up = SX.newer(mine, server)
         ss.ws_docs = STORE.save(ws, up) if up else server
@@ -778,6 +832,22 @@ def _hello(ws: str, local: dict) -> bool:
     if not ss.get("prefs_saved"):
         _save_prefs()
     return adopted or any(k.startswith(("anumaan.draw.", "anumaan.studies", "anumaan.chart.")) for k in browser)
+
+
+def _restore(got: dict) -> None:
+    """Write an export's keys over the workspace's, as if made now, and hand them to the browser and the page."""
+    now = SX.now_ms()
+    docs = {k: {"v": d["v"], "t": now} for k, d in got.items()}
+    try:
+        ss.ws_docs, ss.ws_error = STORE.save(ss.ws_id, docs), None
+    except Exception as exc:  # noqa: BLE001
+        ss.ws_error = f"{type(exc).__name__}: {exc}"
+        notify(f"Not restored: {exc}", "error")
+        return
+    ss.ws_pinned = {}
+    ss.ws_apply, ss.ws_apply_seq = {k: d for k, d in docs.items() if k not in PAGE_KEYS}, ss.ws_apply_seq + 1
+    _adopt(docs)
+    notify("Workspace restored from the export.", "ok")
 
 
 def _find(text: str) -> bool:
@@ -808,6 +878,8 @@ def _on_bridge(msg: dict) -> None:
         except Exception as exc:  # noqa: BLE001
             ss.ws_error = f"{type(exc).__name__}: {exc}"
         ss.ws_local.update({k: d["t"] for k, d in local.items()})
+        if MINE_KEY in local:                  # My list, changed in another tab of this browser
+            again = _sync_lists()
     seen = ss.setdefault("cmd_seen", [])
     for c in msg.get("cmds") or []:
         if not isinstance(c, dict) or c.get("n") in seen:
@@ -849,7 +921,7 @@ def bridge_fragment() -> None:
     known = {w[1] for w in D.WATCHLIST}
     nav = {"tf": ss.tf, "watch": mine + [[r, r, "Opened recently", "Recent"] for r in ss.recent if r not in known]
            + [[w[0], w[0], w[3], w[4]] for w in D.WATCHLIST]}
-    K.bridge(use=ss.ws_use, apply=ss.ws_apply or None, apply_seq=ss.ws_apply_seq, ack=ss.ws_ack, sess=ss.sess, nav=nav, key="bridge")
+    K.bridge(use=ss.ws_use, apply=ss.ws_apply or None, apply_seq=ss.ws_apply_seq, ack=ss.ws_ack, sess=ss.sess, nav=nav, notes=ss.get("alert_new") or [], key="bridge")
 
 
 def chart_ws(ticker_: str) -> dict:
@@ -872,38 +944,109 @@ def apx(x: float) -> str:
     return f"{x:,.{2 if abs(x) >= 10 else 4}f}"
 
 
+def ist(ms: float) -> str:
+    return f"{pd.Timestamp(ms, unit='ms', tz='UTC').tz_convert('Asia/Kolkata'):%d %b %H:%M} IST"
+
+
+def _set_alerts(items: list[dict]) -> None:
+    ss.alerts = items
+    ws_put(ALERTS_KEY, items)
+
+
+def _side(tk: str, px: float) -> str | None:
+    """Which way price has to go to reach px: above or below; None if it is there already."""
+    q_ = load_quotes((tk,)).get(tk)
+    return "above" if not q_ or px > q_[0] else "below" if px < q_[0] else None
+
+
 def add_alert(sym: str, tk: str, px: float, op: str | None = None, note: str = "") -> None:
-    if op not in ("above", "below"):
-        q_ = load_quotes((tk,)).get(tk)
-        op = "above" if not q_ or px >= q_[0] else "below"
+    _sync_lists()
+    op = op if op in ("above", "below") else _side(tk, px)
+    if op is None:
+        notify(f"{sym} is at {apx(px)} now. Set the alert away from the last price.", "warn")
+        return
+    if any(a["t"] == tk and a["px"] == px and not a.get("hit") for a in ss.alerts):
+        notify(f"There is already an alert on {sym} at {apx(px)}.", "info")
+        return
     a = {"id": SX.new_id()[:10], "s": sym, "t": tk, "op": op, "px": float(px), "note": note[:120], "made": SX.now_ms(), "hit": None}
-    ss.alerts = ss.alerts + [a]
-    ws_put(ALERTS_KEY, ss.alerts)
+    _set_alerts(ss.alerts + [a])
     notify(f"Alert set: {sym} {'crosses above' if op == 'above' else 'crosses below'} {apx(px)}.", "ok")
 
 
-def check_alerts(toast_now: bool = False) -> None:
+def _announce(a: dict) -> None:
+    """Say that an alert fired: a toast here, and a notification from the browser if this tab is not in front."""
+    h_ = a["hit"]
+    text = f"{a['s']} crossed {a['op']} {apx(a['px'])}" + (f" on {ist(h_['ms'])}" if h_.get("past") else f" · last {apx(h_['px'])}") + (
+        f" · {a['note']}" if a.get("note") else "")
+    notify(f"Alert: {text}", "alert")
+    ss.alert_new = (ss.get("alert_new") or [])[-4:] + [{"id": a["id"], "text": text, "ms": SX.now_ms()}]
+
+
+@st.cache_resource(show_spinner=False)
+def _past_bars() -> dict:
+    """{ticker: (asked at, 5-minute bars)} for the symbols with alerts armed, fetched off the page's own time."""
+    return {}
+
+
+def _ask_past(tks: list[str]) -> None:
+    import time
+    kept, now = _past_bars(), time.monotonic()
+    due = [t for t in tks if t not in kept or now - kept[t][0] > 300][:20]
+    for t in due:
+        kept[t] = (now, kept[t][1] if t in kept else None)
+
+    def go() -> None:
+        for t in due:
+            try:
+                kept[t] = (now, D.fetch(t, D.TIMEFRAMES["5m"])[0])
+            except Exception:  # noqa: BLE001 - the last price is still checked each minute
+                pass
+    if due:
+        threading.Thread(target=go, daemon=True, name="anumaan-alerts").start()
+
+
+def first_cross(bars, op: str, px: float, since_ms: float) -> int | None:
+    """When a bar that began after since_ms first reached px (epoch ms), or None: what a check of the last price once a
+    minute cannot see, a spike between two checks or a cross while no page was open."""
+    if bars is None or not len(bars):
+        return None
+    b = bars[bars.index.as_unit("ns").asi8 >= since_ms * 1_000_000]
+    b = b[b["high"] >= px] if op == "above" else b[b["low"] <= px]
+    return int(b.index[0].timestamp() * 1000) if len(b) else None
+
+
+def check_alerts() -> None:
     armed = [a for a in ss.alerts if not a.get("hit")]
     if not armed:
         return
+    _ask_past(sorted({a["t"] for a in armed}))
+    past = _past_bars()
     q_ = load_quotes(tuple(sorted({a["t"] for a in armed})))
     fired = []
     for a in armed:
         lq = (q_.get(a["t"]) or (None,))[0]
         if lq is not None and ((a["op"] == "above" and lq >= a["px"]) or (a["op"] == "below" and lq <= a["px"])):
             a["hit"] = {"ms": SX.now_ms(), "px": lq}
-            fired.append((a, lq))
+            fired.append(a)
+        elif (when := first_cross((past.get(a["t"]) or (0, None))[1], a["op"], a["px"], a.get("made") or SX.now_ms())) is not None:
+            a["hit"] = {"ms": when, "px": a["px"], "past": True}
+            fired.append(a)
     if fired:
-        ss.alerts = list(ss.alerts)
-        ws_put(ALERTS_KEY, ss.alerts)
-        for a, lq in fired:
-            msg = f"Alert: {a['s']} crossed {a['op']} {apx(a['px'])} · last {apx(lq)}" + (f" · {a['note']}" if a.get("note") else "")
-            st.toast(msg, icon=":material/notifications_active:", duration="long") if toast_now else notify(msg, "warn")
+        _set_alerts(list(ss.alerts))
+        for a in fired:
+            _announce(a)
 
 
 @st.fragment(run_every=60)
 def alerts_fragment() -> None:
-    check_alerts(toast_now=True)
+    from streamlit.runtime.scriptrunner import get_script_run_ctx
+    before = [(a["id"], bool(a.get("hit"))) for a in ss.alerts]
+    changed = _sync_lists()
+    check_alerts()
+    changed = changed or before != [(a["id"], bool(a.get("hit"))) for a in ss.alerts]
+    if changed and get_script_run_ctx().fragment_ids_this_run and not ss.get("dialog_open"):
+        st.rerun(scope="app")            # on the minute's check: the chart, the bell and the watchlist are drawn with it
+    flush_notes()
 
 
 def alerts_for(tk: str) -> list[dict]:
@@ -912,41 +1055,60 @@ def alerts_for(tk: str) -> list[dict]:
 
 @dialog("Alerts", width="large")
 def alerts_dialog():
-    st.caption("Price alerts on any symbol, kept in your workspace. They are checked against Yahoo's quotes on every "
-               "page load and once a minute while the terminal is open; a right-click on a chart adds one at that price.")
+    _sync_lists()
+    st.caption("Checked once a minute while the terminal is open in a tab. A cross that happened while it was closed is "
+               "found when you open it again. A right-click on a chart adds an alert at that price.")
+    with st.container(horizontal=True, gap="small", vertical_alignment="center", key="al_browser"):
+        st.button("Notify me outside this tab", icon=":material/notifications_active:", key="al_notify",
+                  help="The browser asks once. Then an alert also shows as a notification when this tab is not in front.")
+        st.html('<span class="an-notify-state"></span>')
     if ss.alerts:
         for k, a in enumerate(list(ss.alerts)):
             c1, c2, c3 = st.columns([5, 1, 1], vertical_alignment="center")
-            state = (f"fired {pd.Timestamp(a['hit']['ms'], unit='ms', tz='UTC').tz_convert('Asia/Kolkata'):%d %b %H:%M} at "
-                     f"{apx(a['hit']['px'])}") if a.get("hit") else "armed"
+            lq = (load_quotes((a["t"],)).get(a["t"]) or (None,))[0]
+            state = f"fired {ist(a['hit']['ms'])} at {apx(a['hit']['px'])}" if a.get("hit") else (
+                f"armed · {abs(a['px'] / lq - 1):.2%} away" if lq else "armed")
             c1.markdown(f"**{H.escape(a['s'])}** {'↑ crosses above' if a['op'] == 'above' else '↓ crosses below'} "
                         f"**{apx(a['px'])}** · <span class='srch-meta'>{state}{' · ' + H.escape(a['note']) if a.get('note') else ''}</span>",
                         unsafe_allow_html=True)
-            if a.get("hit") and c2.button("", icon=":material/restart_alt:", key=f"al_re_{k}", help="Arm it again"):
-                ss.alerts = [dict(x, hit=None) if x["id"] == a["id"] else x for x in ss.alerts]
-                ws_put(ALERTS_KEY, ss.alerts)
+            if a.get("hit") and c2.button("", icon=":material/restart_alt:", key=f"al_re_{k}", help="Arm it again, for the next cross from where price is now"):
+                op_ = _side(a["t"], a["px"])
+                if op_ is None:
+                    notify(f"{a['s']} is at {apx(a['px'])} now. Arm it again once price has moved away.", "warn")
+                else:
+                    _set_alerts([dict(x, hit=None, op=op_, made=SX.now_ms()) if x["id"] == a["id"] else x for x in ss.alerts])
                 st.rerun()
             if c3.button("", icon=":material/delete:", key=f"al_rm_{k}", help="Remove this alert"):
-                ss.alerts = [x for x in ss.alerts if x["id"] != a["id"]]
-                ws_put(ALERTS_KEY, ss.alerts)
+                _set_alerts([x for x in ss.alerts if x["id"] != a["id"]])
                 st.rerun()
+        fired = [a["id"] for a in ss.alerts if a.get("hit")]
+        if len(fired) > 1 and st.button(f"Remove the {len(fired)} that fired", key="al_rm_fired"):
+            _set_alerts([x for x in ss.alerts if x["id"] not in fired])
+            st.rerun()
     else:
         st.caption("No alerts yet.")
     st.markdown("**New alert**")
-    c1, c2, c3 = st.columns([2, 2, 2])
+    c1, c3 = st.columns(2)
     sym = c1.text_input("Symbol", value=ss.symbol, key="al_sym")
     sym = _exact(sym)
     tk_ = D.resolve(sym)[1] if sym else ""
     q_ = load_quotes((tk_,)).get(tk_) if tk_ else None
-    op = c2.selectbox("Condition", ["Crosses above", "Crosses below"], key="al_op",
-                      index=0)
     px = c3.number_input("Price", value=float(q_[0]) if q_ else 0.0, key=f"al_px_{tk_}",
                          format="%.2f" if not q_ or abs(q_[0]) >= 10 else "%.4f")
-    note = st.text_input("Note", key="al_note", placeholder="optional: why this level")
     if q_:
-        st.caption(f"{sym.strip()} last {apx(q_[0])}")
-    if st.button("Add alert", type="primary", disabled=not (tk_ and px > 0)):
-        add_alert(sym.strip(), tk_, px, "above" if op == "Crosses above" else "below", note)
+        def _nudge(pct: float, k: str = f"al_px_{tk_}", last: float = float(q_[0])) -> None:
+            ss[k] = round(last * (1 + pct / 100), 2 if abs(last) >= 10 else 4)
+        with st.container(horizontal=True, gap="small", key="al_quick"):
+            for v in (-5, -2, -1, 1, 2, 5):
+                st.button(f"{'+' if v > 0 else '−'}{abs(v)}%", key=f"al_q_{v}", on_click=_nudge, args=(v,), width="content")
+    note = st.text_input("Note", key="al_note", placeholder="optional: why this level")
+    # which way it has to cross follows from where the price is: asked for as a choice, "above" the last price fired at once
+    op = _side(tk_, px) if tk_ and px > 0 else None
+    if q_:
+        st.caption(f"{sym.strip()} last {apx(q_[0])}. " + (f"The alert fires when it crosses {op} {apx(px)}, {abs(px / q_[0] - 1):.2%} away."
+                                                           if op else "Set a price away from it."))
+    if st.button("Add alert", type="primary", disabled=not op):
+        add_alert(sym.strip(), tk_, px, op, note)
         st.rerun()
 
 
@@ -1022,15 +1184,39 @@ def workspace_dialog():
     c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
     other = c1.text_input("Switch to a workspace key", key="ws_join", placeholder="26 letters and digits")
     if c2.button("Switch", disabled=not SX.valid_id((other or "").strip().lower())):
-        ss.ws_use = other.strip().lower()
-        notify("Switching workspace: this browser's drawings and settings are merged into it.", "info")
-        st.rerun()
+        key_ = other.strip().lower()
+        if key_ == ss.ws_id:
+            st.caption("This browser is already in that workspace.")
+        elif not STORE.load(key_) and not STORE.status(key_)["error"]:
+            st.markdown('<div class="notice notice-warn"><span>No workspace has that key. Check it for a missing or mistyped character.</span></div>',
+                        unsafe_allow_html=True)
+        else:
+            ss.ws_use = key_
+            notify("Switching workspace. This browser's drawings, My list and alerts are added to it; where both hold the same thing, the later one is kept.", "info")
+            st.rerun()
     c1, c2 = st.columns(2)
     if c1.button("Start a new workspace", help="A new key. What this browser holds goes with it; the old workspace stays as it was."):
         ss.ws_use = SX.new_id()
         st.rerun()
     c2.download_button("Export (JSON)", lambda: json.dumps({"id": ss.ws_id, "docs": docs}, indent=1), file_name="anumaan-workspace.json",
                        mime="application/json", disabled=not docs, on_click="ignore")
+    up = st.file_uploader("Restore from an export", type="json", key="ws_import", help="Puts back everything the file holds, over what is here now. "
+                          "What the file does not hold stays.")
+    if up is not None:
+        try:
+            got = SX.clean({k: {**d, "t": 1} for k, d in (json.loads(up.getvalue()).get("docs") or {}).items() if isinstance(d, dict)})
+        except (ValueError, AttributeError, UnicodeDecodeError):
+            got = {}
+        if not got:
+            st.markdown('<div class="notice notice-error"><span>That file is not an export of a workspace.</span></div>', unsafe_allow_html=True)
+        else:
+            n_dr = sum(k.startswith("anumaan.draw.v1.") and d["v"] not in (None, "[]") for k, d in got.items())
+            has = [w for k, w in ((ALERTS_KEY, "alerts"), (MINE_KEY, "My list"), (LAYOUT_KEY, "layout"), (PREFS_KEY, "Settings"), ("anumaan.studies.v1", "indicators")) if k in got]
+            st.caption(f"It holds drawings on {n_dr} {'symbol' if n_dr == 1 else 'symbols'}" + (f", and your {', '.join(has)}" if has else "") +
+                       ". Restoring replaces these here. Export first if you may want them back.")
+            if st.button("Restore", type="primary", key="ws_restore", disabled=not ss.ws_id):
+                _restore(got)
+                st.rerun()
 
 
 class ChartRun:
@@ -1559,7 +1745,7 @@ with rail:
         """The watchlist, on its own clock: its quotes each minute, which the charts' last bars follow."""
         q = load_quotes(tickers)
         unquoted = sum(tk not in q for tk in tickers)
-        with K.panel("watch", "Watchlist", meta="1D change · click to open" + (f" · {unquoted} unquoted" if 0 < unquoted < len(tickers) else "")):
+        with K.panel("watch", "Watchlist", meta="1D change · click to open" + (" · quotes unavailable" if unquoted == len(tickers) else f" · {unquoted} unquoted" if unquoted else "")):
             info = {w[1]: w for w in D.WATCHLIST}
             wrows = []
             for m in mine:                       # My list first, under its own names, each with its remove button
@@ -1571,7 +1757,7 @@ with rail:
                 lastq, chg, pct = q.get(tk, (None, None, None))      # no quote: the row stays, with dashes, so the list keeps its shape
                 w = info.get(tk, (tk, tk, "", tk, "Recent", 2 if (lastq or 0) >= 10 else 4))
                 wrows.append(dict(t=tk, sym=w[0], desc=w[3], last=lastq, chg=chg, pct=pct, dec=w[5], section=w[4], active=(tk == ticker)))
-            if q:
+            if wrows:                                # with no quotes at all the list still opens symbols
                 wt = (dict(ink="#E6EAF1", tertiary="#8B95A6", quaternary="#737D8E", line="rgba(255,255,255,0.13)", lineFaint="rgba(255,255,255,0.05)",
                            up="#089981", down="#F23645", accent="#4C7DF0", active="rgba(76,125,240,0.10)", hover="#151920", bg="#0F1217") if dark_app else
                       dict(ink="#141920", tertiary="#5E6979", quaternary="#6B7482", line="rgba(15,23,42,0.18)", lineFaint="rgba(15,23,42,0.06)",
@@ -1580,11 +1766,18 @@ with rail:
                 if clicked and clicked.get("nonce") != ss.get("watch_nonce"):
                     ss.watch_nonce = clicked.get("nonce")
                     kind_ = clicked.get("kind", "open")
-                    if kind_ == "mine" and not ss.get("mylist_from_ws"):   # the browser's My list, heard once per visit
-                        ss.mylist = _clean_mine(clicked.get("list"))
+                    if kind_ == "mine":                    # the browser's My list, taken until the workspace's is known
+                        if ss.mylist is None:
+                            ss.mylist = _clean_mine(clicked.get("list"))
+                            st.rerun(scope="app")
+                    elif kind_ == "order":                 # My list, dragged into another order
+                        _sync_lists()
+                        want = {s: i for i, s in enumerate(clicked.get("list") or [])}
+                        _set_mine(sorted(ss.mylist or [], key=lambda m: want.get(m["s"], -1)))
                         st.rerun(scope="app")
                     elif kind_ == "remove":
-                        ss.mylist = [m for m in (ss.mylist or []) if m["s"] != clicked.get("symbol")]
+                        _sync_lists()
+                        _set_mine([m for m in (ss.mylist or []) if m["s"] != clicked.get("symbol")])
                         notify(f"{clicked.get('symbol')} removed from My list.", "info")
                         st.rerun(scope="app")
                     elif clicked.get("symbol") and D.resolve(clicked["symbol"])[1] != ticker:

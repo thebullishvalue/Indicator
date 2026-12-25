@@ -12,6 +12,24 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.14.0] — 2026-12-25 — *Nothing lost*
+An audit of the watchlist, search, alerts and workspace. The findings are in [docs/LISTS.md](docs/LISTS.md).
+### Added
+- **Measure** has a labelled button above the chart and a ruler for an icon, and shows the volume traded.
+- **Alerts find what you missed**: a cross while the terminal was closed, or a spike between two checks.
+- **Notifications** from the browser when an alert fires and another tab is in front.
+- The search knows the drawing tools, the indicators and the chart's commands, forgives one wrong letter, and takes words in any order.
+- **Restore** a workspace from an export. My list can be dragged into order.
+### Changed
+- An alert's direction follows from its price. Quick buttons set it 1%, 2% or 5% away, and each alert shows how far off it is.
+### Fixed
+- Two tabs or devices no longer overwrite each other's My list and alerts.
+- Joining a workspace adds this browser's alerts and My list to it; they were dropped.
+- An alert added as the form offered it, or armed again, fired at once.
+- A mistyped workspace key opened an empty workspace.
+- With several charts, search commands went to the first chart, not the active one.
+- The watchlist stays when Yahoo gives no quotes.
+
 ## [Terminal 1.13.0] — 2026-12-25 — *True tools*
 An audit of the drawing tools, the indicators, bar replay and Settings. The findings and the measurements are in
 [docs/TOOLS.md](docs/TOOLS.md).

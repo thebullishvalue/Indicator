@@ -428,6 +428,7 @@
     cal: '<rect x="2.5" y="3.5" width="13" height="12" rx="1.5"/><path d="M2.5 7.5h13M6 2v3M12 2v3"/>',
     cam: '<path d="M2.5 6h3l1.5-2h4l1.5 2h3v8.5h-13z"/><circle cx="9" cy="10" r="2.6"/>',
     full: '<path d="M2.5 6.5v-4h4M11.5 2.5h4v4M15.5 11.5v4h-4M6.5 15.5h-4v-4"/>',
+    ruler: '<path d="M2 12.5L12.5 2 16 5.5 5.5 16z"/><path d="M4.6 9.9l1.6 1.6M7 7.5l2.3 2.3M9.4 5.1L11 6.7"/>',
     pen: '<path d="M3 15l1-4 8-8 3 3-8 8z"/><path d="M10.5 4.5l3 3"/>',
   };
   const si = (k) => `<svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${SI[k]}</svg>`;
@@ -435,7 +436,8 @@
     `<button type="button" class="ib" data-s="type" title="Chart type"></button>` +
     `<button type="button" class="tb" data-s="ind" title="Indicators">${si('fx')}<span>Indicators</span></button></div>` +
     `<div class="sg"><button type="button" class="tb" data-s="goto" title="Range and go to date · Alt+G">${si('cal')}<span>Range</span></button>` +
-    `<button type="button" class="tb" data-s="replay" title="Bar replay: play the chart forward from any bar, with paper trades">${si('replay')}<span>Replay</span></button></div>` +
+    `<button type="button" class="tb" data-s="replay" title="Bar replay: play the chart forward from any bar, with paper trades">${si('replay')}<span>Replay</span></button>` +
+    `<button type="button" class="tb" data-s="measure" title="Measure: change, bars and time between two points · Shift+drag">${si('ruler')}<span>Measure</span></button></div>` +
     `<div class="sg end"><span class="sstatus"></span>` +
     `<button type="button" class="ib" data-s="snap" title="Snapshot: save the chart as a PNG">${si('cam')}</button>` +
     `<button type="button" class="ib" data-s="full" title="Full screen · Shift+F">${si('full')}</button></div>`;
@@ -446,6 +448,7 @@
   strip.addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
     const s = b.dataset.s;
+    if (s === 'measure') { closePop(); A.setTool('measure'); return; }
     if (s === 'replay') { closePop(); if (A.replay) A.replay.toggle(); return; }
     if (!pop.hidden && pop.dataset.for === s) { closePop(); return; }
     closePop(); pop.dataset.for = s || '';
@@ -457,6 +460,8 @@
     if (s === 'draw') { document.body.classList.toggle('rail-open'); b.classList.toggle('on', document.body.classList.contains('rail-open')); }
   });
   A.closeRail = () => { if (matchMedia('(max-width: 640px)').matches) { document.body.classList.remove('rail-open'); strip.querySelector('.drawt').classList.remove('on'); } };
+  A.onTool = (t) => strip.querySelector('[data-s="measure"]').classList.toggle('on', t === 'measure');
+  A.addStudy = addStudy;
   const status = strip.querySelector('.sstatus');
   let stT = 0;
   A.setStatus = (txt, ms) => { status.textContent = txt || ''; clearTimeout(stT); if (ms) stT = setTimeout(() => { status.textContent = ''; }, ms); };

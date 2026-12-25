@@ -644,3 +644,9 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
 html body [data-testid="stDialog"] [role="dialog"]:has(.set-dialog) { width: min(720px, calc(100vw - 24px)) !important; max-width: none !important; }
 [data-testid="stDialog"] [data-testid="stElementContainer"]:has(> [data-testid="stHtml"] .set-dialog) { display: none; }
 [data-testid="stDialog"] :is(.stCheckbox, .stNumberInput, .stSelectbox):has(input:disabled) :is(label, [data-baseweb="select"], [data-testid="stNumberInputContainer"]) { opacity: .45; }
+
+/* the workspace's restore box, in the page's own surfaces (Streamlit draws it from its dark base theme) */
+[data-testid="stFileUploaderDropzone"] { background: var(--surface-2) !important; border: 1px dashed var(--line-strong) !important; color: var(--ink-secondary) !important; }
+[data-testid="stFileUploaderDropzone"] :is(span, small, div, svg) { color: var(--ink-secondary) !important; }
+[data-testid="stFileUploaderFile"] :is(div, span, small, svg) { color: var(--ink) !important; }
+.an-notify-state { font: 500 var(--fs-xs)/1.4 var(--sans); color: var(--ink-secondary); }

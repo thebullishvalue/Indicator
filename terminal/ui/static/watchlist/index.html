@@ -21,6 +21,8 @@
   tr.sec td { font: 600 9px/1 'JetBrains Mono', monospace; letter-spacing: .12em; text-transform: uppercase; padding: 10px 6px 7px; cursor: pointer; user-select: none; }
   tr.sec td .car { display: inline-block; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
                    transform: translateY(-2px) rotate(45deg); margin: 0 9px 0 1px; transition: transform .12s; }
+  tr.sec:focus { outline: none; } tr.sec:focus-visible td { box-shadow: inset 0 0 0 1px var(--acc); }
+  tr.row.over td { box-shadow: inset 0 2px 0 var(--acc); }
   tr.sec.shut td .car { transform: translateY(0) rotate(-45deg); }
   tr.sec td .n { float: right; font-weight: 400; letter-spacing: .04em; }
   td .rm { display: none; float: right; width: 18px; height: 18px; margin: -1px -6px 0 4px; border: 0; border-radius: 4px; background: none;
@@ -55,10 +57,10 @@
   try { seen = JSON.parse(localStorage.getItem(SEEN) || 'null'); } catch (e) {}
   // My list: the viewer's own symbols, kept in this browser and handed to the page, which quotes them.
   const MINE = 'anumaan.watchlist.mine';
-  let synced = false;
+  let synced = false, given;          // given: My list as the page last handed it over
   // Sorting, within each section: a header's first click is highest first (A to Z for symbols), then the other way, then the list's own order.
   const SORT = 'anumaan.watchlist.sort';
-  let sort = null, now = null, prices = {}, order = [], stepT = null, stepAt = null;
+  let drag = null, sort = null, now = null, prices = {}, order = [], stepT = null, stepAt = null;
   try { sort = JSON.parse(localStorage.getItem(SORT) || 'null'); } catch (e) {}
   const sorted = (rows) => {
     if (!sort || !['sym', 'last', 'chg', 'pct'].includes(sort.k)) return rows;
@@ -106,9 +108,13 @@
         if (Array.isArray(mine) && mine.length) { pick({ kind: 'mine', list: mine }); }
       }
     } else {
+      // written only when the page's list has changed since this frame last heard it: a page drawn before another tab
+      // added a symbol would otherwise put its old list back
       synced = true;
-      try { const v = JSON.stringify(args.mylist); if (localStorage.getItem(MINE) !== v) { localStorage.setItem(MINE, v); stampKey(MINE); } } catch (e) {}
+      try { const v = JSON.stringify(args.mylist), had = localStorage.getItem(MINE);
+        if (had !== v && (had === null || (given !== undefined && given !== v))) { localStorage.setItem(MINE, v); stampKey(MINE); } } catch (e) {}
     }
+    given = args.mylist === undefined ? 'null' : JSON.stringify(args.mylist);
     const secs = [...new Set(args.rows.map(r => r.section))];
     if (seen === null) seen = secs.filter(x => !(args.folded_first || []).includes(x));     // a first visit: the original sections count as known
     secs.forEach(x => { if (!seen.includes(x)) { if ((args.folded_first || []).includes(x)) shut.add(x); seen.push(x); } });
@@ -125,6 +131,7 @@
         h.innerHTML = `<td colspan="4"><span class="car"></span>${esc(sec)}<span class="n">${count[sec]}</span></td>`;
         h.firstChild.style.color = tk.tertiary; h.firstChild.style.borderBottom = '1px solid ' + tk.line;
         const name = sec;
+        h.tabIndex = 0; h.setAttribute('role', 'button'); h.setAttribute('aria-expanded', !shut.has(sec));
         h.onclick = () => { shut.has(name) ? shut.delete(name) : shut.add(name); keep(); render(args); };
         tb.appendChild(h);
       }
@@ -145,6 +152,20 @@
         if (ev.target.closest('.rm')) { pick({ kind: 'remove', symbol: r.open || r.sym }); return; }
         open(r, tr);
       };
+      if (r.mine && !sort) {                    // My list keeps the order you drag it into
+        tr.draggable = true; tr.title += ' · drag to reorder';
+        tr.ondragstart = (ev) => { drag = r.open; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', r.open); };
+        tr.ondragover = (ev) => { if (drag && drag !== r.open) { ev.preventDefault(); tr.classList.add('over'); } };
+        tr.ondragleave = () => tr.classList.remove('over');
+        tr.ondragend = () => { drag = null; };
+        tr.ondrop = (ev) => {
+          ev.preventDefault(); tr.classList.remove('over');
+          const l = args.rows.filter(x => x.mine).map(x => x.open), from = l.indexOf(drag), to = l.indexOf(r.open);
+          if (from < 0) return;
+          l.splice(to, 0, l.splice(from, 1)[0]); drag = null;
+          pick({ kind: 'order', list: l });
+        };
+      }
       order.push({ r, tr });
       tb.appendChild(tr);
     });

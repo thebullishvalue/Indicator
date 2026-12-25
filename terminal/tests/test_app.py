@@ -70,3 +70,22 @@ def test_signed_numbers_in_thousands():
     assert PN._sg(2134.25, ",.2f") == "+2,134.25"
     assert PN._sg(-2134.25, ",.2f") == "−2,134.25"
     assert PN._sg(-0.001, ",.2f") == "0.00"
+
+
+def test_first_cross_finds_what_a_minute_check_misses():
+    """A spike between two checks, or a cross while no page was open; never one from before the alert was made."""
+    import ast
+    import pandas as pd
+    src = (ROOT / "app.py").read_text(encoding="utf-8")
+    fn = next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "first_cross")
+    ns: dict = {}
+    exec("from __future__ import annotations\n" + ast.get_source_segment(src, fn), ns)  # noqa: S102 - app.py runs a page when imported
+    cross = ns["first_cross"]
+    ix = pd.date_range("2026-12-01 09:15", periods=4, freq="5min", tz="Asia/Kolkata")
+    b = pd.DataFrame(dict(high=[110, 101, 108, 109], low=[99, 95, 100, 90]), index=ix)
+    ms = [int(t.timestamp() * 1000) for t in ix]
+    assert cross(b, "above", 107, ms[0]) == ms[0]
+    assert cross(b, "above", 107, ms[0] + 1) == ms[2]          # the bar the alert was made in does not count
+    assert cross(b, "below", 95, ms[0]) == ms[1]
+    assert cross(b, "above", 111, ms[0]) is None
+    assert cross(None, "above", 1, 0) is None

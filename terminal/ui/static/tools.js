@@ -210,7 +210,7 @@
         const xm = (l + r) / 2, ym = (t + bt) / 2;
         line([xm, Y(a.p), xm, Y(b.p)]); line([X(a.t), ym, X(b.t), ym]);
         const ch = b.p - a.p;
-        tag(ctx, xm, up ? t - 26 : bt + 26, `${sgn(ch, fmt)} (${sgn(pct(a.p, b.p), x => x.toFixed(2))}%)\n${((n) => `${n} ${n === 1 ? 'bar' : 'bars'}`)(barsBetween(a.t, b.t))}, ${span(a.t, b.t)}`, '#fff', c);
+        tag(ctx, xm, up ? t - 26 : bt + 26, `${sgn(ch, fmt)} (${sgn(pct(a.p, b.p), x => x.toFixed(2))}%)\n${((n) => `${n} ${n === 1 ? 'bar' : 'bars'}`)(barsBetween(a.t, b.t))}, ${span(a.t, b.t)}${volBetween(a.t, b.t)}`, '#fff', c);
         break;
       }
       case 'long': case 'short': {
@@ -308,7 +308,7 @@
     fib: '<path d="M2 3h14M2 7h14M2 11h14M2 15h14" /><path d="M3 15L15 3" stroke-dasharray="2 2"/>',
     long: '<rect x="3" y="2.5" width="12" height="7" rx="1" fill="rgba(8,153,129,.35)"/><rect x="3" y="9.5" width="12" height="5" rx="1" fill="rgba(242,54,69,.35)"/>',
     short: '<rect x="3" y="3.5" width="12" height="5" rx="1" fill="rgba(242,54,69,.35)"/><rect x="3" y="8.5" width="12" height="7" rx="1" fill="rgba(8,153,129,.35)"/>',
-    measure: '<path d="M3 15V3M3 15h12M7 11l6-6M10 5h3v3"/>',
+    measure: '<path d="M2 12.5L12.5 2 16 5.5 5.5 16z"/><path d="M4.6 9.9l1.6 1.6M7 7.5l2.3 2.3M9.4 5.1L11 6.7"/>',
     text: '<path d="M4 4h10M9 4v11M7 15h4"/>',
     magnet: '<path d="M4 3v6a5 5 0 0010 0V3h-3v6a2 2 0 01-4 0V3z"/>',
     eye: '<path d="M1.5 9s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z"/><circle cx="9" cy="9" r="2.2"/>',
@@ -334,9 +334,19 @@
     rail.querySelector('[data-a="undo"]').disabled = !undo.length;
     rail.querySelector('[data-a="clear"]').disabled = !items.length;
     el.classList.toggle('drawing', tool !== 'cursor');
+    if (A.onTool) A.onTool(tool);
     A.setStatus && A.setStatus(tool !== 'cursor' ? `${NAMES[tool]}: ${NPTS[tool] === 1 ? 'click a point' : NPTS[tool] === 3 ? 'click three points' : 'click two points, or drag'} · Esc to cancel` : '');
   }
+  // the volume traded over the bars measured, those a replay hides left out
+  function volBetween(ta, tb) {
+    const x = Math.round(toL(ta)), y = Math.round(toL(tb)), lo = Math.max(0, Math.min(x, y) + 1), hi = Math.min(A.lastIndex(), Math.max(x, y));
+    let v = 0; for (let k = lo; k <= hi; k++) v += (p.vols[k] && p.vols[k].value) || 0;
+    if (!v) return '';
+    const u = v >= 1e9 ? [1e9, 'B'] : v >= 1e6 ? [1e6, 'M'] : v >= 1e3 ? [1e3, 'K'] : [1, ''];
+    return `\nVol ${(v / u[0]).toFixed(u[1] ? 2 : 0)}${u[1]}`;
+  }
   function setTool(t) { tool = t; draft = null; if (t !== 'cursor') { sel = null; bar.hidden = true; } syncRail(); redraw(); if (A.closeRail && t !== 'cursor') A.closeRail(); }
+  A.setTool = (t) => setTool(t === tool ? 'cursor' : t);
   rail.addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.t) setTool(b.dataset.t === tool ? 'cursor' : b.dataset.t);

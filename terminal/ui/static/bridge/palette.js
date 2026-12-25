@@ -11,12 +11,15 @@
   const $ = (q) => D.querySelector(q);
   const press = (q, text) => { const b = [...D.querySelectorAll(q)].find(x => !text || x.textContent.trim().toLowerCase() === text.toLowerCase()); if (b) { b.click(); return true; } return false; };
   const frames = () => [...D.querySelectorAll('.st-key-chartframe iframe, .st-key-chartgrid iframe')];
-  const inChart = (q) => { for (const f of frames()) { try { const b = f.contentDocument.querySelector(q); if (b) { b.click(); f.contentWindow.focus(); return; } } catch (e) {} } };
+  // the chart you are working on: with several on show, the active one
+  const chartWin = () => { let first = null; for (const f of frames()) { try { const w = f.contentWindow; if (!w.AN) continue; first = first || w; if (w.ANUMAAN.title.active) return w; } catch (e) {} } return first; };
+  const withChart = (fn) => { const w = chartWin(); if (w) { fn(w); w.focus(); } };
+  const inChart = (q) => { const w = chartWin(), b = w && w.document.querySelector(q); if (b) { b.click(); w.focus(); return; } for (const f of frames()) { try { const b = f.contentDocument.querySelector(q); if (b) { b.click(); f.contentWindow.focus(); return; } } catch (e) {} } };
   const tab = (t) => { if (press('.st-key-desk button[role="tab"]', t)) $('.st-key-desk').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   const shown = (t) => [...D.querySelectorAll('.st-key-desk button[role="tab"]')].some(x => x.textContent.trim() === t && x.offsetParent);   // a tab that does not apply is hidden
   const TFS = ['1m', '5m', '15m', '30m', '1h', '4h', 'D', 'W', 'M'];
-  const TFW = { '1m': '1 minute', '5m': '5 minutes', '15m': '15 minutes', '30m': '30 minutes', '1h': '1 hour', '4h': '4 hours', D: 'day daily', W: 'week weekly', M: 'month monthly' };
+  const TFW = { '1m': '1 minute', '5m': '5 minutes', '15m': '15 minutes', '30m': '30 minutes', '1h': '1 hour hourly', '4h': '4 hours', D: 'day daily', W: 'week weekly', M: 'month monthly' };
   const COMMANDS = TFS.map(t => [t, 'Interval · ' + TFW[t].split(' ').slice(0, 2).join(' '), TFW[t] + ' interval', () => press('.st-key-tf_seg button', t)]).concat([
     ['Alerts', 'Price alerts', 'alerts price bell', () => press('.st-key-tb_alerts button')],
     ['Chart layout', 'One to four charts', 'layout split grid charts', () => press('.st-key-tb_layout button')],
@@ -34,8 +37,34 @@
     ['Proof', 'The Anumaan pane', 'proof pane', () => press('.st-key-pane_seg button', 'Proof')],
   ]).concat(['Overview', 'Financials', 'Risk', 'News', 'Data', 'Forecast', 'Plan', 'Audit', 'Signals'].map(t => [t, 'Tab', t.toLowerCase() + ' tab', () => tab(t)]))
     .concat([['Keyboard shortcuts', 'Every key', 'keyboard shortcuts keys help', () => help()]]);
-  const cmdRow = (c) => ({ k: 'cmd', sym: c[0], desc: c[1], tag: c[1].startsWith('Interval') ? 'Interval' : c[1] === 'Tab' ? 'Tab' : 'Command', run: c[3] });
+  // the chart's own tools and indicators: found from three letters on, so they never crowd a symbol's first letters
+  const tool = (n, d, w, t) => [n, d, w, () => withChart(x => x.AN.setTool(t)), 'Tool'];
+  const study = (n, d, k) => [n, d, n + ' ' + d + ' indicator', () => withChart(x => x.AN.addStudy(k)), 'Indicator'];
+  const MORE = [tool('Measure', 'Change, bars and time between two points', 'measure ruler distance', 'measure'),
+    tool('Trend line', 'Draw on the chart', 'trend line trendline', 'trend'), tool('Ray', 'Draw on the chart', 'ray', 'ray'), tool('Parallel channel', 'Draw on the chart', 'parallel channel', 'channel'),
+    tool('Horizontal line', 'Draw on the chart', 'horizontal line hline support resistance', 'hline'), tool('Horizontal ray', 'Draw on the chart', 'horizontal ray', 'hray'),
+    tool('Vertical line', 'Draw on the chart', 'vertical line vline', 'vline'), tool('Rectangle', 'Draw on the chart', 'rectangle box', 'rect'),
+    tool('Fibonacci', 'Retracement and extensions', 'fibonacci retracement fib', 'fib'), tool('Long position', 'Entry, stop and target', 'long position risk reward', 'long'),
+    tool('Short position', 'Entry, stop and target', 'short position risk reward', 'short'), tool('Text', 'A note on the chart', 'text note', 'text'),
+    study('MA', 'Moving Average', 'ma'), study('Bollinger Bands', 'On the price', 'bb'), study('Supertrend', 'On the price', 'supertrend'), study('Parabolic SAR', 'On the price', 'sar'),
+    study('Donchian Channels', 'On the price', 'donchian'), study('Keltner Channels', 'On the price', 'keltner'), study('RSI', 'Relative Strength Index', 'rsi'), study('MACD', 'In a pane', 'macd'),
+    study('Stochastic', 'In a pane', 'stoch'), study('ADX and DI', 'In a pane', 'adx'), study('ATR', 'Average True Range', 'atr'), study('CCI', 'Commodity Channel Index', 'cci'), study('OBV', 'On Balance Volume', 'obv'),
+    ['Log scale', 'On or off', 'log logarithmic scale', () => withChart(x => x.AN.toggleLog()), 'Command'],
+    ['Range', 'How much is in view, or go to a date', 'range go to date', () => inChart('#strip [data-s="goto"]'), 'Command'],
+    ['Snapshot', 'Save the chart as a picture', 'snapshot screenshot image png save', () => inChart('#strip [data-s="snap"]'), 'Command'],
+    ['Full screen', 'The chart alone', 'full screen fullscreen', () => inChart('#strip [data-s="full"]'), 'Command']];
+  const cmdRow = (c) => ({ k: 'cmd', sym: c[0], desc: c[1], tag: c[4] || (c[1].startsWith('Interval') ? 'Interval' : c[1] === 'Tab' ? 'Tab' : 'Command'), run: c[3] });
 
+  const sq = (x) => x.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  // what people call a company or an index, where its symbol and name do not say so
+  const ALIAS = { 'L&T': 'LT', RIL: 'RELIANCE', HUL: 'HINDUNILVR', ZOMATO: 'ETERNAL', FINNIFTY: 'CNXFINANCE', 'FIN NIFTY': 'CNXFINANCE', WTI: 'USOIL', BRENT: 'UKOIL', NIKKEI: 'NI225', FTSE: 'UKX' };
+  // one letter wrong, missing, extra or swapped with the next
+  function oneOff(a, b) {
+    if (a === b) return true;
+    const la = a.length, lb = b.length; if (Math.abs(la - lb) > 1) return false;
+    let i = 0; while (i < la && i < lb && a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  }
   // best first: the symbol itself, a symbol that begins so, a name whose words begin so, then anywhere in it
   function score(q, sym, desc) {
     const s = sym.toUpperCase(), d = desc.toUpperCase();
@@ -43,21 +72,39 @@
     if (s.startsWith(q)) return 1 + s.length / 100;
     if (d.startsWith(q)) return 2 + d.length / 1000;
     if ((' ' + d).includes(' ' + q)) return 3 + d.length / 1000;
+    // spacing and punctuation aside (NIFTY50, BAJAJ AUTO), then the same words in any order (BANK NIFTY)
+    const z = sq(q);
+    if (z.length > 2) {
+      const zs = sq(s), zd = sq(d);
+      if (zs === z) return 0;
+      if (zs.startsWith(z)) return 1.5 + s.length / 100;
+      if (zd.startsWith(z)) return 2.2 + d.length / 1000;
+    }
+    const w = q.split(/\s+/);
+    if (w.length > 1 && w.every(x => (' ' + d + ' ' + s).includes(' ' + x))) return 3.1 + d.length / 1000;
     if (q.length > 2 && (s.includes(q) || d.includes(q))) return 4 + d.length / 1000;
     return 99;
   }
   function find(text) {
-    const q = text.trim().toUpperCase(), out = [], seen = new Set();
+    let q = text.trim().toUpperCase().replace(/^NSE:\s*/, '').replace(/\.NS$/, '');
+    const said = ALIAS[q], out = [], seen = new Set();
     const add = (r) => { const k = r.k + (r.open || r.sym); if (!seen.has(k)) { seen.add(k); out.push(r); } };
     if (!q) {
       nav.watch.filter(w => w[3] === 'My list' || w[3] === 'Recent' || w[3] === 'India').slice(0, 14).forEach(w => add({ k: 'sym', sym: w[1], desc: w[2], tag: w[3], open: w[0] }));
       return out;
     }
+    if (said) q = said;
     const known = new Set(nav.watch.map(w => w[1])), rows = [];
     nav.watch.forEach(w => { const s = score(q, w[1], w[2]); if (s < 99) rows.push([s, { k: 'sym', sym: w[1], desc: w[2], tag: w[3], open: w[0] }]); });
     names.forEach(n => { if (known.has(n[0])) return; const s = score(q, n[0], n[1]); if (s < 99) rows.push([(s === 0 ? 0 : s < 3 ? 1 + n[3] * 0.6 + s / 100 : s + n[3] * 0.1), { k: 'sym', sym: n[0], desc: n[1], tag: n[2] === 'F' ? 'NSE · fund' : 'NSE', open: 'NSE:' + n[0] }]); });
+    if (!rows.length && q.length > 4) {                    // nothing by that spelling: the nearest one
+      const near = (sym, desc) => oneOff(q, sym.toUpperCase()) || desc.toUpperCase().split(/[^A-Z0-9&]+/).some(x => x.length > 4 && oneOff(q, x));
+      nav.watch.forEach(w => { if (near(w[1], w[2])) rows.push([5, { k: 'sym', sym: w[1], desc: w[2], tag: w[3], open: w[0] }]); });
+      names.forEach(n => { if (!known.has(n[0]) && near(n[0], n[1])) rows.push([5 + n[3] * 0.1, { k: 'sym', sym: n[0], desc: n[1], tag: n[2] === 'F' ? 'NSE · fund' : 'NSE', open: 'NSE:' + n[0] }]); });
+    }
+    if (said) q = text.trim().toUpperCase();
     const digit = /^\d/.test(q);
-    COMMANDS.filter(c => c[0] !== 'Financials' || shown('Financials')).forEach(c => { const l = c[2].toUpperCase(), n = c[0].toUpperCase();
+    COMMANDS.concat(q.length > 2 || q === 'MA' ? MORE : []).filter(c => c[0] !== 'Financials' || shown('Financials')).forEach(c => { const l = c[2].toUpperCase(), n = c[0].toUpperCase();
       const s = n === q ? (digit || q.length > 1 ? -1 : 0.5) : n.startsWith(q) ? (digit ? -0.5 : 1.02) : q.length > 2 && (' ' + l).includes(' ' + q) ? 2.5 : 99;
       if (s < 99) rows.push([s, cmdRow(c)]); });
     rows.sort((a, b) => a[0] - b[0]).slice(0, 30).forEach(r => add(r[1]));
@@ -142,7 +189,7 @@
   // ── every key, on one card ──
   const KEYS = [['Find and go', [['A letter or a digit', 'Search symbols, intervals and commands'], ['/', 'Search'], ['Alt ↓ · Alt ↑', 'Next, previous in the watchlist'], ['?', 'This card']]],
     ['Chart', [['Alt L', 'Logarithmic scale'], ['Alt R', 'Reset the view'], ['Alt G', 'Go to a date'], ['Shift F', 'Full screen'], ['Shift → · ← · ↓', 'In a replay: forward, back, play']]],
-    ['Draw', [['Alt T', 'Trend line'], ['Alt H · Alt J', 'Horizontal line, ray'], ['Alt V', 'Vertical line'], ['Alt F', 'Fibonacci'], ['Alt Shift R', 'Rectangle'], ['Shift drag', 'Measure'], ['Delete', 'Remove the selected drawing'], ['Ctrl Z', 'Undo'], ['Esc', 'Back to the cursor']]]];
+    ['Draw', [['Alt T', 'Trend line'], ['Alt H · Alt J', 'Horizontal line, ray'], ['Alt V', 'Vertical line'], ['Alt F', 'Fibonacci'], ['Alt Shift R', 'Rectangle'], ['Shift drag', 'Measure'], ['Delete', 'Remove the selected drawing'], ['Ctrl Z · Ctrl Y', 'Undo, redo'], ['Esc', 'Back to the cursor']]]];
   let card = null;
   function help() {
     close(); closeHelp();
@@ -179,7 +226,8 @@
   P.__anumaanDeskBox = onBox;
   ['mousedown', 'focusin'].forEach(e => D.addEventListener(e, onBox, true));
   // the toolbar's own changes answer at once too, pressed by hand or from the search
-  const onPress = (ev) => { const t = ev.target; if (t && t.closest && t.closest('.st-key-tf_seg button, .st-key-ap_seg button, .st-key-pane_seg button, .st-key-vol_seg button, .st-key-tb_refresh button')) busy(); };
+  const onPress = (ev) => { const t = ev.target; if (t && t.closest && t.closest('.st-key-tf_seg button, .st-key-ap_seg button, .st-key-pane_seg button, .st-key-vol_seg button, .st-key-tb_refresh button')) busy();
+    if (t && t.closest && t.closest('.st-key-al_notify button')) { try { const r = P.Notification.requestPermission(); if (r && r.then) r.then(label); } catch (e) {} } };
   if (P.__anumaanDeskPress) D.removeEventListener('click', P.__anumaanDeskPress, true);
   P.__anumaanDeskPress = onPress;
   D.addEventListener('click', onPress, true);
@@ -187,7 +235,17 @@
 
   // names for the icon buttons, which Streamlit leaves nameless to a screen reader
   const LABELS = { tb_search: 'Search Yahoo', tb_compare: 'Compare symbols', tb_layout: 'Chart layout', tb_alerts: 'Alerts', tb_ws: 'Workspace', tb_star: 'My list', tb_refresh: 'Refresh data', tb_settings: 'Settings' };
-  const label = () => Object.entries(LABELS).forEach(([k, v]) => D.querySelectorAll(`.st-key-${k} button`).forEach(b => { if (b.getAttribute('aria-label') !== v) b.setAttribute('aria-label', v); }));
+  // an alert that fired, as the browser's own notification when this tab is not the one in front
+  const told = new Set();
+  const notes = (l) => (l || []).forEach(n => {
+    if (told.has(n.id + n.ms)) return;
+    told.add(n.id + n.ms);
+    if (Date.now() - n.ms > 120000 || (!D.hidden && D.hasFocus())) return;
+    try { if (P.Notification.permission === 'granted') { const x = new P.Notification('Anumaan alert', { body: n.text, tag: n.id }); x.onclick = () => { P.focus(); x.close(); }; } } catch (e) {}
+  });
+  const allowed = () => { try { return { granted: 'On in this browser.', denied: 'Blocked in this browser: allow notifications for this site in its settings.', default: '' }[P.Notification.permission]; } catch (e) { return 'This browser has no notifications here.'; } };
+  const label = () => { const s = $('.an-notify-state'); if (s && s.textContent !== allowed()) s.textContent = allowed(); names_(); };
+  const names_ = () => Object.entries(LABELS).forEach(([k, v]) => D.querySelectorAll(`.st-key-${k} button`).forEach(b => { if (b.getAttribute('aria-label') !== v) b.setAttribute('aria-label', v); }));
   setInterval(label, 1500);
-  window.AnumaanPalette = { nav: (n) => { if (n) nav = n; build(); label(); } };
+  window.AnumaanPalette = { notes, nav: (n) => { if (n) nav = n; build(); label(); } };
 })();

@@ -93,6 +93,7 @@ function render(args) {
     try { localStorage.setItem(TS, JSON.stringify(m)); } catch (e) {}
   }
   if (window.AnumaanPalette) window.AnumaanPalette.nav(args.nav);
+  if (window.AnumaanPalette) window.AnumaanPalette.notes(args.notes);
   if (args.ack) acked(args.ack);
   if (helloDue && !sent) envelope();
 }

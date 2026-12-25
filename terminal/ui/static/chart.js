@@ -635,7 +635,7 @@
   window.AN = { signed,
     esc,
     LW, LS, chart, K, p, title, el, wrapEl, mk, fmtPx, fmtVol, legend: leg0, paneLegend: leg1, home, later,
-    getMain: () => candles, onMain, alert: title.alerts ? (px) => link.alert(px) : null, onLast: (f) => lastListeners.push(f),
+    getMain: () => candles, onMain, toggleLog: () => setLog(!isLog()), alert: title.alerts ? (px) => link.alert(px) : null, onLast: (f) => lastListeners.push(f),
     feed, unfeed: (sr) => fed.delete(sr), setCut, cut: () => cut, onCut: (f) => cutListeners.push(f),
     lastIndex: () => (cut === null ? p.bars.length - 1 : cut), coneAt, coneNow: () => (cut === null ? p.cone : coneAt(cut)),
     setExtraMarkers: (m) => { extraMarkers = m || []; if (markersApi) markersApi.setMarkers(markersNow()); },

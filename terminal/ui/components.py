@@ -126,7 +126,7 @@ def watchlist(rows: list[dict], tokens: dict, cap: int = 420, key: str = "watchl
     height it takes before it scrolls. A section's header folds it; sections in folded_first start folded in a browser
     that has not seen them. mylist: My list as the page holds it, which the component keeps in the browser; None while
     the page has not heard it yet, and the component then sends what the browser holds.
-    Returns the last action, {kind: open | remove | mine, symbol | list, nonce}, or None."""
+    Returns the last action, {kind: open | remove | mine | order, symbol | list, nonce}, or None."""
     return _WATCH(rows=rows, tokens=tokens, cap=cap, key=key, default=None, mylist=mylist, folded_first=folded_first or [],
                   sess=sess)
 
@@ -157,9 +157,10 @@ def table(df, *, fmt: dict | None = None, tone: dict | None = None, mark: int | 
 _BRIDGE = _components.declare_component("anumaan_bridge", path=str(_Path(__file__).parent / "static" / "bridge"))
 
 
-def bridge(*, use: str | None, apply: dict | None, apply_seq: int, ack, sess: str = "", nav: dict | None = None, key: str = "bridge"):
+def bridge(*, use: str | None, apply: dict | None, apply_seq: int, ack, sess: str = "", nav: dict | None = None,
+           notes: list | None = None, key: str = "bridge"):
     """A component with no face (ui/static/bridge). use: a workspace key to switch this browser to; apply: the
     workspace's copies to write into this browser; ack: the nonce of the last message the page handled; sess: this
-    server session's name (a new one, after a reconnect, has the bridge say hello again).
+    server session's name (a new one, after a reconnect, has the bridge say hello again); notes: alerts that fired, [{id, text, ms}], for the browser's notifications.
     Returns the last message: {kind: hello | push | cmd, id, docs | cmd fields, nonce}, or None."""
-    return _BRIDGE(use=use, apply=apply, apply_seq=apply_seq, ack=ack, sess=sess, nav=nav, key=key, default=None)
+    return _BRIDGE(use=use, apply=apply, apply_seq=apply_seq, ack=ack, sess=sess, nav=nav, notes=notes or [], key=key, default=None)
