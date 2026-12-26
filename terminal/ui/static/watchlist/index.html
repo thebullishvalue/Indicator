@@ -80,7 +80,7 @@
   const hint = () => { try { page.__anumaanDesk.busy(); } catch (e) {} };
   // a click shows at once, before the server answers
   const light = (tr) => document.querySelectorAll('tr.row').forEach(x => { const on = x === tr; x.style.background = on ? tk.active : 'transparent'; x.style.boxShadow = on ? 'inset 2px 0 0 ' + tk.accent : ''; });
-  const open = (r, tr) => { light(tr); if (!r.active) hint(); pick({ kind: 'open', symbol: r.open || r.sym }); };
+  const open = (r, tr) => { light(tr); if (!r.active) hint(); try { page.__anumaanDesk.toChart(); } catch (e) {} pick({ kind: 'open', symbol: r.open || r.sym }); };
   // Alt+arrows (from anywhere) and plain arrows (in the list) walk the rows on show; the chart follows when you stop
   function step(d) {
     if (!order.length) return;

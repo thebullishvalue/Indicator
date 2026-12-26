@@ -30,3 +30,7 @@ textColor = "#E6EAF1"
 [client]
 toolbarMode = "viewer"
 showErrorDetails = true
+
+[server]
+# A page is mostly text and shrinks to a quarter on the way (docs/VISION.md, 32). Off by default in Streamlit.
+enableWebsocketCompression = true

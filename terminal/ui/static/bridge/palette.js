@@ -239,7 +239,10 @@
   if (P.__anumaanDeskPress) D.removeEventListener('click', P.__anumaanDeskPress, true);
   P.__anumaanDeskPress = onPress;
   D.addEventListener('click', onPress, true);
-  P.__anumaanDesk = { key, open, busy };
+  // on a phone the chart is a screen above the list: a share tapped there is shown, not changed out of sight
+  const scrollTo_ = (y) => { const m = $('.stMain'); if (m) m.scrollTo({ top: y, behavior: P.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+  const toChart = () => { if (P.innerWidth <= 640) scrollTo_(0); };
+  P.__anumaanDesk = { key, open, busy, toChart };
 
   // names for the icon buttons, which Streamlit leaves nameless to a screen reader
   const LABELS = { tb_search: 'Search Yahoo', tb_board: 'Board', tb_compare: 'Compare symbols', tb_layout: 'Chart layout', tb_alerts: 'Alerts', tb_ws: 'Workspace', tb_star: 'My list', tb_refresh: 'Refresh data', tb_settings: 'Settings' };
@@ -255,5 +258,53 @@
   const label = () => { const s = $('.an-notify-state'); if (s && s.textContent !== allowed()) s.textContent = allowed(); names_(); };
   const names_ = () => Object.entries(LABELS).forEach(([k, v]) => D.querySelectorAll(`.st-key-${k} button`).forEach(b => { if (b.getAttribute('aria-label') !== v) b.setAttribute('aria-label', v); }));
   setInterval(label, 1500);
+
+  // ── the line to the server: said when it is down, because a click then marks a share in the list and no chart comes ──
+  const LINE = { off: ['You are offline.', 'The page stays as it was. A click is kept and done when the line is back.'],
+    lost: ['The server is not answering.', 'Trying again by itself. The page stays as it was.'], back: ['Connected again.', ''] };
+  let downAt = 0, said = '';
+  function line() {
+    const app = $('[data-testid="stApp"]'), st = app && app.getAttribute('data-test-connection-state');
+    // Streamlit covers the page with a message for whoever runs the server ("Is Streamlit still running?"): this line says it instead
+    D.querySelectorAll('[role="dialog"]').forEach(d => { if (/^\s*Connection error/.test(d.textContent)) { const o = d.closest('[data-baseweb="modal"]') || d; o.style.display = 'none'; } });
+    const off = P.navigator.onLine === false, down = off || (st && st !== 'CONNECTED' && st !== 'INITIAL');
+    if (!down) { downAt = 0; if (said && said !== 'back') say('back'); return; }
+    downAt = downAt || Date.now();
+    if (Date.now() - downAt > (off ? 0 : 2000)) say(off ? 'off' : 'lost');
+  }
+  function say(k) {
+    if (k === said) return;
+    said = k;
+    let b = $('.an-line');
+    if (!b) { b = D.createElement('div'); b.className = 'an-line'; b.setAttribute('role', 'status'); D.body.appendChild(b); }
+    b.dataset.k = k; b.hidden = false; b.innerHTML = `<b>${LINE[k][0]}</b><span>${LINE[k][1]}</span>`;
+    if (k === 'lost') { const r = D.createElement('button'); r.type = 'button'; r.textContent = 'Reload'; r.onclick = () => P.location.reload(); b.appendChild(r); }
+    if (k === 'back') setTimeout(() => { if (said === 'back') { b.hidden = true; said = ''; } }, 2500);
+  }
+  setInterval(line, 300);
+
+  // ── a phone's bar: the page is one long column there, and these are its parts (terminal.css shows it under 640 px) ──
+  const DOCK = [['Search', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5', null], ['Chart', 'M7 4v3M7 15v5M5 7h4v8H5zM17 3v4M17 13v6M15 7h4v6h-4z', '.st-key-chartframe, .st-key-chartgrid'],
+    ['Watchlist', 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', '.st-key-panel-watch'], ['Analysis', 'M4 20V10M10 20V4M16 20v-7M22 20H2', '.st-key-desk']];
+  function dock() {
+    D.querySelectorAll('.an-dock').forEach(x => x.remove());
+    const n = D.createElement('nav'); n.className = 'an-dock'; n.setAttribute('aria-label', 'Parts of the page');
+    DOCK.forEach(([t, d, q]) => {
+      const b = D.createElement('button'); b.type = 'button';
+      b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg><span>${t}</span>`;
+      b.onclick = () => { if (!q) { open(''); return; }
+        const m = $('.stMain'), e = $(q); if (!m || !e) return;
+        scrollTo_(t === 'Chart' ? 0 : e.getBoundingClientRect().top + m.scrollTop - 8); };
+      n.appendChild(b);
+    });
+    D.body.appendChild(n);
+    // the part that fills the upper half of the screen is the one you are in
+    const here = () => { let on = 1; DOCK.forEach(([, , q], i) => { const e = q && $(q); if (e && e.getBoundingClientRect().top < P.innerHeight * 0.45) on = i; });
+      [...n.children].forEach((b, i) => { if (i === on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }); };
+    if (P.__anumaanDock) D.removeEventListener('scroll', P.__anumaanDock, true);
+    let due = 0; P.__anumaanDock = () => { if (!due) due = setTimeout(() => { due = 0; here(); }, 120); };
+    D.addEventListener('scroll', P.__anumaanDock, true); here(); setTimeout(here, 3000);
+  }
+  dock();
   window.AnumaanPalette = { notes, nav: (n) => { if (n) nav = n; build(); label(); } };
 })();

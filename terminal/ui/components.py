@@ -162,6 +162,8 @@ def table(df, *, fmt: dict | None = None, tone: dict | None = None, mark: int | 
 
 
 # ── the bridge: this browser's workspace to the store and back, and the charts' requests to the page ──────────────
+# Not a component of its own: this has Streamlit serve ui/static, so the chart's program is a file the browser keeps (chart.html).
+_components.declare_component("anumaan_chart", path=str(_Path(__file__).parent / "static"))
 _BRIDGE = _components.declare_component("anumaan_bridge", path=str(_Path(__file__).parent / "static" / "bridge"))
 
 

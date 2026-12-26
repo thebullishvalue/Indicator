@@ -178,6 +178,37 @@ Not solved: five readers starting in the same second waited 19 s for their first
 machine. Most of a chart's work is still in tabs nobody may open. Streamlit 1.52 draws every tab on every run, and drawing one only when
 opened would add a wait to each tab, so it was left.
 
+## Sixth round (terminal 1.22): the line people have
+
+Written before its work, on 26 Dec 2026. Every earlier round was measured on a machine beside the server. This one puts a real line between
+them (1.6 Mbit/s and 150 ms, Lighthouse's phone on a slow 4G [17]), then takes the line away, and follows a thumb down a phone.
+
+**In one line:** the terminal feels the same in a train as at a desk: the chart comes first and quickly, the page says so when it cannot reach
+its server, and every part of it is one tap away.
+
+| | Principle | Source | 1.21.0, measured | Target |
+|---|---|---|---|---|
+| 32 | **Send only what is new** | Lighthouse on payloads and its slow 4G [17]; HTTP caching | One click on a share sends 2.5 MB: 336 KB is the chart's own program, the same every time, 1.2 MB is prices as text, 469 KB one chart in the Audit. On the slow line the next share takes 12.0 s, the first page 21.8 s | A share under 0.7 MB; its chart within 4 s on the slow line, and no slower on a fast one |
+| 33 | **Say when the line is down** | "Inform the user when a change in state occurs" [18]; visibility of system status [4] | Offline, a click marks the new share in the list while the chart stays on the old one, and nothing says why | A plain line within 3 s, what happens to the click, and gone when the line is back |
+| 34 | **One tap to any part, on a phone** | A bar of three to five destinations [19] | The tabs start at 1,378 px of an 844 px screen, below a list that takes the swipe for itself | Search, chart, watchlist and analysis one tap away from anywhere |
+| 35 | **The server keeps what it needs** | Principle 28 | Each chart kept for reuse holds 3.7 MB of numbers it will only send as text | A tenth of it |
+
+### 1.22.0, measured
+
+| | Target | Result |
+|---|---|---|
+| 32 | A share under 0.7 MB; its chart within 4 s on the slow line; a fast one no slower | **Met.** The chart's program is a file the browser keeps, its prices travel packed (0.33 MB for 1.2) and are unpacked in the browser [20], comments are left out of the stylesheets, and the Audit's 20-year chart draws every 4th day. The slow line: 3.3 and 2.2 s (was 12.0), a share seen before 0.9 s, the first page 11.5 s (was 21.8). A fast line: 0.7 to 1.5 s, as before. Where a host strips the line's own compression: 4.6 and 3.7 s |
+| 33 | A plain line within 3 s, and gone when the line is back | **Met.** Offline is said within 3 s, and the click made meanwhile opened its chart on return. Killing the server showed something worse, Streamlit's message to a developer over the whole page ("Is Streamlit still running?"): the same line stands in its place. After a restart the page came back on its share and its tab by itself |
+| 34 | Search, chart, watchlist and analysis one tap away | **Met.** A bar under 640 px. A share tapped in the list now brings the chart into view; it used to change a screen above |
+| 35 | A tenth of 3.7 MB | **Met.** 0.33 MB for each chart kept |
+
+A chart costs the server a fifth less than on 1.21 (530 to 426 ms, both run in turn on one machine). Five readers arriving in the same second are
+no better off: 5.1 s to the first chart on both. The 19 s written under 1.21 was a slower day on the same machine, so only numbers taken side
+by side are compared here. Looked at and right after the change: replay, four charts, an export restored elsewhere, two tabs, Paper and Slate, and
+the contrast of everything new.
+
+Not done: the first page on a slow line is still 11.5 s, most of it Streamlit's and Plotly's own files, sent once and then kept by the browser.
+
 [1]: https://www.tradingview.com/charting-library-docs/v29/getting_started/Shortcuts
 [2]: https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv
 [3]: https://www.bloomberg.com/company/stories/how-bloomberg-terminal-ux-designers-conceal-complexity
@@ -194,9 +225,14 @@ opened would add a wait to each tab, so it was left.
 [14]: https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app
 [15]: https://help.yahoo.com/kb/finance/SLN2310.html
 [16]: https://www.w3.org/WAI/WCAG22/Understanding/no-keyboard-trap.html
+[17]: https://github.com/GoogleChrome/lighthouse/blob/main/docs/throttling.md
+[18]: https://web.dev/articles/offline-ux-design-guidelines
+[19]: https://m1.material.io/components/bottom-navigation.html
+[20]: https://developer.mozilla.org/en-US/docs/Web/API/DecompressionStream
 
 Sources: TradingView's shortcuts [1], NSE's securities list [2], Bloomberg on its Terminal [3] and on consistency [4], Nielsen Norman
 Group on response times [5], Streamlit's fragments [6], Lightweight Charts [7], Baymard on the Back button [8], TradingView's
 watchlist table [9], WCAG on contrast [10], web.dev on layout shift [11], Nielsen Norman Group on
 progressive disclosure [12], Lightweight Charts' scrolling [13], Streamlit Community Cloud's limits [14], Yahoo's exchanges [15], WCAG on
-keyboard traps [16].
+keyboard traps [16], Lighthouse's slow line [17], web.dev on being offline [18], Material on a bar of destinations [19], MDN on
+decompression in the browser [20].

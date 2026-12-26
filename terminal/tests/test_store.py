@@ -311,8 +311,20 @@ def test_stored_text_cannot_leave_the_page_script_or_the_symbol_box():
     from engine import data as D
     from ui import chart as C
     note = "</script><script>window.PWN=1</script>"
-    page = C.html({}, C.tokens(False), {"name": note, "tf": "D"}, ws={"anumaan.draw.v1.X": {"v": note, "t": 1}})
-    assert "window.PWN" in page and "<script>window.PWN" not in page and page.count("</script>") == 3
+    page = C.html(C.pack({"t": note}), [], C.tokens(False), {"name": note, "tf": "D"}, ws={"anumaan.draw.v1.X": {"v": note, "t": 1}})
+    assert "window.PWN" in page and "<script>window.PWN" not in page and page.count("</script>") == 2
     assert D.clean_symbol("<img src=x onerror=alert(1)>") == "img src=x onerror=alert1"
     for ok in ("NSE:TCS", "GC=F", "^NSEI", "M&M.NS", "BRK-B", "CME_MINI:ES1!", "0700.HK"):
         assert D.clean_symbol(ok) == ok
+
+
+def test_a_chart_is_sent_packed_and_whole():
+    """The payload travels as gzip in base64, the same text for the same payload (so an unchanged chart is not loaded again),
+    and the program travels as files the browser keeps."""
+    import base64
+    import gzip
+    from ui import chart as C
+    p = {"c": [1.25, None, float("nan")], "n": "M&M"}
+    assert C.pack(p) == C.pack(dict(p)) and json.loads(gzip.decompress(base64.b64decode(C.pack(p)))) == {"c": [1.25, None, None], "n": "M&M"}
+    page = C.html(C.pack(p), [], C.tokens(False), {"name": "X", "tf": "D"})
+    assert len(page) < 12_000 and all((C.STATIC / n).is_file() for n in C.CODE)

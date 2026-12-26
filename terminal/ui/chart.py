@@ -7,6 +7,10 @@ positioned in bar indices and prices, exactly as the script positions them.
 """
 from __future__ import annotations
 
+import base64
+import functools
+import gzip
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -181,7 +185,7 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
     status_col = cols[-1].get("color", rgba(pal["NEUT"], A_WARM)) if cols else None
     colours: dict[str, int] = {}
 
-    nd = max(5, decimals + 3)            # digits enough for any price here; the rest was weight on the wire
+    nd = max(3, decimals + 1)            # one digit more than is shown; the rest was weight on the wire
 
     def pack(objs):
         """[{time, value, color?}] -> {"v": [...], "c": [...]} with colours as indices into one shared list."""
@@ -211,26 +215,67 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
 NAN_ = float("nan")
 
 
-def html(p: dict, tokens: dict, title: dict, height: int = 796, ws: dict | None = None) -> str:
-    """ws: the workspace's copies of what this chart reads from the browser's storage, where they are newer (chart.js LS)."""
-    js = (STATIC / "lightweight-charts.standalone.production.js").read_text(encoding="utf-8")
-    app = "\n".join((STATIC / n).read_text(encoding="utf-8") for n in ("chart.js", "tools.js", "studies.js", "replay.js"))
-    css = (STATIC / "chart.css").read_text(encoding="utf-8")
-    data = json.dumps(_clean(dict(p=p, tokens=tokens, title=title, height=height, ws=ws or {})), allow_nan=False, default=_json_default)
+CODE = ("lightweight-charts.standalone.production.js", "chart.js", "tools.js", "studies.js", "replay.js", "chart.css")
+BASE = "component/ui.components.anumaan_chart/"        # where Streamlit serves ui/static (components.py declares it)
+
+
+def pack(p: dict) -> str:
+    """The payload as gzip in base64: a third of its size on the line, and a tenth of it in the server's memory. The same payload
+    gives the same text, so a chart that has not changed is not loaded again."""
+    return base64.b64encode(gzip.compress(json.dumps(_clean(p), allow_nan=False, default=_json_default, separators=(",", ":")).encode(), 4, mtime=0)).decode()
+
+
+@functools.lru_cache(maxsize=2)
+def _version(stamps: tuple) -> str:
+    return hashlib.sha256(b"".join((STATIC / n).read_bytes() for n in CODE)).hexdigest()[:12]
+
+
+# The chart's program is fetched once and kept in the page, not sent again with every share. The prices come packed (pack above).
+BOOT = """(async () => {
+  const A = window.ANUMAAN, P = (() => { try { window.parent.document; return window.parent; } catch (e) { return window; } })();
+  const get = async (u, n = 0) => {
+    try { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return await r.text(); }
+    catch (e) { if (n > 4) throw e; await new Promise(ok => setTimeout(ok, 700 * (n + 1))); return get(u, n + 1); }
+  };
+  // kept as text, not as a promise: a promise belongs to the frame that made it and never answers once that frame is gone
+  const kept = P.__anumaanCode && P.__anumaanCode.v === A.v ? P.__anumaanCode.text : null;
+  const program = kept || Promise.all(A.code.map(n => get(new URL(A.base + n + '?v=' + A.v, document.baseURI).href)));
+  try {
+    const raw = Uint8Array.from(atob(A.pack), c => c.charCodeAt(0));
+    const [code, text] = await Promise.all([program, new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).text()]);
+    if (!kept) P.__anumaanCode = { v: A.v, text: code.slice() };
+    A.p = Object.assign(JSON.parse(text), { compare: A.compare }); delete A.pack;
+    code.forEach((t, i) => { const css = A.code[i].endsWith('.css'); if (!css) return; const e = document.createElement('style'); e.textContent = t; document.head.appendChild(e); });
+    code.forEach((t, i) => { if (A.code[i].endsWith('.css')) return; const e = document.createElement('script'); e.textContent = t + '\\n//# sourceURL=' + A.code[i]; document.body.appendChild(e); });
+  } catch (e) {
+    const d = document.createElement('div'); d.className = 'nochart';
+    d.textContent = typeof DecompressionStream === 'undefined' ? 'This browser is too old to draw the chart: it needs one from 2023 or later.' : 'The chart could not be loaded. ';
+    if (typeof DecompressionStream !== 'undefined') { const b = document.createElement('button'); b.textContent = 'Try again'; b.onclick = () => P.location.reload(); d.appendChild(b); }
+    document.body.appendChild(d); console.error(e);
+  }
+})();"""
+
+
+def html(packed: str, compare: list, tokens: dict, title: dict, height: int = 796, ws: dict | None = None) -> str:
+    """packed: pack(payload). ws: the workspace's copies of what this chart reads from the browser's storage, where they are newer
+    (chart.js LS)."""
+    v = _version(tuple((STATIC / n).stat().st_mtime_ns for n in CODE))
+    data = json.dumps(_clean(dict(pack=packed, compare=compare, tokens=tokens, title=title, height=height, ws=ws or {}, v=v, base=BASE, code=CODE)),
+                      allow_nan=False, default=_json_default)
     # A note, a symbol or a workspace's value can hold "</script>": inside the page's script it is written as an escape.
     data = data.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     root = (f":root{{--axis:{tokens['axis']};--ink:{tokens['ink']};--mono:{tokens['monoFont']};--sans:{tokens['font']};"
-            f"--panel:{tokens['panel']};--panel-edge:{tokens['panelEdge']};--accent:{tokens['accent']};--accent-ink:{tokens['accentInk']};"
+            f"--panel:{tokens['panel']};--panel-edge:{tokens['panelEdge']};--accent:{tokens['accent']};"
             f"--accent-fill:{tokens['accentFill']};--hover:{tokens['hover']};--menu-bg:{tokens['menuBg']};--bg:{tokens['bg']};"
-            f"--border:{tokens['border']};}}"
-            f" body{{background:{tokens['bg']};}}")
+            f"--border:{tokens['border']};--accent-ink:{tokens['accentInk']};}}"
+            f" body{{background:{tokens['bg']};margin:0}} .nochart{{position:fixed;inset:0;display:grid;place-content:center;font:13px var(--sans);color:var(--ink)}}")
     fonts = ("<link rel='preconnect' href='https://fonts.googleapis.com'><link rel='stylesheet' "
              "href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap' "
              "media='print' onload=\"this.media='all'\">")
-    return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Chart</title>{fonts}<style>{root}{css}</style></head><body>"
+    return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Chart</title>{fonts}<style>{root}</style></head><body>"
             f"<div id='frame'><div id='strip'></div><div id='body'><div id='rail'></div>"
             f"<div id='wrap'><div id='chart'></div></div></div></div>"
-            f"<script>{js}</script><script>window.ANUMAAN={data};</script><script>{app}</script></body></html>")
+            f"<script>window.ANUMAAN={data};</script><script>{BOOT}</script></body></html>")
 
 
 def _clean(o):

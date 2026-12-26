@@ -1641,7 +1641,7 @@ def build_engine(bars: tuple, inputs: tuple, _df):
 
 @st.cache_resource(ttl=600, show_spinner=False, max_entries=24)
 def build_drawing(bars: tuple, inputs: tuple, dark_: bool, dark_app_: bool, volume: bool, n_ib: int, _df, _e, _meta, _ib, mt: float, dec: int):
-    """(profile, table rows, the chart's payload) for these bars and this appearance. Read only."""
+    """(profile, table rows, the chart's payload as it is sent: C.pack) for these bars and this appearance. Read only."""
     inp_, sec, pal_ = P.Inputs(**dict(inputs)), D.TIMEFRAMES[bars[1]].sec, palette(dark_)
     vp_ = PR.build(_df, inp_, sec, mt, pal_, _ib, cone_on=inp_.cone)
     vp_["state"]["decimals"] = dec
@@ -1649,7 +1649,7 @@ def build_drawing(bars: tuple, inputs: tuple, dark_: bool, dark_app_: bool, volu
     rows_ = TB.rows(_e, float(_df.close.iloc[-1]), dec)
     for r in rows_:
         r["color"] = tones[r["tone"]]
-    return vp_, rows_, C.payload(_df, _e, vp_, _meta, pal_, dark_, C.tokens(dark_app_), sec, dec, 10.0 ** -dec, show_volume=volume, table_rows=rows_)
+    return vp_, rows_, C.pack(C.payload(_df, _e, vp_, _meta, pal_, dark_, C.tokens(dark_app_), sec, dec, 10.0 ** -dec, show_volume=volume, table_rows=rows_))
 
 
 def live_of(d_, m_: dict, sec: int) -> dict:
@@ -1887,13 +1887,13 @@ def compared(syms: list, own: str, index, tfk: str) -> tuple[list, dict]:
     return out, why
 
 
-def draw_chart(i: int, h: int, pl: dict, nm: str, tk: str, sym: str, tfk: str, ex: str, m_: dict, d_) -> None:
+def draw_chart(i: int, h: int, pl: str, cmp_: list, nm: str, tk: str, sym: str, tfk: str, ex: str, m_: dict, d_) -> None:
     """One chart in its frame. Everything here is the same whether the chart is the active one or not (the page's marker
     says which is: chart.js), so making a chart active does not load it again: its view, tool and replay stay."""
     t_ = dict(name=nm, tf=tfk, exchange=ex, watermark=f"{nm}, {tfk}", ticker=tk, symbol=sym, alerts=alerts_for(tk),
               pane=i if multi else None, sync=ss.sync, sess=ss.sess, live=live_of(d_, m_, D.TIMEFRAMES[tfk].sec),
               tz=m_.get("exchangeTimezoneName") or "UTC")
-    components.html(C.html(pl, tok, t_, height=h, ws=chart_ws(tk)), height=h, scrolling=False)
+    components.html(C.html(pl, cmp_, tok, t_, height=h, ws=chart_ws(tk)), height=h, scrolling=False)
 
 
 def other_chart(i: int, h: int) -> None:
@@ -1917,12 +1917,12 @@ def other_chart(i: int, h: int) -> None:
         pmt = D.mintick_of(pmeta, pdf)
         pdec = D.decimals_of(ptk, float(pdf.close.iloc[-1]))
         pl = build_drawing(pid, pkey, dark, dark_app, ss.volume, pinfo.get("bars_with_intrabars", 0), pdf, build_engine(pid, pkey, pdf), pmeta, pib, pmt, pdec)[2]
-        pl = {**pl, "compare": compared(ss.panes[i].get("c") or [], ptk, pdf.index, tfk)[0]}
+        cmp_ = compared(ss.panes[i].get("c") or [], ptk, pdf.index, tfk)[0]
     except Exception as exc:  # noqa: BLE001 - this chart says why; the others draw
         st.markdown(f'<div class="pane-err" style="height:{h}px"><b>{H.escape(pn)} · {tfk}</b><span>No chart: '
                     f'{H.escape(str(exc)[:140] or type(exc).__name__)}. Pick another symbol or interval for it under Layout.</span></div>', unsafe_allow_html=True)
         return
-    draw_chart(i, h, pl, pn, ptk, sym, tfk, pmeta.get("fullExchangeName") or pmeta.get("exchangeName") or pex or "", pmeta, pdf)
+    draw_chart(i, h, pl, cmp_, pn, ptk, sym, tfk, pmeta.get("fullExchangeName") or pmeta.get("exchangeName") or pex or "", pmeta, pdf)
 
 
 with left:
@@ -1932,9 +1932,8 @@ with left:
         if missing and ss.get("cmp_told") != (missing, ss.tf):
             notify(f"No {ss.tf} bars on Yahoo for {', '.join(missing)}: not drawn on this interval.", "warn")
         ss.cmp_told = (missing, ss.tf)
-        payload = {**payload, "compare": lines}
         if not multi:
-            draw_chart(0, CHART_H, payload, name, ticker, ss.symbol, ss.tf, ex_name or "", meta, df)
+            draw_chart(0, CHART_H, payload, lines, name, ticker, ss.symbol, ss.tf, ex_name or "", meta, df)
         else:
             # The grid: columns of one or two charts; a column of two splits the frame's height, less the gap between them.
             half = (CHART_H + 2 - GAP) // 2 - 2
@@ -1952,7 +1951,7 @@ with left:
                         h = CHART_H if len(idxs) == 1 else half
                         with st.container(key=f"pane{i}"):
                             if i == ss.active:
-                                draw_chart(i, h, payload, name, ticker, ss.symbol, ss.tf, ex_name or "", meta, df)
+                                draw_chart(i, h, payload, lines, name, ticker, ss.symbol, ss.tf, ex_name or "", meta, df)
                             else:
                                 other_chart(i, h)
 

@@ -696,3 +696,25 @@ html body [data-testid="stDialog"] [role="dialog"]:has(.board-dialog) { width: m
 [data-testid="stDialog"] [data-testid="stCaptionContainer"] p { color: var(--ink-secondary) !important; }
 /* a button that cannot be pressed yet looks it */
 html body [data-testid="stDialog"] button[data-testid^="stBaseButton"]:disabled { opacity: .4 !important; cursor: not-allowed; }
+
+/* The line to the server, when it is down (palette.js). Over the page's lower edge: nothing moves for it, and the price stays in view. */
+.an-line { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 999994; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px);
+  box-sizing: border-box; padding: 9px 14px; background: var(--surface-1); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop); font: 500 13px/1.4 var(--sans); }
+.an-line[hidden] { display: none; }
+.an-line b { font-weight: 600; white-space: nowrap; } .an-line span { color: var(--ink-secondary); font-weight: 400; } .an-line span:empty { display: none; }
+.an-line button { font: 500 12px var(--sans); color: var(--ink); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 4px 10px; cursor: pointer; }
+@media (max-width: 640px) { .an-line { left: 12px; right: 12px; bottom: calc(62px + env(safe-area-inset-bottom)); transform: none; flex-wrap: wrap; row-gap: 2px; } }
+
+/* A phone's bar: search, chart, watchlist, analysis (palette.js). Elsewhere the page shows them side by side. */
+.an-dock { display: none; }
+@media (max-width: 640px) {
+  .an-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 99990; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface-1);
+    border-top: 1px solid var(--line-strong); padding-bottom: env(safe-area-inset-bottom); }
+  .an-dock button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 52px; background: none; border: 0; padding: 0;
+    color: var(--ink-tertiary); font: 500 11px var(--sans); cursor: pointer; touch-action: manipulation; }
+  .an-dock button[aria-current] { color: var(--accent); }
+  .an-dock button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+  html body .stMain .block-container { padding-bottom: calc(64px + env(safe-area-inset-bottom)) !important; }
+  html body [data-testid="stToastContainer"] { bottom: calc(60px + env(safe-area-inset-bottom)) !important; }
+}

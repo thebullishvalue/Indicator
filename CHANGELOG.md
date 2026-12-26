@@ -12,6 +12,19 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.22.0] — 2026-12-26 — *The line people have*
+A sixth audit: a phone's slow line between the reader and the server, then no line at all, then a server that restarts. Principles and
+measurements are in [docs/VISION.md](docs/VISION.md).
+### Added
+- **A bar at the foot of a phone's screen**: Search, Chart, Watchlist, Analysis. A share tapped in the watchlist brings its chart into view.
+- A plain line when you are offline or the server is not answering. The page stays as it was and picks up by itself.
+### Changed
+- **On a slow line the next share takes 2 to 3 seconds, not 12**, and the first page half as long as it did. The chart's program is kept by the
+  browser, and its prices travel packed.
+- A chart costs the server a fifth less, and keeping one for reuse a tenth of the memory.
+### Fixed
+- When the server restarted, the page was covered by a message meant for a developer.
+
 ## [Terminal 1.21.0] — 2026-12-25 — *Trust*
 A fifth audit: the numbers worked out again with separate code, two tabs of one browser, five readers at once, hostile input, the keyboard alone.
 Measurements are in [docs/VISION.md](docs/VISION.md).

@@ -6,13 +6,15 @@ layout: the toolbar, the chart frame, the rail and the bottom panel.
 """
 from __future__ import annotations
 
+import functools
 import html
+import re
 from pathlib import Path
 
 import streamlit as st
 
 HERE = Path(__file__).parent
-VERSION = "1.21.0"
+VERSION = "1.22.0"
 PRODUCT = "Anumaan"
 
 LIGHT_TOKENS = """
@@ -198,8 +200,16 @@ def turn_guard() -> None:
     )
 
 
+@functools.lru_cache(maxsize=2)
+def _plain_css(files: tuple) -> str:
+    """The stylesheets without their comments and indents: these are for whoever edits them, and were 40% of what every visit was sent."""
+    css = "\n".join(Path(f).read_text(encoding="utf-8") for f, _ in files)
+    return re.sub(r"\n\s*", "\n", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
+
+
 def inject_css(theme: str = "dark") -> None:
-    css = (HERE / "theme.css").read_text(encoding="utf-8") + "\n" + (HERE / "terminal.css").read_text(encoding="utf-8")
+    files = (HERE / "theme.css", HERE / "terminal.css")
+    css = _plain_css(tuple((str(f), f.stat().st_mtime_ns) for f in files))
     if theme == "light":
         css += LIGHT_TOKENS
     st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
