@@ -467,10 +467,10 @@ def list_tokens() -> dict:
     """The colours the watchlist and the Board draw with, in the page's appearance: up and down are theme.css's --long and
     --short, as in the header and the tabs. The candles' brighter pair is under 4.5:1 as text on white."""
     if ss.appearance == "Slate":
-        return dict(ink="#E6EAF1", tertiary="#8B95A6", quaternary="#7A8496", line="rgba(255,255,255,0.13)", lineFaint="rgba(255,255,255,0.05)",
-                    up="#2CA36B", down="#DD5A5A", accent="#4C7DF0", active="rgba(76,125,240,0.10)", hover="#151920", bg="#0F1217")
-    return dict(ink="#141920", tertiary="#5E6979", quaternary="#646D7B", line="rgba(15,23,42,0.18)", lineFaint="rgba(15,23,42,0.06)",
-                up="#0F7A54", down="#C0392F", accent="#2B5FD9", active="rgba(43,95,217,0.07)", hover="#EEF1F5", bg="#FFFFFF")
+        return dict(ink="#E1E7F0", tertiary="#B0B9C6", quaternary="#B0B9C6", line="rgba(255,255,255,0.14)", lineFaint="rgba(255,255,255,0.07)",
+                    up="#5CDDBB", down="#F4A39C", accent="#9DBDF9", active="rgba(157,189,249,0.07)", hover="#262B32", bg="#1C2025")
+    return dict(ink="#141920", tertiary="#444E5B", quaternary="#444E5B", line="rgba(15,23,42,0.18)", lineFaint="rgba(15,23,42,0.08)",
+                up="#07594A", down="#8A1F3B", accent="#114C8C", active="rgba(17,76,140,0.07)", hover="#F3F5F8", bg="#FFFFFF")
 
 
 def known_as(tk: str) -> tuple[str, str]:
@@ -520,7 +520,7 @@ def board_dialog():
         lq, _, pc = q.get(tk, (None, None, None))
         r = BD.at_price(r, lq)
         rows.append(dict(r, open=s_, sym=n_, desc=d_, last=lq, d1=pc, dec=D.decimals_of(tk, lq), active=tk == here))
-    tone = dict(activeBg="#121824", warn="#D9A441") if ss.appearance == "Slate" else dict(activeBg="#EFF3FC", warn="#8A6414")
+    tone = dict(activeBg="#252B34", warn="#F0C766") if ss.appearance == "Slate" else dict(activeBg="#EFF3FC", warn="#664A00")
     got = K.board(rows, {**list_tokens(), **tone}, cap=560, key="board")
     c1, c2 = st.columns([4, 1], vertical_alignment="center")
     c1.caption("Read on daily bars with your Settings, by the same script as each one's own chart. A description of where things stand, "

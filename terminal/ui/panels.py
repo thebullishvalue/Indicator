@@ -91,15 +91,15 @@ def _fig(tok: dict, height: int) -> dict:
     # The hover is the family's: the panel's own surface, the data face, every series' name in full (Plotly cut
     # "Following exposure" to "Following ex..."), and the numbers formatted here in Python (see _bins).
     return dict(height=height, margin=dict(l=16, r=16, t=8, b=8), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                font=dict(family="JetBrains Mono, monospace", size=10, color=tok["axis"]), hovermode="x unified",
+                font=dict(family="JetBrains Mono, monospace", size=12, color=tok["axis"]), hovermode="x unified",
                 hoverlabel=dict(bgcolor=tok["bg"], bordercolor=tok["border"], align="left", namelength=-1,
-                                font=dict(family="JetBrains Mono, monospace", size=11, color=tok["ink"])),
+                                font=dict(family="JetBrains Mono, monospace", size=14, color=tok["ink"])),
                 # the legend's colour is named: Streamlit's Plotly template paints it from its own dark base, near-white
                 # (250, 250, 250) on Paper, over the layout's font. It stands on the figure's top edge (yref="container"),
                 # so Plotly keeps room above the plot for every row it wraps to. At y=1.08 of the plot, inside an 8px
                 # margin, it was clamped down over the plot: one row over its top on a desktop, three on a phone.
                 legend=dict(orientation="h", yref="container", y=1, yanchor="top", x=0, bgcolor="rgba(0,0,0,0)",
-                            font=dict(family="JetBrains Mono, monospace", size=10, color=tok["axis"])))
+                            font=dict(family="JetBrains Mono, monospace", size=12, color=tok["axis"])))
 
 
 def _edge(v: float) -> str:
@@ -169,8 +169,8 @@ def _chart(fig) -> None:
     _default_hover(fig)
     # Every axis names its own colours. Streamlit's Plotly template paints tick labels, axis titles and the zero line
     # from its static dark base, over the layout's font: on Paper the labels were a faint near-white and the zero line
-    # near-black. The axis tone is the page's (Paper #5E6979, Slate #8B95A6); the zero line is the panel's hairline.
-    tone = _TOK.get("axis", "#8B95A6")
+    # near-black. The axis tone is the page's (Paper #444E5B, Slate #B0B9C6); the zero line is the panel's hairline.
+    tone = _TOK.get("axis", "#B0B9C6")
     if fig.layout.hovermode in ("x unified", "y unified"):
         # A series' line in a unified hover reads "Name: value", as every member's: a template with no <extra> left
         # Plotly to print the name itself, as "Median here : −0.01R", a space before the colon.
@@ -199,7 +199,7 @@ _TOK: dict = {}
 
 
 def tok_axis() -> str:
-    return _TOK.get("axis", "#8B95A6")
+    return _TOK.get("axis", "#B0B9C6")
 
 
 def _earnings_note(idx, tf: str, earnings, H: int) -> str:
@@ -377,7 +377,7 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
                 q = sim.band()
                 x = np.arange(1, hz[-1] + 1)
                 fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.74, 0.26], vertical_spacing=0.06)
-                acc = "rgba(76,125,240,{a})"
+                acc = "rgba(157,189,249,{a})"
                 # R values as finished strings: Plotly's own %{y:.2f} signs a loss with a hyphen.
                 _r = lambda a: [_unsigned_zero(f"{v:.2f}".replace("-", "\u2212")) for v in np.asarray(a, dtype=float)]
                 fig.add_trace(go.Scatter(x=x, y=q[4], line=dict(width=0), hoverinfo="skip", showlegend=False), 1, 1)
@@ -396,7 +396,7 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
                                      hovertemplate="%{y:.0f}%"), 2, 1)
                 fig.update_layout(**_fig(_TOK, ticket_h - PANEL - PLOT_PAD), bargap=0.25)
                 fig.update_xaxes(gridcolor=_TOK["grid"], zeroline=False, title=None)
-                fig.update_xaxes(title=dict(text="bars after the fill", font=dict(size=10)), row=2, col=1)
+                fig.update_xaxes(title=dict(text="bars after the fill", font=dict(size=12)), row=2, col=1)
                 fig.update_yaxes(gridcolor=_TOK["grid"], zeroline=False, side="right", ticksuffix="R", row=1, col=1)
                 # nticks: on a phone the legend's rows come out of this fixed height, and four percent labels in the
                 # stopped pane's ~45px touched one another
@@ -434,12 +434,12 @@ def plan(e: dict, vp: dict, df: pd.DataFrame, decimals: int, currency: str, intr
                           "The dotted lines split risk into calm, normal and stressed thirds."):
             idx = df.index[-n:]
             fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.55, 0.45], vertical_spacing=0.08)
-            fig.add_trace(go.Scatter(x=idx, y=s["prk"][-n:], name="Risk rank", line=dict(color="rgba(215,154,60,0.95)", width=1),
-                                     fill="tozeroy", fillcolor="rgba(215,154,60,0.10)", hovertemplate="%{y:.0f} of 100"), 1, 1)
+            fig.add_trace(go.Scatter(x=idx, y=s["prk"][-n:], name="Risk rank", line=dict(color="rgba(240,199,102,0.95)", width=1),
+                                     fill="tozeroy", fillcolor="rgba(240,199,102,0.10)", hovertemplate="%{y:.0f} of 100"), 1, 1)
             for v in (100 / 3, 200 / 3):
                 fig.add_hline(y=v, line=dict(color=tok_axis(), width=1, dash="dot"), row=1, col=1)
-            fig.add_trace(go.Scatter(x=idx, y=100 * s["E"][-n:], name="Exposure", line=dict(color="rgba(76,125,240,0.9)", width=1, shape="hv"),
-                                     fill="tozeroy", fillcolor="rgba(76,125,240,0.10)", hovertemplate="%{y:.0f}%"), 2, 1)
+            fig.add_trace(go.Scatter(x=idx, y=100 * s["E"][-n:], name="Exposure", line=dict(color="rgba(157,189,249,0.9)", width=1, shape="hv"),
+                                     fill="tozeroy", fillcolor="rgba(157,189,249,0.10)", hovertemplate="%{y:.0f}%"), 2, 1)
             fig.update_layout(**_fig(_TOK, chart_h))
             fig.update_xaxes(gridcolor=_TOK["grid"], zeroline=False, hoverformat=_date_fmt(intraday))
             fig.update_yaxes(gridcolor=_TOK["grid"], zeroline=False, side="right", range=[0, 100], tickvals=[0, 33, 67, 100], row=1, col=1)
@@ -520,15 +520,15 @@ def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int, *, tf: str = "
             hist = df.close.iloc[-back:].to_numpy(float)
             fig = go.Figure()
             xs = [0] + hs
-            fig.add_trace(go.Scatter(x=xs + xs[::-1], y=[c] + ups + dns[::-1] + [c], fill="toself", fillcolor="rgba(76,125,240,0.10)",
+            fig.add_trace(go.Scatter(x=xs + xs[::-1], y=[c] + ups + dns[::-1] + [c], fill="toself", fillcolor="rgba(157,189,249,0.10)",
                                      line=dict(width=0), hoverinfo="skip", showlegend=False))
             tip = "%{customdata}<extra></extra>"
             cone = lambda side, vals: [f"Close · now<br>{_px(c, decimals)}"] + [
                 f"{side} · in {h} bars<br>{_px(v, decimals)} ({_signed_pct(v / c - 1)})" for h, v in zip(hs, vals)]
-            fig.add_trace(go.Scatter(x=xs, y=[c] + ups, mode="lines+markers", name="Cone", line=dict(color="rgba(76,125,240,0.85)", width=1),
+            fig.add_trace(go.Scatter(x=xs, y=[c] + ups, mode="lines+markers", name="Cone", line=dict(color="rgba(157,189,249,0.85)", width=1),
                                      marker=dict(size=5), customdata=cone("High", ups), hovertemplate=tip))
             fig.add_trace(go.Scatter(x=xs, y=[c] + dns, mode="lines+markers", name="Cone", showlegend=False,
-                                     line=dict(color="rgba(76,125,240,0.85)", width=1), marker=dict(size=5),
+                                     line=dict(color="rgba(157,189,249,0.85)", width=1), marker=dict(size=5),
                                      customdata=cone("Low", dns), hovertemplate=tip))
             days = df.index[-back:]
             fig.add_trace(go.Scatter(x=list(range(-back + 1, 1)), y=hist, name="Close", line=dict(color=tok["ink"], width=1.3),
@@ -539,9 +539,9 @@ def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int, *, tf: str = "
                 fig.add_trace(go.Scatter(x=[0, H], y=[px_] * 2, mode="lines", name=nm, line=dict(color=col, width=1, dash="dash"),
                                          customdata=[lab, lab], hovertemplate=tip))
             for h, u_ in zip(hs, ups):
-                fig.add_annotation(x=h, y=u_, text=f"{h}", showarrow=False, yshift=10, font=dict(size=9, color=tok["axis"]))
+                fig.add_annotation(x=h, y=u_, text=f"{h}", showarrow=False, yshift=10, font=dict(size=12, color=tok["axis"]))
             fig.update_layout(**dict(_fig(tok, fan_h), hovermode="closest"))
-            fig.update_xaxes(gridcolor=tok["grid"], zeroline=True, zerolinecolor=tok["grid"], title=dict(text="bars from now", font=dict(size=9)))
+            fig.update_xaxes(gridcolor=tok["grid"], zeroline=True, zerolinecolor=tok["grid"], title=dict(text="bars from now", font=dict(size=12)))
             fig.update_yaxes(gridcolor=tok["grid"], side="right", tickformat=",")
             _chart(fig)
     with right:
@@ -591,16 +591,16 @@ def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int, *, tf: str = "
             p_this = _bins(this, -6, 6, 0.5)[1] if len(this) else None
             tips = [f"{_edge(lo)} to {_edge(hi)}σ<br>" + (f"This state {pt:.1%} · " if p_this is not None else "") + f"Every state {pa:.1%}"
                     for (lo, hi), pa, pt in zip(rng, p_all, p_this if p_this is not None else p_all)]
-            fig.add_trace(go.Bar(x=xc, y=p_all, width=0.5, name=f"Every state · {len(allv):,}", marker=dict(color="rgba(139,149,166,0.35)", line=dict(width=0)),
+            fig.add_trace(go.Bar(x=xc, y=p_all, width=0.5, name=f"Every state · {len(allv):,}", marker=dict(color="rgba(176,185,198,0.35)", line=dict(width=0)),
                                  customdata=tips, hovertemplate="%{customdata}<extra></extra>"))
             if p_this is not None:
-                fig.add_trace(go.Bar(x=xc, y=p_this, width=0.5, name=f"This state · {len(this):,}", marker=dict(color="rgba(76,125,240,0.65)", line=dict(width=0)),
+                fig.add_trace(go.Bar(x=xc, y=p_this, width=0.5, name=f"This state · {len(this):,}", marker=dict(color="rgba(157,189,249,0.65)", line=dict(width=0)),
                                      customdata=tips, hovertemplate="%{customdata}<extra></extra>"))
-                fig.add_vline(x=float(np.mean(this)), line=dict(color="rgba(76,125,240,0.9)", width=1, dash="dot"))
+                fig.add_vline(x=float(np.mean(this)), line=dict(color="rgba(157,189,249,0.9)", width=1, dash="dot"))
             if len(allv):
                 fig.add_vline(x=float(np.mean(allv)), line=dict(color=tok["axis"], width=1, dash="dot"))
             fig.update_layout(**dict(_fig(tok, hist_h), barmode="overlay", hovermode="closest"))
-            fig.update_xaxes(gridcolor=tok["grid"], title=dict(text=f"next {H} bars, σ", font=dict(size=9)))
+            fig.update_xaxes(gridcolor=tok["grid"], title=dict(text=f"next {H} bars, σ", font=dict(size=12)))
             fig.update_yaxes(gridcolor=tok["grid"], tickformat=".0%")
             _chart(fig)
     with right:
@@ -739,11 +739,11 @@ def audit(e: dict, df: pd.DataFrame, tok: dict, *, intraday: bool = False) -> No
                           "forecasts were too wide; piled past ±1, too narrow."):
             xc, share, cnt, rng = _bins(np.clip(x, -3, 3), -3, 3, 0.125)
             lab = lambda lo, hi: (f"below {_edge(hi)}" if lo <= -3 else f"above {_edge(lo)}" if hi >= 3 else f"{_edge(lo)} to {_edge(hi)}")
-            fig = go.Figure(go.Bar(x=xc, y=share, width=0.125, marker=dict(color="rgba(139,149,166,0.45)", line=dict(width=0)),
+            fig = go.Figure(go.Bar(x=xc, y=share, width=0.125, marker=dict(color="rgba(176,185,198,0.45)", line=dict(width=0)),
                                    customdata=[f"{lab(lo, hi)} band widths<br>{p_:.1%} of surprises · {k:,}" for (lo, hi), p_, k in zip(rng, share, cnt)],
                                    hovertemplate="%{customdata}<extra></extra>"))
             for v in (-1, 1):
-                fig.add_vline(x=v, line=dict(color="rgba(215,154,60,0.9)", width=1, dash="dot"))
+                fig.add_vline(x=v, line=dict(color="rgba(240,199,102,0.9)", width=1, dash="dot"))
             fig.update_layout(**dict(_fig(tok, 300), hovermode="closest", showlegend=False))
             fig.update_xaxes(gridcolor=tok["grid"], tickvals=[-3, -2, -1, 0, 1, 2, 3])
             fig.update_yaxes(gridcolor=tok["grid"], tickformat=".0%", side="right")
@@ -767,8 +767,8 @@ def audit(e: dict, df: pd.DataFrame, tok: dict, *, intraday: bool = False) -> No
                                      customdata=said(lh), hovertemplate="%{customdata}"), 1, 1)
             fig.add_trace(go.Scatter(x=at, y=lf, name="Following exposure", line=dict(color=tok["ink"], width=1.5),
                                      customdata=said(lf), hovertemplate="%{customdata}"), 1, 1)
-            fig.add_trace(go.Scatter(x=at, y=thin(100 * s["E"]).round(1), name="Exposure", line=dict(color="rgba(76,125,240,0.85)", width=1, shape="hv"),
-                                     fill="tozeroy", fillcolor="rgba(76,125,240,0.10)", hovertemplate="%{y:.0f}%"), 2, 1)
+            fig.add_trace(go.Scatter(x=at, y=thin(100 * s["E"]).round(1), name="Exposure", line=dict(color="rgba(157,189,249,0.85)", width=1, shape="hv"),
+                                     fill="tozeroy", fillcolor="rgba(157,189,249,0.10)", hovertemplate="%{y:.0f}%"), 2, 1)
             fig.update_layout(**_fig(tok, 300))
             fig.update_xaxes(gridcolor=tok["grid"], zeroline=False, hoverformat=_date_fmt(_is_intraday(idx)))
             fig.update_yaxes(gridcolor=tok["grid"], zeroline=False, side="right", ticksuffix="%", row=1, col=1)
@@ -840,7 +840,7 @@ def events(e: dict, df: pd.DataFrame, intraday: bool, decimals: int, *, forming:
              "Against usual (σ)": _sg(r["edge"]), "Verdict": r["verdict"], "What it is": ALERT_TEXT[r["name"]]}
             for r in sorted(recs, key=lambda r: -1 if r["last"] is None else r["last"], reverse=True)]
     loud = sum(r["verdict"] == "stands out" for r in recs)
-    with K.panel("sigsum", "What followed each signal", context=f"latest first · the next {H} bars on this chart, against every bar's",
+    with K.panel("sigsum", "After each signal", context=f"latest first · the next {H} bars on this chart, against every bar's",
                  meta=f"{loud} of {len(recs)} stand{'s' if loud == 1 else ''} out",
                  help=f"None of these is a trade signal. For each: how often it fired, how many of those were at least {H} bars apart, how often the close was higher "
                       f"{H} bars after the next open, and the average move against the usual one. It stands out only at {EV.LOUD} standard errors: with twelve signals, "

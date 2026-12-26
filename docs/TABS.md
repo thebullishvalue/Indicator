@@ -60,7 +60,7 @@ in five would show one past two standard errors by luck, so the bar is 2.9.
 | Plan, Audit | The exposure shown on hourly bars with no caveat | Says it was made for daily and weekly bars |
 | Forecast | "Bars from now" only | The date each horizon ends |
 | Audit | Amber at 3 points off, whatever the sample; green for 0.63 against 0.62 | Starred or coloured only past chance |
-| Signals | A 300-row log that repeated its own sentences | What followed each signal, then the figure on each bar |
+| Signals | A 300-row log that repeated its own sentences | After each signal, then the figure on each bar |
 | Signals | Counted the bar still forming | Finished bars only |
 | Overview, Risk | Two definitions of one year | One |
 | Overview | An empty statistics panel on an index or a coin | Technicals at full width |

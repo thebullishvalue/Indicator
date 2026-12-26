@@ -66,7 +66,7 @@
   const chart = LW.createChart(el, {
     autoSize: true,
     layout: {
-      background: { type: 'solid', color: K.bg }, textColor: K.axis, fontFamily: K.font, fontSize: 11,
+      background: { type: 'solid', color: K.bg }, textColor: K.axis, fontFamily: K.font, fontSize: 12,
       attributionLogo: false,          // the licence's link to tradingview.com is in the page footer
       panes: { separatorColor: K.separator, separatorHoverColor: K.separatorHover, enableResize: true },
     },
@@ -220,7 +220,7 @@
       const px = style === 'left' ? this.XP(x) : this.X(x), py = this.Y(y);
       if (px === null || py === null) return;
       const ctx = this.ctx;
-      ctx.save(); ctx.font = `10px ${K.monoFont}`;
+      ctx.save(); ctx.font = `12px ${K.monoFont}`;
       const linesT = String(text).split('\n');
       const w = Math.max(...linesT.map(t => ctx.measureText(t).width)) + 8, lh = 12, hgt = lh * linesT.length + 3;
       let bx = px, by = (at ?? py) - hgt / 2;
@@ -316,7 +316,7 @@
           self.tags.forEach(g => {
             const x = self.c.timeScale().logicalToCoordinate(g.x), y = self.s.priceToCoordinate(g.y);
             if (x === null || y === null) return;
-            ctx.save(); ctx.font = `10px ${K.monoFont}`; ctx.fillStyle = g.color; ctx.textBaseline = 'middle';
+            ctx.save(); ctx.font = `12px ${K.monoFont}`; ctx.fillStyle = g.color; ctx.textBaseline = 'middle';
             const ls = g.text.split('\n'); ls.forEach((s, k) => ctx.fillText(s, x + 4, y + (k - (ls.length - 1) / 2) * 12)); ctx.restore();
           });
         }) }) }];
@@ -369,7 +369,7 @@
     const b = p.bars[i];
     if (!b) return;
     const ch = b.close - prevClose(i), pc = ch / prevClose(i) * 100;
-    const col = b.close >= b.open ? K.textUp : K.textDown;   // the candle's hue, deep enough to read at 11px in Paper
+    const col = b.close >= b.open ? K.textUp : K.textDown;   // a rise or a fall, in the theme's own green or red
     const v = (k, x) => `<span class="q q${k}"><span class="k">${k}</span><span class="v" style="color:${col}">${fmtPx(x)}</span></span>`;
     row1.innerHTML = `<span class="sym">${esc(title.name)}</span><span class="dot">·</span><span class="tf">${title.tf}</span>` +
       `<span class="dot">·</span><span class="ex">${esc(title.exchange)}</span>` +

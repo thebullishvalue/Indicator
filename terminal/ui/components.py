@@ -13,6 +13,12 @@ def _x(text: str) -> str:
     return H.escape(text).replace("σ", '<span class="nc">σ</span>')
 
 
+def _phrases(text: str) -> str:
+    """A " · " list as phrases that wrap between items, never inside one, each keeping its dot at its end."""
+    parts = str(text).split(" · ")
+    return " ".join(f'<span class="phrase">{_x(p)}{"&nbsp;·" if i < len(parts) - 1 else ""}</span>' for i, p in enumerate(parts))
+
+
 def chip(label: str, tone: str = "neutral") -> str:
     return f'<span class="chip chip-{H.escape(tone)}">{H.escape(label)}</span>'
 
@@ -28,18 +34,15 @@ def command_bar(*, name: str, description: str, price: float | None, change_pct:
         quote = (f'<div class="cb-quote"><span class="px">{price:,.{decimals}f}</span>'
                  f'<span class="chg {cls}">{arrow} {abs(chg):.2f}%</span></div>')
     slug = lambda k: "m-" + "".join(ch for ch in k.lower() if ch.isalnum())
-    meta_html = "".join(f'<div class="cb-meta {slug(k)}"><span class="k">{H.escape(k)}</span><span class="v">{H.escape(v)}</span></div>'
-                        for k, v in meta if v)
+    facts = "".join(f'<div class="cb-meta {slug(k)}"><span class="k">{H.escape(k)}</span><span class="v">{_phrases(v)}</span></div>'
+                    for k, v in meta if v)
     brand = '<div class="cb-brand"><span class="mark">ANU<span class="accent-ink">MAAN</span></span><span class="sub">अनुमान</span></div>'
-    # cb-state: a phone has no room for the state's own line; it sits by the name
-    state = f'<span class="cb-state {status[1]}">{H.escape(status[0].replace("Market ", ""))}</span>' if status else ""
-    # cb-top: on tablets and phones the mark and the market's state get their own line above the instrument (hidden on a
-    # desktop, where both sit in the one line).
+    state = f'<div class="cb-status">{chip(*status)}</div>' if status else ""
+    # Two bands (theme.css): the head says what this is, its value and the market's state; the facts are a row of cells.
     st.markdown(
-        f'<div class="command-bar"><div class="cb-top">{brand}{chip(*status) if status else ""}</div><div class="cb-left">'
-        f'{brand}'
-        f'<div class="cb-instrument"><span class="eyebrow">{H.escape(description)}</span><span class="sym">{H.escape(name)}{state}</span></div>'
-        f'{quote}</div><div class="cb-right">{meta_html}{chip(*status) if status else ""}</div></div>',
+        f'<div class="command-bar"><div class="cb-in"><div class="cb-head">{brand}'
+        f'<div class="cb-instrument"><span class="eyebrow">{H.escape(description)}</span><span class="sym">{_phrases(name)}</span></div>'
+        f'{quote}{state}</div>' + (f'<div class="cb-facts">{facts}</div>' if facts else "") + '</div></div>',
         unsafe_allow_html=True,
     )
 
@@ -64,7 +67,7 @@ def panel_header(title: str = "", *, context: str = "", meta: str = "", chip_: t
     if not (title or context or meta or chip_ or help):
         return
     left = (f'<span class="ph-title">{_x(title)}</span>' if title else "") + (
-        f'<span class="ph-context">{_x(context)}</span>' if context else "")
+        f'<span class="ph-context">{_phrases(context)}</span>' if context else "")
     right = (f"<span>{H.escape(meta)}</span>" if meta else "") + (chip(*chip_) if chip_ else "") + (
         f'<span class="ph-help" role="img" title="{H.escape(help)}" aria-label="{H.escape(help)}">'
         '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/>'

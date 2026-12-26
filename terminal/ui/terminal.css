@@ -88,8 +88,7 @@ html body .st-key-toolbar .st-key-tb_symbol [data-testid="stMarkdownContainer"]:
 .st-key-toolbar [data-testid="stButton"] button:hover p { color: var(--ink); }
 .st-key-toolbar [data-testid="stButton"] [data-testid="stIconMaterial"] { font-size: 16px; color: var(--ink-tertiary); margin-right: 2px; }
 
-/* the command bar's tablet/phone line (mark and market state) and the Symbol box's small-screen rows: hidden on a desktop */
-.command-bar .cb-top { display: none; }
+/* the Symbol box's small-screen rows: hidden on a desktop */
 @media (min-width: 1101px) { .st-key-workspace [data-testid="stLayoutWrapper"]:has(> .st-key-panel-details), .st-key-workspace .st-key-panel-details { display: none !important; } }
 
 /* the app's own controls (compare, layout, alerts, workspace, My list, refresh, settings): one track, drawn as the
@@ -128,8 +127,8 @@ html body .st-key-toolbar .st-key-tb_actions button p:empty { display: none; }
 .t-reading { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .t-reading > div { padding: 14px 16px 16px; border-left: 1px solid var(--line-faint); }
 .t-reading > div:first-child { border-left: none; }
-.t-reading .rk { display: block; margin-bottom: 7px; font: 600 9px/1.2 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-tertiary); }
-.t-reading p { margin: 0 !important; font: 400 13px/1.55 var(--sans) !important; color: var(--ink-secondary) !important; }
+.t-reading .rk { display: block; margin-bottom: 7px; font: 600 12px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-tertiary); }
+.t-reading p { margin: 0 !important; font: 400 14px/1.55 var(--sans) !important; color: var(--ink-secondary) !important; }
 .t-reading b { font-weight: 600; color: var(--ink); }
 @media (max-width: 1100px) {
   .t-reading { grid-auto-flow: row; grid-auto-columns: auto; }
@@ -159,9 +158,9 @@ html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px 
   color: var(--ink-secondary, var(--ink)); }
 .notice svg { flex: none; margin-top: 1px; }
 .notice b { color: var(--ink); font-weight: 600; }
-.notice-info  { background: color-mix(in srgb, var(--system) 8%, var(--surface-1)); }  .notice-info svg  { color: var(--system); }
-.notice-warn  { background: color-mix(in srgb, var(--caution) 8%, var(--surface-1)); } .notice-warn svg { color: var(--caution); }
-.notice-error { background: color-mix(in srgb, var(--short) 8%, var(--surface-1)); }    .notice-error svg { color: var(--short); }
+.notice-info  { background: color-mix(in srgb, var(--system) 7%, var(--surface-1)); }  .notice-info svg  { color: var(--system); }
+.notice-warn  { background: color-mix(in srgb, var(--caution) 7%, var(--surface-1)); } .notice-warn svg { color: var(--caution); }
+.notice-error { background: color-mix(in srgb, var(--short) 7%, var(--surface-1)); }    .notice-error svg { color: var(--short); }
 .st-key-nodata { gap: 12px !important; }
 
 /* ── Workspace: the chart and the rail ──────────────────────────────────── */
@@ -247,7 +246,7 @@ body:has(#an-pane[data-i="3"]) .st-key-chartgrid .st-key-pane3 {
 .t-table table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: var(--fs-xs); }
 .t-table { margin: 0 !important; }
 .t-table table { margin: 0 !important; border: none !important; }
-.t-table th { font-size: var(--fs-3xs); font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-quaternary);
+.t-table th { font-size: var(--fs-3xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-quaternary);
   text-align: right; height: 34px; box-sizing: border-box; padding: 0 12px; vertical-align: middle; background: var(--surface-1);
   border: none !important; border-bottom: 1px solid var(--line-strong) !important; white-space: nowrap; }
 .t-table td { text-align: right; height: 34px; box-sizing: border-box; padding: 0 12px; vertical-align: middle; color: var(--ink-secondary);
@@ -266,12 +265,8 @@ body:has(#an-pane[data-i="3"]) .st-key-chartgrid .st-key-pane3 {
 [class*="st-key-panel-"] [data-testid="stMarkdownContainer"]:has(> .t-table),
 [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(.t-table) { margin: 0 !important; padding: 0 !important; }
 
-/* every panel header: one line, 42px, the explanation behind an (i) */
-[data-testid="stMain"] [class*="st-key-panel-"] .panel-hdr { height: 42px; box-sizing: border-box; padding: 0 16px; align-items: center; flex-wrap: nowrap; }
-.panel-hdr .ph-left { display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; }
-.panel-hdr .ph-title { white-space: nowrap; flex: none; }
-.panel-hdr .ph-context { white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.panel-hdr .ph-right { display: flex; align-items: center; gap: 10px; flex: none; }
+/* every panel header is the family's (theme.css), 42px when it is one line; the explanation is behind an (i) */
+[data-testid="stMain"] [class*="st-key-panel-"] .panel-hdr { min-height: 42px; box-sizing: border-box; align-items: center; }
 .panel-hdr .ph-context, .panel-hdr .ph-right { color: var(--ink-tertiary); }        /* 4.5:1 on the header's ground */
 .panel-hdr .ph-help { display: inline-flex; color: var(--ink-quaternary); cursor: help; }
 .panel-hdr .ph-help:hover { color: var(--ink); }
@@ -308,7 +303,7 @@ body:has(#an-pane[data-i="3"]) .st-key-chartgrid .st-key-pane3 {
   .st-key-panel-ticket .kv .kv-v { white-space: normal; }
 }
 @media (max-width: 640px) { .st-key-sizeinputs [data-testid="stHorizontalBlock"] { grid-template-columns: 1fr 1fr; row-gap: 10px !important; } }
-.st-key-sizeinputs [data-testid="stWidgetLabel"] p { font-family: var(--mono); font-size: var(--fs-3xs); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-quaternary); }
+.st-key-sizeinputs [data-testid="stWidgetLabel"] p { font-family: var(--mono); font-size: var(--fs-3xs); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-quaternary); }
 .st-key-eventfilter [data-testid="stButtonGroup"] { background: transparent; border: none; padding: 0; flex-wrap: wrap; }
 .st-key-eventfilter [data-testid="stButtonGroup"] button { text-transform: none !important; letter-spacing: 0 !important; font-size: var(--fs-xs) !important;
   border: 1px solid var(--line) !important; }
@@ -362,23 +357,23 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
 .an-pal-top { display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px; height: 52px; flex: none; border-bottom: 1px solid var(--line); color: var(--ink-tertiary); }
 .an-pal-top input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font: 500 16px/1 var(--mono); }
 .an-pal-top input::placeholder { color: var(--ink-quaternary); font: 400 14px/1 var(--sans); }
-.an-pal-x { flex: none; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); color: var(--ink-tertiary); font: 500 11px/1 var(--mono); padding: 6px 8px; cursor: pointer; }
+.an-pal-x { flex: none; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); color: var(--ink-tertiary); font: 500 12px/1 var(--mono); padding: 6px 8px; cursor: pointer; }
 .an-pal-x::before { content: "Esc"; }
 @media (pointer: coarse) { .an-pal-x::before { content: "Close"; } }
 .an-pal-x:hover { color: var(--ink); }
 .an-pal-list { overflow-y: auto; padding: 6px; flex: 1; overscroll-behavior: contain; }
 .an-pal-row { display: grid; grid-template-columns: minmax(118px, auto) 1fr auto; align-items: center; gap: 14px; min-height: 38px; padding: 0 10px; border-radius: var(--r-md); cursor: pointer; }
 .an-pal-row.on { background: var(--accent-fill); }
-.an-pal-row .s { font: 600 13px/1.2 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.an-pal-row .d { font-size: 13px; color: var(--ink-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.an-pal-row .t { font: 500 10px/1 var(--mono); letter-spacing: 0.06em; color: var(--ink-tertiary); white-space: nowrap; }
-.an-pal-foot { display: flex; gap: 18px; padding: 9px 16px; border-top: 1px solid var(--line); font: 400 11px/1.4 var(--sans); color: var(--ink-tertiary); flex: none; }
-.an-pal kbd { font: 500 11px/1 var(--mono); padding: 3px 6px; margin-right: 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink-secondary); }
+.an-pal-row .s { font: 600 14px/1.2 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.an-pal-row .d { font-size: 14px; color: var(--ink-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.an-pal-row .t { font: 500 12px/1 var(--mono); letter-spacing: 0.06em; color: var(--ink-tertiary); white-space: nowrap; }
+.an-pal-foot { display: flex; gap: 18px; padding: 9px 16px; border-top: 1px solid var(--line); font: 400 12px/1.4 var(--sans); color: var(--ink-tertiary); flex: none; }
+.an-pal kbd { font: 500 12px/1 var(--mono); padding: 3px 6px; margin-right: 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink-secondary); }
 .an-keys .an-pal-card { max-width: 860px; }
-.an-keys-hdr { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); font-size: 15px; }
+.an-keys-hdr { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); font-size: 16px; }
 .an-keys-body { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; padding: 16px 20px 22px; overflow-y: auto; }
-.an-keys-body h4 { margin: 0 0 8px; padding: 0; font: 600 11px/1.4 var(--sans); color: var(--ink-tertiary); }
-.an-keys-body section > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; font-size: 13px; color: var(--ink-secondary); }
+.an-keys-body h4 { margin: 0 0 8px; padding: 0; font: 600 12px/1.4 var(--sans); color: var(--ink-tertiary); }
+.an-keys-body section > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; font-size: 14px; color: var(--ink-secondary); }
 .an-keys-body kbd { margin: 0; white-space: nowrap; }
 /* a click is answered at once, and nothing on the page moves: a line across the top until the new chart is in */
 .an-busy { position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 999995; overflow: hidden; background: var(--accent-fill); }
@@ -398,22 +393,17 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
    Desktop (above 1100px): chart and rail side by side, the rail exactly the chart's height.
    Tablet (1100px and below): the rail moves under the chart, its two panels side by side. The toolbar takes two
      ordered lines: search and intervals; then pane and volume on the left, settings and appearance on the right.
-   Phone (640px and below): one column. The command bar is the symbol on the left and the quote on the right. The
+   Phone (640px and below): one column. The command bar is the symbol and the market's state, the quote under them. The
      toolbar takes three lines: search with the settings icon; the intervals across the width; pane, volume and
      appearance spread across the width.
    The chart and the watchlist fill whatever height their frames are given. */
-/* The command bar keeps one line: what matters least gives way first - the currency, then the volume. */
+/* What matters least gives way first in the command bar's facts: the currency, then the volume. */
 @media (max-width: 1400px) { .command-bar .m-currency { display: none !important; } }
 @media (max-width: 1240px) { .command-bar .m-volume { display: none !important; } }
 @media (max-width: 1100px) {
 
-  /* command bar: one line, as on a desktop - the mark, the instrument, the quote, and the market's state at the right.
-     The details (exchange, last bar, as of...) move to the Symbol box under the chart. */
-  html body .command-bar { flex-wrap: nowrap !important; }
-  .command-bar .cb-left { flex-wrap: nowrap !important; min-width: 0; }
-  .command-bar .cb-left > .cb-brand { display: flex !important; }
-  .command-bar .cb-instrument .eyebrow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30vw; }
-  .command-bar .cb-right > .cb-meta { display: none !important; }
+  /* command bar: the head alone. The facts (exchange, last bar, as of...) move to the Symbol box under the chart. */
+  .command-bar .cb-facts { display: none; }
 
   /* the rail under the chart: its panels stacked at full width, as on a phone, so neither leaves a void beside the other */
   [data-testid="stMain"] .st-key-workspace [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(2):last-child) > [data-testid="stColumn"]:nth-child(1),
@@ -466,19 +456,6 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
   [data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"] .command-bar) { margin-bottom: -10px !important; }
   .st-key-workspace [data-testid="stHorizontalBlock"] { row-gap: 10px !important; }
   .st-key-workspace [data-testid="stColumn"] [data-testid="stVerticalBlock"]:not([class*="st-key-panel-"]):not(.st-key-chartframe) { gap: 10px !important; }
-
-  /* command bar, two lines: the mark and the market's state; the symbol on the left and the quote on the right */
-  html body .command-bar { flex-direction: column !important; align-items: stretch !important; gap: 0 !important; padding: 0 !important; }
-  .command-bar .cb-top { display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 8px 12px; border-bottom: 1px solid var(--line-faint); }
-  .command-bar .cb-top .cb-brand { display: flex !important; padding-right: 0; border-right: none; }
-  .command-bar .cb-left > .cb-brand { display: none !important; }
-  .command-bar .cb-left { justify-content: space-between; padding: 10px 12px 12px; gap: 12px !important; }
-  .command-bar .cb-right { display: none !important; }
-  .command-bar .cb-instrument { min-width: 0; }
-  .command-bar .cb-instrument .eyebrow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
-  .command-bar .cb-quote { flex-direction: column; align-items: flex-end !important; gap: 2px !important; border-left: none !important; padding-left: 0 !important; }
-  .command-bar .cb-quote .px { font-size: var(--fs-lg); }
 
   /* the Symbol box in one column */
   /* the Symbol box without its title, each fact's name over it: the tabs start that much sooner */
@@ -548,7 +525,7 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
   html body .st-key-toolbar .st-key-tb_actions [data-testid="stButton"] button { width: 100% !important; min-width: 0 !important; padding: 0 !important; }
 }
 /* The narrowest phones (an iPhone SE is 320px): the segments tighten so pane, volume and appearance keep one line */
-@media (max-width: 360px) {
+@media (max-width: 400px) {
   .st-key-toolbar [data-testid="stButtonGroup"] button { padding: 0 4px !important; }
   html body .st-key-toolbar [data-testid="stHorizontalBlock"] { column-gap: 6px !important; }
 }
@@ -655,21 +632,15 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
   .st-key-set_foot button { padding-left: 4px !important; padding-right: 4px !important; white-space: nowrap; }
 }
 
-/* a phone opens on the chart: the mark's line goes, the market's state sits by the name, the search shares its line with the actions */
+/* a phone opens on the chart: the bar is drawn in closer, and the search shares its line with the actions */
 @media (max-width: 640px) {
-  .command-bar .cb-top { display: none !important; }
-  .command-bar .cb-left { padding: 8px 12px 8px !important; }
+  .command-bar .cb-head > * { padding: 8px 12px; }
+  .command-bar .cb-head > .cb-quote { padding: 0 12px 8px; }
   html body .st-key-toolbar [data-testid="stHorizontalBlock"] { row-gap: 6px !important; column-gap: 6px !important; }
   html body .st-key-toolbar .st-key-tb_symbol > :last-child { display: none !important; }        /* the box itself opens the search */
   html body .st-key-toolbar .st-key-tb_symbol [data-testid="stTextInput"] input { padding-right: 8px !important; }
 }
 .st-key-nodata [data-testid="stElementContainer"] { margin-bottom: 12px !important; }
-.command-bar .cb-state { display: none; }
-@media (max-width: 640px) {
-  .command-bar .cb-state { display: inline-block; margin-left: 8px; font: 500 10px/1 var(--mono); color: var(--ink-tertiary); vertical-align: 2px; }
-  .command-bar .cb-state::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 5px; }
-  .command-bar .cb-state.success { color: var(--long); }
-}
 @media (max-width: 640px) {
   html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(1) { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
   html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(6) { flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; }
@@ -700,7 +671,7 @@ html body [data-testid="stDialog"] button[data-testid^="stBaseButton"]:disabled 
 /* The line to the server, when it is down (palette.js). Over the page's lower edge: nothing moves for it, and the price stays in view. */
 .an-line { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 999994; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px);
   box-sizing: border-box; padding: 9px 14px; background: var(--surface-1); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-md);
-  box-shadow: var(--shadow-pop); font: 500 13px/1.4 var(--sans); }
+  box-shadow: var(--shadow-pop); font: 500 14px/1.4 var(--sans); }
 .an-line[hidden] { display: none; }
 .an-line b { font-weight: 600; white-space: nowrap; } .an-line span { color: var(--ink-secondary); font-weight: 400; } .an-line span:empty { display: none; }
 .an-line button { font: 500 12px var(--sans); color: var(--ink); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 4px 10px; cursor: pointer; }
@@ -712,9 +683,25 @@ html body [data-testid="stDialog"] button[data-testid^="stBaseButton"]:disabled 
   .an-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 99990; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface-1);
     border-top: 1px solid var(--line-strong); padding-bottom: env(safe-area-inset-bottom); }
   .an-dock button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 52px; background: none; border: 0; padding: 0;
-    color: var(--ink-tertiary); font: 500 11px var(--sans); cursor: pointer; touch-action: manipulation; }
+    color: var(--ink-tertiary); font: 500 12px var(--sans); cursor: pointer; touch-action: manipulation; }
   .an-dock button[aria-current] { color: var(--accent); }
   .an-dock button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
   html body .stMain .block-container { padding-bottom: calc(64px + env(safe-area-inset-bottom)) !important; }
   html body [data-testid="stToastContainer"] { bottom: calc(60px + env(safe-area-inset-bottom)) !important; }
+}
+/* a tablet held upright: Settings keeps its icon and gives up its word, so Paper and Slate stay on the controls' line */
+@media (min-width: 641px) and (max-width: 880px) {
+  html body .st-key-toolbar .st-key-tb_settings button [data-testid="stMarkdownContainer"] { display: none !important; }
+  html body .st-key-toolbar .st-key-tb_actions, html body .st-key-toolbar .st-key-tb_actions [data-testid="stHorizontalBlock"] { gap: 2px !important; }
+  html body .st-key-toolbar .st-key-tb_actions button { padding: 0 7px !important; }
+}
+/* the narrowest phones: the Watchlist's note was cut beside its title */
+@media (max-width: 350px) { .st-key-panel-watch .panel-hdr .ph-right { display: none; } }
+/* the narrowest phones: beside seven controls the symbol had 20px. It shares its line with Paper and Slate, and they take the next */
+@media (max-width: 340px) {
+  html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(1) { order: 0 !important; }
+  html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(7) { order: 1 !important; }
+  html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(6) { order: 2 !important; flex: 0 0 100% !important; width: 100% !important; }
+  html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:is(:nth-child(2), :nth-child(3), :nth-child(4)) { order: 3; }
+  html body .st-key-toolbar .st-key-tb_actions { width: 100% !important; justify-content: space-between !important; }
 }

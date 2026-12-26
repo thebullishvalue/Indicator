@@ -14,7 +14,7 @@ from pathlib import Path
 import streamlit as st
 
 HERE = Path(__file__).parent
-VERSION = "1.22.0"
+VERSION = "1.23.0"
 PRODUCT = "Anumaan"
 
 LIGHT_TOKENS = """
@@ -27,46 +27,44 @@ LIGHT_TOKENS = """
 
     /* Paper — the reporting/print theme. Not "dark inverted": a near-white
        ground reflects far more light than a graphite one, so the semantic
-       hues are DEEPENED rather than reused (a #2CA36B that clears 5.9:1 on
-       graphite manages 2.6:1 on white and would be illegible). Every value
-       below clears WCAG AA on both --surface-1 and --surface-2. */
-    --bg:            #F4F6F8;
+       hues are DEEPENED rather than reused. Every value below clears 7:1 on the
+       white of a card and on the canvas, where the ratios are given. The canvas
+       is grey enough to show a card's edge and no greyer: brightness is what makes
+       this the easier theme to read. Red is crimson, which keeps it from amber. */
+    --bg:            #EBEEF1;
     --surface-1:     #FFFFFF;
     --well:          var(--surface-1);   /* a field's fill: white (theme.css, ONE INPUT SET) */
-    --surface-2:     #EEF1F5;
+    --surface-2:     #F3F5F8;
     --surface-3:     #E2E7EE;
 
-    --ink:           #141920;   /* 17.7:1 on white */
-    --ink-secondary: #3D4756;   /*  9.4:1 */
-    --ink-tertiary:  #5E6979;   /*  5.6:1 */
-    --ink-quaternary:#646D7B;   /*  4.6:1 */
-    --spike: rgba(90, 100, 114, 0.45);
+    --ink:           #141920;   /* 15.2:1 */
+    --ink-secondary: #2C3643;   /* 10.5:1 */
+    --ink-tertiary:  #444E5B;   /*  7.3:1 */
+    --spike: rgba(68, 78, 91, 0.45);
 
-    --accent:        #2B5FD9; --accent-solid: #2B5FD9; --accent-ink: #2B5FD9;   /* 5.6:1 */
-    --long:          #0F7A54;   /* 5.3:1 */
-    --short:         #C0392F;   /* 5.4:1 */
-    --caution:       #96660F;   /* 5.0:1 */
-    --system:        #15708C;   /* 5.6:1 */
-    --neutral:       #5A6472;   /* 6.0:1 */
+    --accent:        #114C8C; --accent-solid: #114C8C; --accent-ink: #114C8C;   /* 7.4:1 */
+    --long:          #07594A;   /* 7.1:1 */
+    --short:         #8A1F3B;   /* 7.7:1 */
+    --caution:       #664A00;   /* 7.1:1 */
 
-    --accent-fill:   rgba(43, 95, 217, 0.07);
-    --long-fill:     rgba(15, 122, 84, 0.08);
-    --short-fill:    rgba(192, 57, 47, 0.07);
-    --caution-fill:  rgba(150, 102, 15, 0.08);
-    --system-fill:   rgba(21, 112, 140, 0.07);
-    --accent-edge:   rgba(43, 95, 217, 0.32);
-    --long-edge:     rgba(15, 122, 84, 0.32);
-    --short-edge:    rgba(192, 57, 47, 0.30);
-    --caution-edge:  rgba(150, 102, 15, 0.30);
-    --system-edge:   rgba(21, 112, 140, 0.28);
+    --accent-fill:  rgba(17, 76, 140, 0.07);
+    --long-fill:    rgba(7, 89, 74, 0.07);
+    --short-fill:   rgba(138, 31, 59, 0.07);
+    --caution-fill: rgba(102, 74, 0, 0.07);
+    --system-fill:  rgba(17, 76, 140, 0.07);
+    --accent-edge:  rgba(17, 76, 140, 0.32);
+    --long-edge:    rgba(7, 89, 74, 0.32);
+    --short-edge:   rgba(138, 31, 59, 0.32);
+    --caution-edge: rgba(102, 74, 0, 0.32);
+    --system-edge:  rgba(17, 76, 140, 0.32);
 
-    --line:          rgba(15, 23, 42, 0.10);
-    --line-strong:   rgba(15, 23, 42, 0.18);
-    --line-faint:    rgba(15, 23, 42, 0.05);
+    --line:          rgba(15, 23, 42, 0.18);
+    --line-strong:   rgba(15, 23, 42, 0.28);
+    --line-faint:    rgba(15, 23, 42, 0.08);
 
-    --violet:        #6A4BC0;   /* 6.2:1 */
-    --violet-fill:   rgba(106, 75, 192, 0.07);
-    --violet-edge:   rgba(106, 75, 192, 0.30);
+    --violet:        #4F35A0;   /* 7.7:1 */
+    --violet-fill:   rgba(79, 53, 160, 0.07);
+    --violet-edge:   rgba(79, 53, 160, 0.32);
 
     --shadow-sm:     0 1px 2px rgba(15, 23, 42, 0.06);
     --shadow-pop:    0 10px 24px rgba(15, 23, 42, 0.12);
@@ -75,12 +73,12 @@ LIGHT_TOKENS = """
    button's hover needs a DARKER accent (the dark theme's is lighter), and
    the sidebar rail reads better as the tinted surface with the content
    area white — the reverse of the dark theme's arrangement. */
-[data-testid="stBaseButton-primary"]:hover { background: #244EB4 !important; border-color: #244EB4 !important; }
+[data-testid="stBaseButton-primary"]:hover { background: #0D3D72 !important; border-color: #0D3D72 !important; }
 [data-testid="stSidebar"] { background: var(--surface-2); }
 
 /* ── Reclaiming Streamlit's own natives ──────────────────────────────────
    THIS is why Paper mode looked half-broken. `.streamlit/config.toml` pins
-   Streamlit to `base = "dark"` with `textColor = #E6EAF1`, and that is a
+   Streamlit to `base = "dark"` with `textColor = #E1E7F0`, and that is a
    STATIC config — it cannot follow a runtime theme switch. So on Paper the
    token swap repaints every surface white while Streamlit keeps colouring
    its own internals near-white: the navigation labels, button faces, input

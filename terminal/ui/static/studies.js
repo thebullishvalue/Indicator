@@ -177,7 +177,7 @@
       const a = s._v[pl.k], v = a ? a[i] : null;
       const dec = d.over ? p.decimals : (d.vol ? 0 : 2);
       const txt = d.vol && v !== null ? A.fmtVol(Math.abs(v)).replace(/^/, v < 0 ? '−' : '') : (d.over ? A.fmtPx(v) : fmt(v, dec));
-      return `<span class="v" style="color:${pl.color || (v >= 0 ? '#089981' : '#F23645')}">${v === null || v === undefined ? '∅' : txt}</span>`;
+      return `<span class="v" style="color:${pl.color || (v >= 0 ? K.textUp : K.textDown)}">${v === null || v === undefined ? '∅' : txt}</span>`;
     }).join('');
   }
   const BTN = {
@@ -358,7 +358,7 @@
     ctx.drawImage(cv, 0, head * r);
     const li = A.lastIndex(), b = p.bars[li], prev = li ? p.bars[li - 1].close : b.open, ch = b.close - prev;      // in replay, the replay bar
     ctx.scale(r, r);
-    ctx.font = `600 13px ${K.font}`; ctx.fillStyle = K.ink; ctx.textBaseline = 'middle';
+    ctx.font = `600 14px ${K.font}`; ctx.fillStyle = K.ink; ctx.textBaseline = 'middle';
     const t1 = `${A.title.name} · ${A.title.tf} · ${A.title.exchange} · ${dayOf(T[li])}${li < N - 1 ? ' · replay' : ''}`;
     ctx.fillText(t1, 12, head / 2);
     let x = 12 + ctx.measureText(t1).width + 14;
@@ -412,7 +412,7 @@
       const elx = legBox0.querySelector(`.cval[data-c="${CSS.escape(c.name)}"]`);
       if (!elx) return;
       const v = c.c[k], b0 = c.c[c.k];
-      elx.innerHTML = v === null || !b0 ? '∅' : `<span style="color:${c.color}">${A.fmtPx(v)}</span> <span class="v" style="color:${v >= b0 ? '#089981' : '#F23645'}">${A.signed((v / b0 - 1) * 100, x => x.toFixed(2))}%</span>` +
+      elx.innerHTML = v === null || !b0 ? '∅' : `<span style="color:${c.color}">${A.fmtPx(v)}</span> <span class="v" style="color:${v >= b0 ? K.textUp : K.textDown}">${A.signed((v / b0 - 1) * 100, x => x.toFixed(2))}%</span>` +
         ` <span class="muted">vs ${A.esc(A.title.name)} ${A.signed((C[k] / C[c.k] - 1) * 100, x => x.toFixed(2))}%</span>`;
     });
   }

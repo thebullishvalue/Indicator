@@ -175,9 +175,9 @@ def financials(stm: dict | None, state: str, fund: dict, currency: str, tok: dic
             xs = lab[::-1]
             # three steps of one hue, darkest the bottom line: red and green read as loss and gain in the family, and a
             # year's profit drawn red read as a loss (a loss is the bar below zero, whatever its colour)
-            for nm, s_, col in (("Revenue", rev, "rgba(139,149,166,0.45)"),
-                                ("Net interest income", nii, "rgba(76,125,240,0.45)") if bank else ("Operating income", op, "rgba(76,125,240,0.45)"),
-                                ("Net income", ni, "rgba(76,125,240,0.9)")):
+            for nm, s_, col in (("Revenue", rev, "rgba(176,185,198,0.45)"),
+                                ("Net interest income", nii, "rgba(157,189,249,0.45)") if bank else ("Operating income", op, "rgba(157,189,249,0.45)"),
+                                ("Net income", ni, "rgba(157,189,249,0.9)")):
                 v = s_.tolist()[::-1]
                 fig.add_trace(go.Bar(x=xs, y=v, name=nm, marker_color=col, customdata=[f"{nm} · {x}<br>{money(y)}" for x, y in zip(xs, v)],
                                      hovertemplate="%{customdata}<extra></extra>"))
@@ -300,7 +300,7 @@ def risk(daily: pd.DataFrame, bench: pd.DataFrame | None, bench_name: str, other
             dens, edges = np.histogram(x, bins=60, density=True)
             cnt, _ = np.histogram(x, bins=edges)
             _e = lambda v: _sg(v, ".2f") + "%"
-            fig = go.Figure(go.Bar(x=(edges[:-1] + edges[1:]) / 2, y=dens, width=np.diff(edges), marker_color="rgba(76,125,240,0.55)",
+            fig = go.Figure(go.Bar(x=(edges[:-1] + edges[1:]) / 2, y=dens, width=np.diff(edges), marker_color="rgba(157,189,249,0.55)",
                                    customdata=[f"{_e(a)} to {_e(b)}<br>{k:,} day{'s' if k != 1 else ''}" for a, b, k in zip(edges[:-1], edges[1:], cnt)],
                                    hovertemplate="%{customdata}<extra></extra>", showlegend=False))
             mu, sd = float(np.mean(x)), float(np.std(x))
@@ -321,7 +321,7 @@ def risk(daily: pd.DataFrame, bench: pd.DataFrame | None, bench_name: str, other
             v20 = (r.rolling(20).std() * ann).iloc[-int(3 * bpy):]
             v60 = (r.rolling(60).std() * ann).iloc[-int(3 * bpy):]
             fig = go.Figure()
-            for nm, s_, col, w in (("20 bars", v20, "rgba(76,125,240,0.9)", 1.2), ("60 bars", v60, tok["ink"], 1.4)):
+            for nm, s_, col, w in (("20 bars", v20, "rgba(157,189,249,0.9)", 1.2), ("60 bars", v60, tok["ink"], 1.4)):
                 fig.add_trace(go.Scatter(x=s_.index, y=100 * s_.values, name=nm, line=dict(color=col, width=w),
                                          customdata=[f"{nm} · {d:%d %b %Y}<br>{_pc(v)}" for d, v in s_.items()], hovertemplate="%{customdata}<extra></extra>"))
             med = float(v60.median()) * 100 if v60.notna().any() else None
@@ -394,7 +394,7 @@ def _seasonality(c: pd.Series, tok: dict) -> None:
                 return f'<td class="{cls}">·</td>'
             share = min(abs(v) / lim, 1.0)
             col = "var(--long)" if v > 0 else "var(--short)"
-            fill = f"color-mix(in srgb, {col} {round(6 + 50 * share)}%, transparent)"
+            fill = f"color-mix(in srgb, {col} {round(5 + 20 * share)}%, transparent)"
             txt = "0.0" if abs(100 * v) < 0.05 else f"{100 * v:+.1f}".replace("-", "−")
             return f'<td class="{cls}" style="background:{fill}" title="{100 * v:+.2f}%">{txt}</td>'
         head = '<th class="l">Year</th>' + "".join(f"<th>{m_}</th>" for m_ in MONTHS)

@@ -306,19 +306,19 @@ def _json_default(o):
 def tokens(dark: bool) -> dict:
     """The chart's colours: the design system's Graphite / Paper surfaces, with TradingView's candle colours."""
     if dark:
-        return dict(bg="#0F1217", grid="rgba(255,255,255,0.045)", axis="#8B95A6", ink="#E6EAF1", border="rgba(255,255,255,0.08)",
-                    crosshair="#7A8496", crosshairLabel="#2A303B", separator="#232833", separatorHover="rgba(76,125,240,0.25)",
+        return dict(bg="#1C2025", grid="rgba(255,255,255,0.045)", axis="#B0B9C6", ink="#E1E7F0", border="rgba(255,255,255,0.14)",
+                    crosshair="#B0B9C6", crosshairLabel="#30363E", separator="#30363E", separatorHover="rgba(157,189,249,0.25)",
                     candle_up="#089981", candle_down="#F23645", candleUp="#089981", candleDown="#F23645",
-                    textUp="#089981", textDown="#F23645",
-                    vol_up="rgba(8,153,129,0.45)", vol_down="rgba(242,54,69,0.45)", watermark="rgba(230,234,241,0.045)",
-                    panel="rgba(13,18,21,0.92)", panelEdge="rgba(255,255,255,0.10)",
-                    accent="#4C7DF0", accentInk="#7199F6", accentFill="rgba(76,125,240,0.14)", hover="rgba(255,255,255,0.06)", menuBg="#161A21",
+                    textUp="#5CDDBB", textDown="#F4A39C",
+                    vol_up="rgba(8,153,129,0.45)", vol_down="rgba(242,54,69,0.45)", watermark="rgba(225,231,240,0.045)",
+                    panel="rgba(28,32,37,0.94)", panelEdge="rgba(255,255,255,0.24)",
+                    accent="#9DBDF9", accentInk="#9DBDF9", accentFill="rgba(157,189,249,0.08)", hover="rgba(255,255,255,0.06)", menuBg="#262B32",
                     font="Inter, -apple-system, 'Segoe UI', system-ui, sans-serif", monoFont="'JetBrains Mono', ui-monospace, Menlo, monospace")
-    return dict(bg="#FFFFFF", grid="rgba(15,23,42,0.055)", axis="#5E6979", ink="#141920", border="rgba(15,23,42,0.12)",
-                crosshair="#646D7B", crosshairLabel="#3D4756", separator="#DCE1E8", separatorHover="rgba(43,95,217,0.25)",
+    return dict(bg="#FFFFFF", grid="rgba(15,23,42,0.055)", axis="#444E5B", ink="#141920", border="rgba(15,23,42,0.18)",
+                crosshair="#444E5B", crosshairLabel="#2C3643", separator="#DCE1E8", separatorHover="rgba(17,76,140,0.25)",
                 candle_up="#089981", candle_down="#F23645", candleUp="#089981", candleDown="#F23645",
-                textUp="#0F7A54", textDown="#C0392F",
+                textUp="#07594A", textDown="#8A1F3B",
                 vol_up="rgba(8,153,129,0.40)", vol_down="rgba(242,54,69,0.40)", watermark="rgba(20,25,32,0.05)",
                 panel="rgba(255,255,255,0.94)", panelEdge="rgba(15,23,42,0.12)",
-                accent="#2B5FD9", accentInk="#2B5FD9", accentFill="rgba(43,95,217,0.10)", hover="rgba(15,23,42,0.05)", menuBg="#FFFFFF",
+                accent="#114C8C", accentInk="#114C8C", accentFill="rgba(17,76,140,0.10)", hover="rgba(15,23,42,0.05)", menuBg="#FFFFFF",
                 font="Inter, -apple-system, 'Segoe UI', system-ui, sans-serif", monoFont="'JetBrains Mono', ui-monospace, Menlo, monospace")

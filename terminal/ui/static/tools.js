@@ -41,7 +41,7 @@
   let items = [];
   items = A.LS.json(KEY, []); if (!Array.isArray(items)) items = [];
   // the ink swatch is a name, not a colour: near-black on Paper, near-white on Slate. Drawings kept before 1.13 hold the hex.
-  items.forEach(d => { if (d && (d.color === '#141920' || d.color === '#E6EAF1')) d.color = 'ink'; });
+  items.forEach(d => { if (d && (d.color === '#141920' || d.color === '#E1E7F0')) d.color = 'ink'; });
   let tool = 'cursor', sel = null, draft = null, measure = null;
   let magnet = A.LS.get('anumaan.magnet') === '1';
   // Undo, redo and Hide outlive a redraw of the chart (a theme, a toggle, new bars), for this browser tab and symbol.
@@ -156,7 +156,7 @@
   const fmt = (x) => A.fmtPx(x);
   function tag(ctx, x, y, text, fg, bg, align = 'center') {
     ctx.save();
-    ctx.font = `500 11px ${K.font}`;
+    ctx.font = `500 12px ${K.font}`;
     const ls = text.split('\n'), w = Math.max(...ls.map(s => ctx.measureText(s).width)) + 12, h = ls.length * 15 + 6;
     let bx = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
     const by = y - h / 2;
@@ -196,7 +196,7 @@
         }
         g.levels.forEach(o => {
           ctx.strokeStyle = o.c; line([o.x1, o.y, o.x2, o.y]);
-          ctx.fillStyle = o.c; ctx.font = `10px ${K.monoFont}`; ctx.textBaseline = 'bottom'; ctx.textAlign = 'right';
+          ctx.fillStyle = o.c; ctx.font = `12px ${K.monoFont}`; ctx.textBaseline = 'bottom'; ctx.textAlign = 'right';
           ctx.fillText(`${o.lv} (${fmt(o.price)})`, o.x1 - 4, o.y + 5);
         });
         ctx.strokeStyle = K.axis; line([g.handles[0].x, g.handles[0].y, g.handles[1].x, g.handles[1].y], [3, 3]);

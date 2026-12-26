@@ -12,6 +12,28 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.23.0] — 2026-12-27 — *Clear Sight*
+### Changed
+- **Easier to read, in both appearances.** Text stands at 7:1 or more against what it sits on (it was 4.5:1).
+  Nothing is set under 12px: labels are 12, figures and tables 14, explanations 16. Pages are a little longer
+  for it.
+- **Cards you can see the edge of.** They stand clearly off the page in Slate and in Paper.
+- **Four colours that mean something:** green up, red down, amber caution, blue for the app itself. A
+  direction is never colour alone: the figure carries its sign or arrow as well.
+- **The header is in order at every width.** What it is, its value and its status stand in one band, the facts
+  in a row of cells under it. On a wide desk all of it is one line. The parts used to drop wherever the room
+  ran out.
+- Rises and falls are written in the page's own green and red. The candles keep TradingView's.
+- **The family skill** has these rules, and a check for each fault found by eye.
+
+### Fixed
+- On an upright tablet Paper and Slate stay on the controls' line, and on phones too; they had dropped to a
+  line of their own.
+- On the narrowest phones the symbol box had 20px. It now shares its line with Paper and Slate.
+- Seasonality's figures read at every depth of colour.
+
+---
+
 ## [Terminal 1.22.0] — 2026-12-26 — *The line people have*
 A sixth audit: a phone's slow line between the reader and the server, then no line at all, then a server that restarts. Principles and
 measurements are in [docs/VISION.md](docs/VISION.md).
