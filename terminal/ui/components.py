@@ -13,6 +13,11 @@ def _x(text: str) -> str:
     return H.escape(text).replace("σ", '<span class="nc">σ</span>')
 
 
+def _glue(html: str) -> str:
+    """Running text that breaks after a dot, never before it."""
+    return html.replace(" · ", "\u00a0· ")
+
+
 def _phrases(text: str) -> str:
     """A " · " list as phrases that wrap between items, never inside one, each keeping its dot at its end."""
     parts = str(text).split(" · ")
@@ -91,7 +96,7 @@ def metric_card(label: str, value: str, subtext: str = "", tone: str = "neutral"
     tip = (f'<div class="metric-tooltip" data-tooltip="{H.escape(tooltip)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" '
            f'stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>'
            f'<line x1="12" y1="17" x2="12.01" y2="17"/></svg><span class="metric-tooltip-text">{H.escape(tooltip)}</span></div>') if tooltip else ""
-    sub = f'<div class="sub-metric">{H.escape(subtext)}</div>' if subtext else ""
+    sub = f'<div class="sub-metric">{_glue(H.escape(subtext))}</div>' if subtext else ""
     st.markdown(f'<div class="metric-card {H.escape(tone)}"><span class="label">{H.escape(label)}</span><h2>{H.escape(value)}</h2>{sub}{tip}</div>',
                 unsafe_allow_html=True)
 

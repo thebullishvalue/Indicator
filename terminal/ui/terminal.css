@@ -255,6 +255,9 @@ body:has(#an-pane[data-i="3"]) .st-key-chartgrid .st-key-pane3 {
 .t-table th:first-child, .t-table td:first-child { padding-left: 16px; }
 .t-table th:last-child, .t-table td:last-child { padding-right: 16px; }
 .t-table th.l, .t-table td.l { text-align: left; }
+@media (max-width: 640px) { .t-table table { height: auto !important; } }   /* panels are stacked: no neighbour to meet */
+/* A sentence in the last column wraps: on one line it ran out of the panel at a laptop's width. */
+.st-key-panel-sigsum .t-table td:last-child { white-space: normal; min-width: 250px; line-height: 1.45; padding-block: 6px; }
 .t-table tr.mark td { background: var(--accent-fill); color: var(--ink); }
 .t-table tr.mark td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 .t-table tbody tr:hover td { background: var(--surface-2); }
@@ -305,6 +308,8 @@ body:has(#an-pane[data-i="3"]) .st-key-chartgrid .st-key-pane3 {
 @media (max-width: 640px) { .st-key-sizeinputs [data-testid="stHorizontalBlock"] { grid-template-columns: 1fr 1fr; row-gap: 10px !important; } }
 .st-key-sizeinputs [data-testid="stWidgetLabel"] p { font-family: var(--mono); font-size: var(--fs-3xs); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-quaternary); }
 .st-key-eventfilter [data-testid="stButtonGroup"] { background: transparent; border: none; padding: 0; flex-wrap: wrap; }
+.st-key-eventfilter [data-testid="stButtonGroup"] > div { flex-wrap: wrap !important; gap: 6px !important; }          /* whole words on a phone, on two rows */
+.st-key-eventfilter [data-testid="stButtonGroup"] button { flex: none !important; max-width: none !important; }
 .st-key-eventfilter [data-testid="stButtonGroup"] button { text-transform: none !important; letter-spacing: 0 !important; font-size: var(--fs-xs) !important;
   border: 1px solid var(--line) !important; }
 /* The number input is one well (Nivesa's): the container carries the border, the field and the steppers sit inside
@@ -330,6 +335,9 @@ html body [data-testid="stDialog"] [role="dialog"] { background: var(--surface-1
   border: 1px solid var(--line) !important; border-radius: var(--r-xl) !important; box-shadow: var(--shadow-pop) !important; }
 html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-family: var(--sans) !important; font-size: var(--fs-xl) !important;
   font-weight: 600 !important; letter-spacing: -0.01em; color: var(--ink) !important; }
+/* A bold line in a dialog is its sub-heading, and the upload box speaks in the same type: both fell back to Streamlit's Source Sans at 16px. */
+html body [data-testid="stDialog"] [data-testid="stMarkdownContainer"] p > strong:only-child { font-family: var(--sans) !important; font-size: var(--fs-sm) !important; font-weight: 600 !important; color: var(--ink) !important; }
+html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructions"] :is(span, small, div):not([data-testid="stIconMaterial"]) { font-family: var(--sans) !important; font-size: var(--fs-sm) !important; }
 [data-testid="stDialog"] button[aria-label="Close"] { color: var(--ink-tertiary) !important; background: transparent !important; border-radius: var(--r-md); }
 [data-testid="stDialog"] button[aria-label="Close"]:hover { color: var(--ink) !important; background: var(--surface-2) !important; }
 /* help icons: the family block in theme.css ("A help icon follows its colour") */
@@ -459,8 +467,8 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
 
   /* the Symbol box in one column */
   /* the Symbol box without its title, each fact's name over it: the tabs start that much sooner */
-  .st-key-panel-details .kv .kv-row { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; height: 46px; }
-  .st-key-panel-details .kv .kv-v { text-align: left; }
+  .st-key-panel-details .kv .kv-row { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; height: auto; min-height: 46px; padding-block: 5px; }
+  .st-key-panel-details .kv .kv-v { text-align: left; white-space: normal; }
   .st-key-panel-details [data-testid="stElementContainer"]:has(.panel-hdr) { display: none !important; }
 
   /* toolbar, three lines: search with refresh and settings; the nine intervals across the width; pane, volume and
@@ -607,7 +615,7 @@ html body [data-testid="stDialog"] [role="dialog"] > div:first-child { font-fami
 .t-season tr.ss-avg td:first-child, .t-season tr.ss-up td:first-child { color: var(--ink-secondary); }
 @media (max-width: 640px) {
   .t-season table { min-width: 620px; padding: 4px 6px 6px; }
-  .t-season th:first-child { width: 58px; }
+  .t-season th:first-child { width: 66px; }
 }
 
 /* Code: the Workspace dialog's link and the setting names in its notice. Streamlit paints code from its native theme,

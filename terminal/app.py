@@ -643,7 +643,7 @@ def compare_dialog():
             _mine(LAYOUT_KEY)
             st.rerun()
     if len(ss.compare) < 4:
-        v = st.text_input("Add a symbol", key="cmp_in", placeholder="NIFTY, BANKNIFTY, GOLD, SPX, NSE:TCS, AAPL")
+        v = st.text_input("Add a symbol", key="cmp_in", placeholder="GOLD, SPX, NSE:TCS, AAPL")
         quick = [w for w in ("NIFTY", "BANKNIFTY", "CNXMIDCAP", "GOLD", "SPX", "BTCUSD", "USDINR") if w not in ss.compare]
         # a row that wraps, each symbol a whole button: seven columns of a 500px dialog broke them letter by letter
         with st.container(horizontal=True, gap="small", key="cmp_quick"):
@@ -2155,8 +2155,8 @@ st.markdown(
     unsafe_allow_html=True)
 # The family footer, last on the page as in every member.
 now_ist = pd.Timestamp.now(tz="Asia/Kolkata")
-st.markdown(f'<div class="app-footer"><div class="content">© {now_ist.year} <strong>{theme.PRODUCT}</strong> &nbsp;·&nbsp; '
-            f'@thebullishvalue &nbsp;·&nbsp; v{theme.VERSION} &nbsp;·&nbsp; {now_ist:%Y-%m-%d %H:%M:%S} IST</div></div>',
+st.markdown(f'<div class="app-footer"><div class="content">© {now_ist.year} <strong>{theme.PRODUCT}</strong>&nbsp;&nbsp;·&nbsp; '
+            f'@thebullishvalue&nbsp;&nbsp;·&nbsp; v{theme.VERSION}&nbsp;&nbsp;·&nbsp; {now_ist:%Y-%m-%d %H:%M:%S} IST</div></div>',
             unsafe_allow_html=True)
 
 # The run's record in the terminal: what was built, and what the page says about it.

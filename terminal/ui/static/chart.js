@@ -265,6 +265,7 @@
         return;
       }
       (sp.profile.boxes || []).filter(b => b.kind !== 'va').forEach(b => this.box(b));
+      // The words are in ink: in the level's own hue they read at 3 to 4:1. The tint and the line carry the hue.
       // price tags closer than their own height are moved apart, each still pointing at its price
       const tags = (sp.profile.tags || []).map(t => ({ t, y: this.Y(t.y) })).filter(o => o.y !== null).sort((a, b) => a.y - b.y);
       const runs = [];
@@ -279,11 +280,11 @@
         }
         runs.push(g);
       });
-      runs.forEach(g => g.items.forEach((o, k) => this.label(o.t.x, o.t.y, o.t.text, o.t.color, o.t.bg, 'left', g.mid + (k - (g.items.length - 1) / 2) * 16)));
+      runs.forEach(g => g.items.forEach((o, k) => this.label(o.t.x, o.t.y, o.t.text, K.ink, o.t.bg, 'left', g.mid + (k - (g.items.length - 1) / 2) * 16)));
       const cn = sp.cone;
       if (cn && cn.on) {
-        this.label(cn.tagX, cn.topY, cn.topTxt, cn.tagC, null, 'lower_right');
-        this.label(cn.tagX, cn.botY, cn.botTxt, cn.tagC, null, 'upper_right');
+        this.label(cn.tagX, cn.topY, cn.topTxt, K.axis, null, 'lower_right');
+        this.label(cn.tagX, cn.botY, cn.botTxt, K.axis, null, 'upper_right');
       }
     }
   }
@@ -314,10 +315,11 @@
         return [{ zOrder: () => 'top', renderer: () => ({ draw: (t) => t.useMediaCoordinateSpace(({ context: ctx }) => {
           if (cut !== null) return;                 // the tapes' words are the last bar's
           self.tags.forEach(g => {
-            const x = self.c.timeScale().logicalToCoordinate(g.x), y = self.s.priceToCoordinate(g.y);
-            if (x === null || y === null) return;
+            const x = self.c.timeScale().logicalToCoordinate(g.x), at = self.s.priceToCoordinate(g.y);
+            if (x === null || at === null) return;
+            const y = Math.max(at, 41);              // on a phone's short pane the first word ran into the pane's own title
             ctx.save(); ctx.font = `12px ${K.monoFont}`; ctx.fillStyle = g.color; ctx.textBaseline = 'middle';
-            const ls = g.text.split('\n'); ls.forEach((s, k) => ctx.fillText(s, x + 4, y + (k - (ls.length - 1) / 2) * 12)); ctx.restore();
+            const ls = g.text.split('\n'); ls.forEach((s, k) => ctx.fillText(s, x + 4, y + (k - (ls.length - 1) / 2) * 14)); ctx.restore();
           });
         }) }) }];
       }
@@ -422,8 +424,8 @@
   // The room kept at the right of the last bar, in pixels: the profile and its price tags, or the tapes' words.
   const roomPx = () => {
     const tx = p.profile.tag_x, tags = (p.profile.tags || []).length;
-    const vp = tx ? (tx - n + 1) * VP_PX() + (tags ? 13 + 6.1 * Math.max(...p.profile.tags.map(t => t.text.length)) : 0) : 0;
-    const words = p.pane === 'Surprise' && p.tapes ? 8 + 6.1 * Math.max(0, ...(p.tapeTags || []).flatMap(g => g.text.split('\n')).map(s => s.length)) : 0;
+    const vp = tx ? (tx - n + 1) * VP_PX() + (tags ? 13 + 7.3 * Math.max(...p.profile.tags.map(t => t.text.length)) : 0) : 0;
+    const words = p.pane === 'Surprise' && p.tapes ? 8 + 7.3 * Math.max(0, ...(p.tapeTags || []).flatMap(g => g.text.split('\n')).map(s => s.length)) : 0;
     return Math.max(24, vp, words) + 6;
   };
   const roomBars = (shown) => {

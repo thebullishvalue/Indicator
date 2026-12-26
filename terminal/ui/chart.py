@@ -177,10 +177,11 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
     W = words(e, t) if n else {}
     tape_tags = []
     if vSur and inp.tapes and n:
-        tInk = pal["UP"] if trRaw[t] == 2 and not math.isnan(T[t]) else pal["DN"] if trRaw[t] == 0 and not math.isnan(T[t]) else pal["NEUT"]
+        ink = tokens                  # words in the page's inks: the script's own greys are for marks, and read at 4.7:1
+        tInk = ink["textUp"] if trRaw[t] == 2 and not math.isnan(T[t]) else ink["textDown"] if trRaw[t] == 0 and not math.isnan(T[t]) else ink["axis"]
         tape_tags = [dict(x=t + 1, y=(TAPE_Y + OUT_Y) / 2.0, text=f"LADDER {W['ladShort']}\nTREND {W['trWord']}", color=tInk),
                      dict(x=t + 1, y=-(TAPE_Y + OUT_Y) / 2.0, text=f"RISK {W['regTxt']}\nMOMENTUM {W['rmWord']}",
-                          color=pal["GOLD"] if (s["regRaw"][t] == 2 or s["rmS"][t] == 2) else pal["NEUT"])]
+                          color=("#F0C766" if dark else "#664A00") if (s["regRaw"][t] == 2 or s["rmS"][t] == 2) else ink["axis"])]
 
     status_col = cols[-1].get("color", rgba(pal["NEUT"], A_WARM)) if cols else None
     colours: dict[str, int] = {}

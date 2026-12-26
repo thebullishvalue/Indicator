@@ -506,7 +506,7 @@ def data(df: pd.DataFrame, e: dict, decimals: int, intraday: bool, name: str, in
                       "on each bar. The download has every bar."):
         dl = st.container(key="data_dl")
         c1, c2, _ = dl.columns([1, 1, 3], gap="small")
-        stamp = pd.Timestamp.now().strftime("%Y%m%d")
+        stamp = pd.Timestamp.now(tz="Asia/Kolkata").strftime("%Y%m%d")
         with c1:
             # the files are written when clicked (a callable), not on every run, and no stale download is left behind a rerun
             st.download_button("Bars and Anumaan · CSV", lambda: out.to_csv(float_format="%.6g").encode(), f"{name}_{interval}_anumaan_{stamp}.csv",

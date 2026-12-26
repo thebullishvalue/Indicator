@@ -546,13 +546,13 @@ def forecast(e: dict, df: pd.DataFrame, tok: dict, decimals: int, *, tf: str = "
             _chart(fig)
     with right:
         with K.panel("term", "Term structure", context="each horizon's range, and how often it held on this chart",
-                     help="Each horizon learns its own widths, so a longer one is not the shorter one scaled by the square root of time."):
+                     help="Each horizon learns its own widths, so a longer one is not the shorter one scaled by the square root of time. Vs plain: its score (range and misses together) against a plain range's, better or worse."):
             rows = []
             for i, h in enumerate(hs):
                 rows.append({"Horizon": f"{h} bars", "Ends": ends[i], "Low": _px(dns[i], decimals), "High": _px(ups[i], decimals),
-                             "Width": f_pct(math.log(ups[i] / dns[i]), "#.0"), "Held here": held[i][0], "Against a plain range": skill[i]["skill"]})
-            K.table(pd.DataFrame(rows), align_left=("Horizon", "Ends"), fmt={"Held here": lambda x: "—" if _na(x) else f"{100 * x:.1f}%", "Against a plain range": _skill},
-                    tone={"Against a plain range": _skill_tone})
+                             "Width": f_pct(math.log(ups[i] / dns[i]), "#.0"), "Held here": held[i][0], "Vs plain": skill[i]["skill"]})
+            K.table(pd.DataFrame(rows), align_left=("Horizon", "Ends"), fmt={"Held here": lambda x: "—" if _na(x) else f"{100 * x:.1f}%", "Vs plain": _skill},
+                    tone={"Vs plain": _skill_tone})
         reg_now, tr_now = int(s["reg"][t]), int(s["trRaw"][t])
         regs = pd.Series(s["reg"]).shift(H).to_numpy()
         trs_ = pd.Series(np.where(np.isnan(s["T"]), np.nan, s["trRaw"])).shift(H).to_numpy()

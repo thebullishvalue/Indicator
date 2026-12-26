@@ -12,6 +12,20 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.23.1] — 2026-12-27 — *A second look*
+### Changed
+- The horizons table says how it compares with the plain range under "Vs plain", in a word's width.
+- Words on the chart are in ink: in their level's own colour some read at 3 to 4:1. The tint and the line keep the colour.
+- **The family skill** has what this pass taught.
+
+### Fixed
+- On a phone, the first word of a short pane no longer runs into the pane's title, and a table is as tall as its rows.
+- A line never starts with a dot.
+- The sub-headings and the upload box in the dialogs are in the app's own type; they had fallen back to Streamlit's.
+- On a phone, the example in Compare fits its box.
+
+---
+
 ## [Terminal 1.23.0] — 2026-12-27 — *Clear Sight*
 ### Changed
 - **Easier to read, in both appearances.** Text stands at 7:1 or more against what it sits on (it was 4.5:1).
