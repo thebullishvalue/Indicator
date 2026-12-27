@@ -12,6 +12,23 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.26.0] — 2026-12-28
+### Added
+- **The terminal says what was done with the app**, one line for each thing, always in the same columns: time, session, page,
+  event, result, time taken, facts. Visits, runs, prices and how they were got, saves of the workspace, sign-ins, downloads
+  and failures. A click that changes nothing adds no line, and nothing private is written: a workspace's key is a password,
+  and is cut out.
+### Fixed
+- **A refresh no longer asks for the password again.** Without *Keep me signed in*, only this one connection was remembered:
+  a refresh, a lost connection or an update signed you out. You now stay signed in until the browser is closed, or for half a
+  day without use.
+- **With *Keep me signed in*, Safari keeps it for the thirty days.** It drops after a week what a page's script wrote, so it
+  is written again, to the same day, each time you come back. Signing out in one tab is not undone by another.
+- **An update no longer breaks a page that is open.** Streamlit dropped the app's code file by file while pages were still
+  reading it, and a page could fail with a KeyError. Changed code is now read all at once, one page at a time.
+
+---
+
 ## [Terminal 1.25.1] — 2026-12-27
 ### Fixed
 - **Plan: on an upright iPad mini the five headline cards stand three over two.** In one row the trailing stop broke in two: "23,708.2 / 2".

@@ -18,6 +18,7 @@ import math
 import re
 import sys
 import threading
+import time
 import uuid
 import warnings
 from pathlib import Path
@@ -43,68 +44,25 @@ _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), the sam
 )
 st.set_page_config(page_title="ANUMAAN | Chart Terminal", page_icon=_FAVICON, layout="wide", initial_sidebar_state="collapsed")
 
+import boot
 
-def _reload_changed() -> list[str]:
-    """Reload this app's own modules whose source changed since they were imported.
-
-    Streamlit Community Cloud applies a push that leaves requirements.txt alone as a hot update: the new app.py runs, but
-    the engine and ui modules already imported stay in memory as they were, so new code calls methods the old objects lack
-    (1.9.0's first run on the cloud: 'Store' object has no attribute 'bars_get'). A module's source is compared with what
-    it was imported from: the stamp recorded at the last check, else the source stamp Python wrote into its .pyc."""
-    import importlib
-    import importlib.util
-    import os
-    root = str(ROOT)
-    own, changed = [], False
-    for name, mod in sorted(sys.modules.items()):
-        src = getattr(mod, "__file__", None)
-        if not src or not src.startswith(root) or not src.endswith(".py") or name == "__main__":
-            continue
-        try:
-            stt = os.stat(src)
-        except OSError:
-            continue
-        now = (int(stt.st_mtime) & 0xFFFFFFFF, stt.st_size & 0xFFFFFFFF)
-        was = getattr(mod, "__anumaan_src__", None)
-        if was is None:
-            try:
-                with open(importlib.util.cache_from_source(src), "rb") as fh:
-                    head = fh.read(16)
-                if int.from_bytes(head[4:8], "little") == 0:   # a timestamp .pyc: source mtime and size follow
-                    was = (int.from_bytes(head[8:12], "little"), int.from_bytes(head[12:16], "little"))
-            except OSError:
-                pass
-        changed = changed or (was is not None and was != now)
-        own.append((name, mod, now))
-    # One changed module means all are reloaded, twice: a module that took a name from another (`from engine.palette
-    # import palette`) keeps the old object if it reloads first, and the second pass rebinds it to the new one.
-    done = []
-    for _ in range(2 if changed else 0):
-        for name, mod, _now in own:
-            try:
-                importlib.reload(mod)
-                done.append(name)
-            except Exception:  # noqa: BLE001 - a module that cannot reload stays as it was; the next run tries again
-                pass
-    for _name, mod, now in own:
-        mod.__anumaan_src__ = now
-    return sorted(set(done))
-
-
-_RELOADED = _reload_changed()
-
-from engine import data as D, anumaan as P, profile as PR, table as TB  # noqa: E402
-from engine.palette import palette  # noqa: E402
-from ui import auth, chart as C, components as K, desk as DK, inputs as I, panels as PN, theme  # noqa: E402
-from engine import board as BD, store as SX  # noqa: E402
-from logger_config import capture_library_output, console  # noqa: E402
+for attempt in boot.attempts():
+    with attempt:
+        from engine import data as D, anumaan as P, profile as PR, table as TB  # noqa: E402
+        from engine.palette import palette  # noqa: E402
+        from ui import auth, chart as C, components as K, desk as DK, inputs as I, panels as PN, theme, usage  # noqa: E402
+        from engine import board as BD, store as SX  # noqa: E402
+        from logger_config import capture_library_output, console, route_logging  # noqa: E402
 
 # The family console: third-party output (yfinance's HTTP notes, Python warnings) routed into the run as one dimmed
 # line each, and the masthead once per process.
 capture_library_output()
+route_logging(console, names=("anumaan",))
 console.banner(theme.PRODUCT.upper(), f"v{theme.VERSION}", "Terminal · Calibrated Risk · Exposure · Self-Audit",
                {"Maintainer": "@thebullishvalue", "Script": "anumaan.pine v2.8, ported bar for bar",
                 "Data": "Yahoo Finance (delayed)"})
+usage.begin()
+_t0 = time.perf_counter()
 
 INTERVALS = list(D.TIMEFRAMES)
 CHART_H = 796
@@ -205,9 +163,12 @@ theme.turn_guard()
 inside = auth.signed_in()
 auth.render_cookies(ss.appearance)
 if not inside:
-    auth.render_sign_in(theme.PRODUCT)
-    app_footer()
+    with usage.drawing("Sign in"):
+        auth.render_sign_in(theme.PRODUCT)
+        app_footer()
     st.stop()
+ss["_usage_page"] = "Chart"
+usage.view(theme=ss.appearance, pane=ss.inputs["pane"], volume="on" if ss.volume else "off", layout=ss.layout)
 
 
 # ── the data store: workspaces and last-good copies, on this server's disk and in a private repository ──
@@ -235,6 +196,9 @@ def load_daily(ticker: str):
     if keep is not None:
         STORE.bars_put("1d", ticker, keep, {k: meta.get(k) for k in D.KEEP_META})
     meta["barsFrom"] = how
+    if how == "kept":
+        console.event("source", "archive", f"daily bars {ticker}", once=f"kept|{ticker}", to=f"{df.index[-1]:%d %b %Y}",
+                      why="Yahoo refused or gave nothing")
     return df, meta
 
 
@@ -324,6 +288,7 @@ REFRESH = {"fundamentals": 3600, "statements": 86400}
 def _fetch_fundamentals(ticker: str) -> dict:
     f = D.fundamentals(ticker)
     if len(f) < 8:                # Yahoo refused the statistics (it rations them): not kept, so the next visit asks again
+        console.event("source", "failed", f"key statistics {ticker}", why=f"{len(f)} of Yahoo's figures", instead="the last good copy")
         raise LookupError(ticker, f)
     STORE.snapshot_put("fundamentals", ticker, f)      # the last good copy, for when Yahoo refuses
     return f
@@ -332,6 +297,7 @@ def _fetch_fundamentals(ticker: str) -> dict:
 def _fetch_statements(ticker: str) -> dict:
     s = D.statements(ticker)
     if all(f.empty for p in ("annual", "quarterly") for f in s[p].values()):   # Yahoo did not answer: not kept, asked again next time
+        console.event("source", "failed", f"statements {ticker}", why="Yahoo gave none", instead="the last good copy")
         raise LookupError(ticker)
     STORE.snapshot_put("statements", ticker, D.statements_pack(s))
     return s
@@ -526,7 +492,8 @@ def board_dialog():
         add_script_run_ctx(ctx=ctx)
         try:
             return board_row(tk, key, ss.get("refresh_n", 0))
-        except Exception:  # noqa: BLE001 - its row says so; the others show
+        except Exception as e:  # noqa: BLE001 - its row says so; the others show
+            usage.event("source", "failed", f"daily bars {tk}", once=True, why=f"{type(e).__name__}: {e}")
             return {"why": "Yahoo has no daily bars for it just now"}
     with st.spinner(f"Reading {len(items)} charts"):
         q = load_quotes(tuple(i[3] for i in items))
@@ -546,7 +513,8 @@ def board_dialog():
     cols = {"sym": "symbol", "last": "last", "d1": "1D %", "w1": "1W %", "m1": "1M %", "ytd": "YTD %", "pos": "52-week position %",
             "trend": "trend", "ladder": "ladder", "risk": "risk", "exp": "exposure %"}
     c2.download_button("CSV", pd.DataFrame([{v: r.get(k) for k, v in cols.items()} for r in rows]).round(4).to_csv(index=False).encode("utf-8-sig"),
-                       f"board_{pick.lower().replace(' ', '_')}.csv", "text/csv", icon=":material/download:", key="board_csv", on_click="ignore")
+                       f"board_{pick.lower().replace(' ', '_')}.csv", "text/csv", icon=":material/download:", key="board_csv",
+                       on_click=lambda: usage.event("export", "ok", "board as CSV", rows=len(rows)))
     if got and got.get("nonce") != ss.get("board_nonce") and D.clean_symbol(got.get("symbol")):
         ss.board_nonce = got["nonce"]
         ss.symbol = D.clean_symbol(got["symbol"])
@@ -704,6 +672,7 @@ flush_notes()
 
 
 def refresh_data() -> None:
+    usage.event("session", "reset", by="Refresh")
     for f in (load_bars, load_daily, load_avail, load_quotes, load_intrabars, load_actions, load_news):
         f.clear()
     ahead().clear()
@@ -758,7 +727,12 @@ def ws_put(key: str, obj) -> None:
         ss.ws_docs = STORE.save(ss.ws_id, d)
         ss.ws_error = None
     except Exception as exc:  # noqa: BLE001 - the page carries on; the dialog says why
-        ss.ws_error = f"{type(exc).__name__}: {exc}"
+        _unsaved(exc)
+
+
+def _unsaved(exc: Exception) -> None:
+    ss.ws_error = f"{type(exc).__name__}: {exc}"
+    usage.event("save", "failed", "workspace", why=ss.ws_error, instead="the browser's own copy")
 
 
 def _layout_doc() -> dict:
@@ -950,7 +924,8 @@ def _hello(ws: str, local: dict) -> bool:
         ss.ws_docs = STORE.save(ws, up) if up else server
         ss.ws_error = None
     except Exception as exc:  # noqa: BLE001 - the browser keeps working on its own copy
-        ss.ws_docs, ss.ws_error = local, f"{type(exc).__name__}: {exc}"
+        ss.ws_docs = local
+        _unsaved(exc)
     ss.ws_local = {k: d["t"] for k, d in local.items()}
     give = SX.newer(ss.ws_docs, local)
     browser = {k: d for k, d in give.items() if k not in PAGE_KEYS}
@@ -974,13 +949,14 @@ def _restore(got: dict) -> None:
     try:
         ss.ws_docs, ss.ws_error = STORE.save(ss.ws_id, docs), None
     except Exception as exc:  # noqa: BLE001
-        ss.ws_error = f"{type(exc).__name__}: {exc}"
+        _unsaved(exc)
         notify(f"Not restored: {exc}", "error")
         return
     ss.ws_pinned = {}
     ss.ws_apply, ss.ws_apply_seq = {k: d for k, d in docs.items() if k not in PAGE_KEYS}, ss.ws_apply_seq + 1
     _adopt(docs)
     notify("Workspace restored from the export.", "ok")
+    usage.event("save", "ok", "workspace restored from an export", keys=len(docs))
 
 
 def _find(text: str) -> bool:
@@ -1025,7 +1001,7 @@ def _on_bridge(msg: dict) -> None:
             ss.ws_docs = STORE.save(ws, local)
             ss.ws_error = None
         except Exception as exc:  # noqa: BLE001
-            ss.ws_error = f"{type(exc).__name__}: {exc}"
+            _unsaved(exc)
         ss.ws_local.update({k: d["t"] for k, d in local.items()})
         if MINE_KEY in local:                  # My list, changed in another tab of this browser
             again = _sync_lists()
@@ -1365,7 +1341,8 @@ def workspace_dialog():
         st.rerun()
     whole = {"id": ss.ws_id, "docs": docs}      # read here: Streamlit writes the file outside this session, where ss does not answer
     c2.download_button("Export (JSON)", lambda: json.dumps(whole, indent=1), file_name="anumaan-workspace.json",
-                       mime="application/json", disabled=not docs, on_click="ignore")
+                       mime="application/json", disabled=not docs,
+                       on_click=lambda: usage.event("export", "ok", "workspace as JSON", keys=len(docs)))
     up = st.file_uploader("Restore from an export", type="json", key="ws_import", help="Puts back everything the file holds, over what is here now. "
                           "What the file does not hold stays.")
     if up is not None:
@@ -1411,6 +1388,7 @@ class ChartRun:
         if self.on:
             console.header(f"{theme.PRODUCT.upper()} · Chart", f"v{theme.VERSION}")
             console.main_header("Request", request)
+        self.since, self.what = time.perf_counter(), f"{fp[0]} {fp[1]}"
 
     def step(self, pct: int, label: str, detail: str = "") -> None:
         if self.on:
@@ -1422,6 +1400,7 @@ class ChartRun:
         if self.on:
             console.end_step(why, status)
             console.end_run("STOPPED" if status == "warn" else "FAILED")
+            usage.event("run", "failed" if status == "fail" else "skipped", self.what, since=self.since, why=why)
             self.slot.empty()
             self.on = False
 
@@ -1433,6 +1412,7 @@ class ChartRun:
         for kind, text in notes:
             (console.warning if kind == "warn" else console.info)(text)
         console.end_run()
+        usage.event("run", "ok", self.what, since=self.since)
         self.slot.empty()
         ss.traced, self.on = self.fp, False
 
@@ -1642,6 +1622,7 @@ if df is None or len(df) < 30:
                     + "Yahoo serves 1m for 7 days, 5m-30m for 60 days and 1h for 730 days.</div>", unsafe_allow_html=True)
         st.button("Try again", icon=":material/refresh:", on_click=refresh_data, key="retry")
     run.stop(err[:120] if err else f"{n_got} bars for {ss.symbol}; no chart", "fail")
+    usage.page("Chart", _t0, failed=err[:120] or f"{n_got} bars")
     flush_notes()
     st.stop()
 
@@ -1707,6 +1688,7 @@ def engine_failed(stage: str, exc: Exception) -> None:
     with top.container():
         K.command_bar(name=name, description=description or "—", price=None, change_pct=None, decimals=2, meta=[("Interval", ss.tf)],
                       status=("Error", "danger"))
+    usage.page("Chart", _t0, failed=f"{type(exc).__name__}: {str(exc)[:120]}")
     st.markdown(f'<div class="notice notice-error"><b>{H.escape(msg)}.</b></div>', unsafe_allow_html=True)
     flush_notes()
     st.stop()
@@ -1763,8 +1745,9 @@ run.step(65, "Building the Volume Profile", "intrabars · POC · value area · V
 if inp.vp and inp.vp_intrabar and not no_intraday:
     try:
         ib, ib_info = load_intrabars(ticker, ss.tf, inp.vp_naked_age, len(df), int(df.index[-1].value))
-    except Exception:
+    except Exception as exc:
         ib_failed = True
+        usage.event("source", "failed", f"intrabars {ticker} {ss.tf}", once=True, why=f"{type(exc).__name__}: {exc}", instead="the bars' own ranges")
 try:
     vp, rows, payload = build_drawing(bars_id, tuple(sorted(ss.inputs.items())), dark, dark_app, ss.volume, ib_info.get("bars_with_intrabars", 0),
                                       df, e, meta, ib, mintick, decimals)
@@ -1948,6 +1931,7 @@ def other_chart(i: int, h: int) -> None:
         pl = build_drawing(pid, pkey, dark, dark_app, ss.volume, pinfo.get("bars_with_intrabars", 0), pdf, build_engine(pid, pkey, pdf), pmeta, pib, pmt, pdec)[2]
         cmp_ = compared(ss.panes[i].get("c") or [], ptk, pdf.index, tfk)[0]
     except Exception as exc:  # noqa: BLE001 - this chart says why; the others draw
+        usage.event("run", "failed", f"{ptk} {tfk}", once=True, why=f"{type(exc).__name__}: {exc}")
         st.markdown(f'<div class="pane-err" style="height:{h}px"><b>{H.escape(pn)} · {tfk}</b><span>No chart: '
                     f'{H.escape(str(exc)[:140] or type(exc).__name__)}. Pick another symbol or interval for it under Layout.</span></div>', unsafe_allow_html=True)
         return
@@ -2050,7 +2034,8 @@ run.step(95, "Drawing the Desk", "overview · financials · risk · news · data
 with st.container(key="desk"):
     if (meta.get("instrumentType") or "").upper() != "EQUITY":
         st.html('<style>.st-key-desk [data-baseweb="tab-list"] button[data-baseweb="tab"]:nth-of-type(2){display:none}</style>')
-    tabs = st.tabs(["Overview", "Financials", "Risk", "News", "Data", "Forecast", "Plan", "Audit", "Signals"])
+    TABS = ("Overview", "Financials", "Risk", "News", "Data", "Forecast", "Plan", "Audit", "Signals")
+    tabs = st.tabs(list(TABS))
 # The Overview's inputs: daily bars for performance (whatever the interval), and Yahoo's statistics for stocks and funds.
 kind_q = (meta.get("instrumentType") or "").upper()
 fund, fund_state, fund_kept = {}, "none", None
@@ -2112,15 +2097,16 @@ def _risk():
     bname, btk = D.benchmark(ticker)
     try:
         bdf = load_bars(btk, "D")[0]
-    except Exception:
+    except Exception as exc:
+        usage.event("source", "failed", f"daily bars {btk}", once=True, why=f"{type(exc).__name__}: {exc}", instead="no benchmark")
         bdf = None
     others = {}
     for sym in ss.compare[:4]:
         cn, ctk = D.resolve(sym)[:2]
         try:
             others[cn] = load_bars(ctk, "D")[0]
-        except Exception:
-            pass
+        except Exception as exc:
+            usage.event("source", "failed", f"daily bars {ctk}", once=True, why=f"{type(exc).__name__}: {exc}", instead="left out of Risk")
     DK.risk(daily_bars(), bdf, bname, others, name, tok, meta.get("currency") or "")
 
 
@@ -2161,7 +2147,7 @@ def _plan():
 
 
 # Each tab draws on its own: one that fails says so in its place, and the others still draw.
-for tab, draw in zip(tabs, (_overview, _financials, _risk, _news, lambda: DK.data(df, e, decimals, intraday, name, ss.tf, tok, profile_txt),
+for label, tab, draw in zip(TABS, tabs, (_overview, _financials, _risk, _news, lambda: DK.data(df, e, decimals, intraday, name, ss.tf, tok, profile_txt),
                             lambda: PN.forecast(e, df, tok, decimals, tf=ss.tf, sec=tfo.sec, earnings=next_earnings, key=f"{ticker}_{ss.tf}"), _plan,
                             lambda: PN.audit(e, df, tok, intraday=intraday),
                             lambda: PN.events(e, df, intraday, decimals, forming=bar_forming(),
@@ -2173,6 +2159,7 @@ for tab, draw in zip(tabs, (_overview, _financials, _risk, _news, lambda: DK.dat
         try:
             draw()
         except Exception as exc:
+            usage.broken(label, exc)
             st.markdown(f'<div class="notice notice-error"><b>This tab could not be drawn for {H.escape(name)} · {ss.tf}.</b>'
                         f'&nbsp;{H.escape(type(exc).__name__)}: {H.escape(str(exc)[:200])}</div>', unsafe_allow_html=True)
 
@@ -2202,3 +2189,4 @@ run.finish({
 if ss.pop("refreshed", False):
     notify(f"Data refreshed from Yahoo · {pd.Timestamp.now(tz=tz):%H:%M:%S %Z}.", "ok")
 flush_notes()
+usage.page("Chart", _t0)

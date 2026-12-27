@@ -32,5 +32,8 @@ toolbarMode = "viewer"
 showErrorDetails = true
 
 [server]
+# boot.py reads changed code itself, all at once. Streamlit's own way (unload every module at each changed file,
+# whoever is reading them) broke pages during an update, so it watches the page's script only.
+folderWatchBlacklist = ["**"]
 # A page is mostly text and shrinks to a quarter on the way (docs/VISION.md, 32). Off by default in Streamlit.
 enableWebsocketCompression = true

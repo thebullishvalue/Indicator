@@ -17,7 +17,15 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from logger_config import console
+
 from .profile import ltf_seconds, session_bars
+
+
+def _missed(what: str, e: Exception, instead: str = "") -> None:
+    """A request to Yahoo that failed, said once per symbol until it says something else."""
+    console.event("source", "failed", what, once=f"yahoo|{what}", why=f"{type(e).__name__}: {e}", instead=instead)
+
 
 
 @dataclass(frozen=True)
@@ -397,7 +405,8 @@ def daily_from(ticker: str, kept: pd.DataFrame | None, now: pd.Timestamp | None 
     def full():
         try:
             df, meta = daily(ticker, "max")
-        except Exception:
+        except Exception as e:
+            _missed(f"daily bars {ticker}", e)
             if kept is not None and len(kept) >= 60:
                 return offline()
             raise
@@ -414,7 +423,8 @@ def daily_from(ticker: str, kept: pd.DataFrame | None, now: pd.Timestamp | None 
         return full()
     try:
         tail, meta = daily(ticker, period)
-    except Exception:
+    except Exception as e:
+        _missed(f"recent daily bars {ticker}", e, "the kept history")
         tail, meta = _clean(None), {}
     if not len(tail):
         return offline()
@@ -533,7 +543,8 @@ def quotes(tickers, chunk: int = 20) -> dict:
             from yfinance.data import YfData
             r = YfData().get(SPARK, params=params, timeout=8)
             return (r.json().get("spark") or {}).get("result") or []
-        except Exception:
+        except Exception as e:
+            _missed("quotes", e, "each symbol on its own")
             return []
 
     def batch(syms: list[str]) -> dict:
@@ -774,7 +785,8 @@ def search(query: str, limit: int = 25) -> list[dict]:
         return []
     try:
         quotes = yf.Search(q, max_results=limit, news_count=0, lists_count=0).quotes
-    except Exception:
+    except Exception as e:
+        _missed("symbol search", e, "no results")
         return []
     out = []
     for r in quotes:
@@ -806,7 +818,8 @@ def fundamentals(ticker: str) -> dict:
     for attempt in range(2):                 # Yahoo turns the statistics request away now and then: one more try
         try:
             info = t.info or {}
-        except Exception:
+        except Exception as e:
+            _missed(f"key statistics {ticker}", e)
             info = {}
         if len(info) > 20:
             break
@@ -860,14 +873,16 @@ def statements(ticker: str) -> dict:
         try:
             v = getattr(t, attr)
             return v if isinstance(v, pd.DataFrame) else pd.DataFrame()
-        except Exception:
+        except Exception as e:
+            _missed(f"{attr.replace('_', ' ')} {ticker}", e)
             return pd.DataFrame()
     out = {"annual": {"income": get("income_stmt"), "balance": get("balance_sheet"), "cash": get("cashflow")},
            "quarterly": {"income": get("quarterly_income_stmt"), "balance": get("quarterly_balance_sheet"), "cash": get("quarterly_cashflow")}}
     try:
         ed = t.get_earnings_dates(limit=16)
         out["earnings"] = ed if isinstance(ed, pd.DataFrame) else pd.DataFrame()
-    except Exception:
+    except Exception as e:
+        _missed(f"earnings dates {ticker}", e)
         out["earnings"] = pd.DataFrame()
     return out
 
@@ -881,7 +896,8 @@ def corporate_actions(ticker: str) -> dict:
         try:
             v = getattr(t, attr)
             out[k] = v if isinstance(v, pd.Series) else pd.Series(dtype=float)
-        except Exception:
+        except Exception as e:
+            _missed(f"{k} {ticker}", e)
             out[k] = pd.Series(dtype=float)
     return out
 
@@ -895,7 +911,8 @@ def news(ticker: str, n: int = 12, name: str = "") -> list[dict]:
     except Exception:
         try:
             raw = yf.Ticker(ticker).news or []
-        except Exception:
+        except Exception as e:
+            _missed(f"news {ticker}", e)
             raw = []
     if not raw and name:
         try:

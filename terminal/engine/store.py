@@ -26,7 +26,6 @@ import base64
 import hashlib
 import io
 import json
-import logging
 import os
 import re
 import threading
@@ -36,7 +35,7 @@ from pathlib import Path
 
 import requests
 
-log = logging.getLogger("anumaan.store")
+from logger_config import console
 
 API = "https://api.github.com"
 _TIMEOUT = 30
@@ -49,6 +48,11 @@ MAX_DOC = 4 * 1024 * 1024          # one workspace
 ID_RE = re.compile(r"^[a-z0-9]{16,48}$")
 KEY_RE = re.compile(r"^anumaan\.[A-Za-z0-9._:=^&%\-]{1,160}$")
 LOCAL_ONLY = ("anumaan.ts", "anumaan.ws.")      # the browser's own bookkeeping, never synced
+
+
+def _failed(event: str, what: str, e: Exception, ws: str = "") -> None:
+    """Said in the log. A workspace's key opens it, so it is taken out of what GitHub answered."""
+    console.event(event, "failed", what, why=str(e).replace(ws, "…") if ws else str(e), instead="this server's disk")
 
 
 class StoreError(Exception):
@@ -286,7 +290,7 @@ class Store:
                     s.error, s.unread, s.fails = None, False, 0
                 except StoreError as e:
                     s.error, s.unread, s.asked = str(e), True, time.monotonic()
-                    log.error(f"Workspace load from the repository failed: {e}")
+                    _failed("source", "workspace", e, ws)
             s.docs, s.loaded = docs, True
             if docs:
                 self._write_disk(rel, _encode(ws, docs))
@@ -346,13 +350,13 @@ class Store:
                     s.sha, s.saved_at, s.error, s.unread, s.fails = sha, time.time(), None, False, 0
                     s.docs = merge(s.docs, docs)
                     self._write_disk(rel, _encode(ws, s.docs))
-                log.info(f"Workspace {ws[:6]}… saved to {self.remote.repo} ({len(docs)} keys).")
+                console.event("save", "ok", "workspace to the repository", keys=len(docs))
             except StoreError as e:
                 with s.lock:
                     s.error, s.dirty, s.fails = str(e), True, s.fails + 1
                     s.timer = None                        # this one has run: the next try is set here, not left to the next edit
                     self._schedule(ws, s, min(self.retry_first * 2 ** (s.fails - 1), RETRY_MAX))
-                log.error(f"Workspace save failed: {e}")
+                _failed("save", "workspace", e, ws)
 
     def flush(self) -> None:
         """Upload every workspace now, and wait for uploads under way (tests, shutdown)."""
@@ -391,7 +395,7 @@ class Store:
             try:
                 raw, sha = self.remote.fetch(rel)
             except StoreError as e:
-                log.error(f"Bars restore failed ({rel}): {e}")
+                _failed("source", rel, e)
                 raw = None
             if raw is not None:
                 self._write_disk(rel, raw)
@@ -459,7 +463,7 @@ class Store:
                         raise StoreError(f"{rel} kept changing in the repository")
                     self._bars_note(rel, f, sha)
             except StoreError as e:
-                log.error(f"Bars save failed ({rel}): {e}")
+                _failed("save", rel, e)
             finally:
                 with self._lock:
                     self._bars_busy.discard(rel)
@@ -494,7 +498,7 @@ class Store:
                     self.remote.put(rel, data, sha, f"Anumaan: {kind} {key}")
                 except StoreError as e:
                     self._snap.pop(rel, None)
-                    log.error(f"Snapshot save failed ({rel}): {e}")
+                    _failed("save", rel, e)
         t = threading.Thread(target=up, daemon=True, name="anumaan-snapshot")
         self._threads.append(t)
         t.start()
