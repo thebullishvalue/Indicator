@@ -76,3 +76,18 @@ def test_the_header_is_two_bands_with_a_place_for_each_part(monkeypatch):
 def test_no_message_has_a_coloured_edge():
     for rule in re.findall(r"[^{}]*stAlertContent[^{}]*\{[^{}]*\}", CSS):
         assert not re.search(r"border-left-color:\s*var\(--(short|caution|system|long|accent)", rule), rule
+
+
+def test_every_weight_is_loaded_and_every_sign_has_a_face():
+    """650 was asked for and 400, 500, 600 and 700 loaded, so headings came out as 700. And neither face's usual files
+    hold ₹, ▲ or ≈: each device drew them in whatever it had, on the page and again in each table's frame."""
+    asked = {int(w) for w in re.findall(r"font(?:-weight)?: *([1-9]\d\d)\b(?! \d)", CSS)}
+    for face in ("Inter", "JetBrains Mono"):
+        ranges = re.findall(rf"family={face.replace(' ', '[+]')}:wght@(\d+)\.\.(\d+)", CSS)
+        ranges += re.findall(rf"font-family: '{face}'; font-weight: (\d+) (\d+)", CSS)
+        assert any(int(a) <= min(asked) and max(asked) <= int(b) for a, b in ranges), (face, sorted(asked))
+    signs = re.search(r"/\* SIGNS.*?\*/(.*?)/\* end of SIGNS", CSS, re.S)[1]
+    # The same weights as the main face, or it is chosen for every letter and has none.
+    rupee = re.search(r"font-weight: ([0-9 ]+);[^}]*U[+]20B9", signs)[1]
+    assert rupee == "100 800" if "jetbrains-mono-latin" in CSS else rupee == "400 700" and "Mono:wght@400..700" in CSS
+    assert "U+20B9" in signs and ("%E2%96%B2" in signs or "U+25B2" in signs) and "Devanagari" in signs

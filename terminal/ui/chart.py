@@ -271,7 +271,7 @@ def html(packed: str, compare: list, tokens: dict, title: dict, height: int = 79
             f"--border:{tokens['border']};--accent-ink:{tokens['accentInk']};}}"
             f" body{{background:{tokens['bg']};margin:0}} .nochart{{position:fixed;inset:0;display:grid;place-content:center;font:13px var(--sans);color:var(--ink)}}")
     fonts = ("<link rel='preconnect' href='https://fonts.googleapis.com'><link rel='stylesheet' "
-             "href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap' "
+             "href='https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..700&display=swap' "
              "media='print' onload=\"this.media='all'\">")
     return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Chart</title>{fonts}<style>{root}</style></head><body>"
             f"<div id='frame'><div id='strip'></div><div id='body'><div id='rail'></div>"
