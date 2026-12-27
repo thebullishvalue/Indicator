@@ -12,6 +12,12 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.24.1] — 2026-12-27
+### Fixed
+- **Turning an iPad in Chrome.** The page could keep the width and height of the way it was held, with the rest of the
+  screen blank, also when its tab was in the background at the turn. It now takes the window's own size in one step.
+- An address ending in `?turncheck` shows a small box with the sizes the device reports, for checking this on a real one.
+
 ## [Terminal 1.24.0] — 2026-12-27
 ### Added
 - **A sign-in screen: the name, one password, and nothing else**, as in Nivesa. No symbol is looked up and no workspace is

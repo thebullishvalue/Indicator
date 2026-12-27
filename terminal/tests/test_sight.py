@@ -91,3 +91,10 @@ def test_every_weight_is_loaded_and_every_sign_has_a_face():
     rupee = re.search(r"font-weight: ([0-9 ]+);[^}]*U[+]20B9", signs)[1]
     assert rupee == "100 800" if "jetbrains-mono-latin" in CSS else rupee == "400 700" and "Mono:wght@400..700" in CSS
     assert "U+20B9" in signs and ("%E2%96%B2" in signs or "U+25B2" in signs) and "Devanagari" in signs
+
+
+def test_the_turn_guard_compares_the_page_with_the_window():
+    """It goes by the window's own size, right in Chrome on an iPad after a turn, and fits in a quoted string."""
+    js = theme._TURN_GUARD_JS
+    assert "outerWidth" in js and "visibilitychange" in js and "innerWidth" not in js
+    assert not set('"\\\n') & set(js)
