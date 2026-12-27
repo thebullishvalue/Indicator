@@ -6,7 +6,7 @@
 
 Calibrated Risk · Stops · Exposure · Self-Audit · Volume Profile
 
-[![Version](https://img.shields.io/badge/version-1.23.3-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](terminal/requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](terminal/requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-1.24.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](terminal/requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](terminal/requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -71,6 +71,8 @@ screen size, what it does when something does not go as asked, and how faithful 
 pip install -r terminal/requirements.txt
 streamlit run terminal/app.py
 ```
+
+To ask for a password, set `[auth] password` in the app's secrets ([how](terminal/README.md#workspace-and-data-store)).
 
 Python 3.10+. On TradingView, open the Pine Editor, paste `anumaan.pine` and add it to a chart. To reproduce the study,
 see the [guide](docs/GUIDE.md#reproduce).

@@ -207,6 +207,7 @@
   // ── keys: from the page, the chart and the watchlist alike (their frames hand theirs on) ──
   function key(ev) {
     const t = ev.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    if ($('.st-key-gate')) return;                     // signed out: there is nothing to search or to open yet
     if (card && ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); closeHelp(); return; }
     if (typing || ev.isComposing || ev.defaultPrevented || D.querySelector('[data-testid="stDialog"]')) return;
     if (ev.altKey && !ev.ctrlKey && !ev.metaKey && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {

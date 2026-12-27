@@ -713,3 +713,17 @@ html body [data-testid="stDialog"] button[data-testid^="stBaseButton"]:disabled 
   html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:is(:nth-child(2), :nth-child(3), :nth-child(4)) { order: 3; }
   html body .st-key-toolbar .st-key-tb_actions { width: 100% !important; justify-content: space-between !important; }
 }
+
+/* ── Signing in: the name, the form, and nothing else (ui/auth.py; Nivesa's rules, the same) ── */
+.st-key-device-cookie { display: none !important; }
+.st-key-gate { width: 100% !important; max-width: 400px; margin: clamp(8px, 9vh, 96px) auto 0 !important; gap: 16px !important; }
+.st-key-gate .nav-brand { padding: 0 0 16px !important; margin: 0 !important; border: 0 !important; text-align: center; background: none !important; position: static !important; }
+.st-key-gate .nav-brand .mark { font-size: var(--fs-2xl) !important; }
+.st-key-gate [data-testid="stForm"] { background: var(--surface-1) !important; border: 1px solid var(--line) !important; border-radius: var(--r-lg) !important; padding: 20px !important; }
+.st-key-gate [data-testid="InputInstructions"] { display: none !important; }
+.st-key-gate [data-baseweb="base-input"] { background: var(--bg) !important; border: 1px solid var(--line-strong) !important; border-radius: var(--r-md) !important; overflow: hidden; }
+.st-key-gate [data-baseweb="base-input"]:focus-within { border-color: var(--accent) !important; }
+.st-key-gate [data-baseweb="base-input"] input { border: none !important; background: transparent !important; box-shadow: none !important; outline: none !important; }
+.st-key-gate [data-baseweb="base-input"] button { color: var(--ink-tertiary) !important; }
+/* the search, the shortcuts and a phone's bar hang on the page's body, outside Streamlit's tree: signing out leaves them there */
+body:has(.st-key-gate) :is(.an-pal, .an-dock, .an-busy) { display: none !important; }

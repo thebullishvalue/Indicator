@@ -95,7 +95,7 @@ _RELOADED = _reload_changed()
 
 from engine import data as D, anumaan as P, profile as PR, table as TB  # noqa: E402
 from engine.palette import palette  # noqa: E402
-from ui import chart as C, components as K, desk as DK, inputs as I, panels as PN, theme  # noqa: E402
+from ui import auth, chart as C, components as K, desk as DK, inputs as I, panels as PN, theme  # noqa: E402
 from engine import board as BD, store as SX  # noqa: E402
 from logger_config import capture_library_output, console  # noqa: E402
 
@@ -189,8 +189,25 @@ def flush_notes() -> None:
     ss.notes = []
 
 
-theme.inject_css("light" if ss.appearance == "Paper" else "dark")
+def app_footer() -> None:
+    """The family footer, last on the page as in every member."""
+    now_ist = pd.Timestamp.now(tz="Asia/Kolkata")
+    st.markdown(f'<div class="app-footer"><div class="content">© {now_ist.year} <strong>{theme.PRODUCT}</strong>&nbsp;&nbsp;·&nbsp; '
+                f'@thebullishvalue&nbsp;&nbsp;·&nbsp; v{theme.VERSION}&nbsp;&nbsp;·&nbsp; {now_ist:%Y-%m-%d %H:%M:%S} IST</div></div>',
+                unsafe_allow_html=True)
+
+
+theme.inject_css("light" if auth.look(ss.appearance) == "Paper" else "dark")
 theme.turn_guard()
+
+# ── the way in ─────────────────────────────────────────────────────────────
+# One password, when one is set (ui/auth.py). Nothing below runs before it is right: no store, no workspace, no prices.
+inside = auth.signed_in()
+auth.render_cookies(ss.appearance)
+if not inside:
+    auth.render_sign_in(theme.PRODUCT)
+    app_footer()
+    st.stop()
 
 
 # ── the data store: workspaces and last-good copies, on this server's disk and in a private repository ──
@@ -1363,6 +1380,15 @@ def workspace_dialog():
             if st.button("Restore", type="primary", key="ws_restore", disabled=not ss.ws_id):
                 _restore(got)
                 st.rerun()
+    st.markdown("**This device**")
+    if auth.is_locked():
+        st.caption("Signing out asks for the password again here. The workspace stays as it is.")
+        if st.button("Sign out", key="signout"):
+            auth.sign_out()
+            st.rerun()
+    else:
+        st.caption("No password is set, so anyone who has this terminal's address can use it. To ask for one, set "
+                   "[auth] password in the app's secrets.")
 
 
 class ChartRun:
@@ -2153,11 +2179,7 @@ st.markdown(
     '<div class="t-foot">Anumaan · anumaan.pine ported to Python bar for bar · data: Yahoo Finance (delayed)' + refill + ' · charts by '
     '<a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a>, Apache-2.0</div>',
     unsafe_allow_html=True)
-# The family footer, last on the page as in every member.
-now_ist = pd.Timestamp.now(tz="Asia/Kolkata")
-st.markdown(f'<div class="app-footer"><div class="content">© {now_ist.year} <strong>{theme.PRODUCT}</strong>&nbsp;&nbsp;·&nbsp; '
-            f'@thebullishvalue&nbsp;&nbsp;·&nbsp; v{theme.VERSION}&nbsp;&nbsp;·&nbsp; {now_ist:%Y-%m-%d %H:%M:%S} IST</div></div>',
-            unsafe_allow_html=True)
+app_footer()
 
 # The run's record in the terminal: what was built, and what the page says about it.
 s_, t_ = e["series"], e["n"] - 1

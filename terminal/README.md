@@ -114,7 +114,18 @@ github_token = "github_pat_..."
 # branch = "main"  # default: the repository's default branch
 ```
 
-Without them (or `ANUMAAN_STORE_REPO` and `ANUMAAN_STORE_TOKEN` in the environment) the store is this server's disk only, and
+**Signing in.** Set a password and the terminal opens on a sign-in screen; nothing is looked up or read before it is right.
+Put it in the same secrets, or in `ANUMAAN_PASSWORD` in the environment:
+
+```toml
+[auth]
+password = "a long passphrase"
+```
+
+*Keep me signed in* lasts 30 days on that device; Sign out is at the foot of the Workspace dialog, and a new password signs
+every device out. With none set, anyone who has the address can use the terminal, and the Workspace dialog says so.
+
+Without the `[storage]` settings (or `ANUMAAN_STORE_REPO` and `ANUMAAN_STORE_TOKEN` in the environment) the store is this server's disk only, and
 the Workspace dialog says so: on Streamlit Community Cloud a redeploy then starts empty, though each browser still keeps its own.
 
 **Alerts.** The bell in the toolbar, a right-click on a chart (Add alert at that price), or Alert on a selected horizontal
@@ -321,6 +332,7 @@ TradingView's own. The chart library's attribution, in the footer, is the one ex
 | `ui/static/watchlist/index.html` | The watchlist |
 | `tests/test_data.py`, `tests/test_app.py` | Names to tickers, official closes; when the page gives way to the next chart |
 | `tests/test_store.py` | The store's tests: merges, conflicts, an unreachable repository, snapshots, kept bars and the splice, batch quotes (`pytest terminal/tests`) |
+| `ui/auth.py`, `tests/test_auth.py` | The password in front of the terminal, and its tests |
 | `ui/inputs.py` | The settings, read from `anumaan.pine` |
 | `ui/panels.py` | The bottom panel |
 | `ui/theme.css`, `ui/theme.py`, `ui/terminal.css`, `ui/components.py` | The design system, the progress card, and the terminal's layout |

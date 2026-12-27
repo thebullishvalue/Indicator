@@ -12,6 +12,15 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.24.0] — 2026-12-27
+### Added
+- **A sign-in screen: the name, one password, and nothing else**, as in Nivesa. No symbol is looked up and no workspace is
+  read before the password is right. Set it as `[auth] password` in the app's secrets, or `ANUMAAN_PASSWORD`.
+- *Keep me signed in* lasts 30 days on that device. After three wrong passwords each further try waits longer.
+- **Sign out**, at the foot of the Workspace dialog. With no password set the terminal opens as before, and that dialog
+  says that anyone with the address can use it.
+- A link to a chart, or to a workspace, still opens it after signing in.
+
 ## [Terminal 1.23.3] — 2026-12-27
 ### Fixed
 - **Section titles are drawn at the weight they were made for.** They asked for 650, which was not loaded, and came out as 700.
