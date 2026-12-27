@@ -3,6 +3,7 @@ Tattva, Pragyam and Arthagati share, so theme.css styles them unchanged), plus t
 from __future__ import annotations
 
 import html as H
+import re
 from contextlib import contextmanager
 
 import streamlit as st
@@ -14,8 +15,13 @@ def _x(text: str) -> str:
 
 
 def _glue(html: str) -> str:
-    """Running text that breaks after a dot, never before it."""
-    return html.replace(" · ", "\u00a0· ")
+    """Running text that breaks after a dot, never before it, and never inside a date, a "\u2265 1" or a rupee figure."""
+    html = re.sub(r"(\u20b9[\d.,]+) (L|Cr)\b", "\\1\u00a0\\2", html)
+    html = re.sub(r"\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b(?: (\d{4}|\d{2})\b(?![.,:]\d))?",
+                  lambda m: "\u00a0".join(g for g in m.groups() if g), html)
+    html = re.sub(r"(?:(?<= )([A-Za-z]) )?([\u2265\u2264]) (?=[\d\u20b9])",
+                  lambda m: (m[1] + "\u00a0" if m[1] else "") + m[2] + "\u00a0", html)
+    return re.sub(r"([+\u2212-])\u20b9", "\\1\u2060\u20b9", html).replace(" \u00b7 ", "\u00a0\u00b7 ")
 
 
 def _phrases(text: str) -> str:
@@ -97,7 +103,7 @@ def metric_card(label: str, value: str, subtext: str = "", tone: str = "neutral"
            f'stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>'
            f'<line x1="12" y1="17" x2="12.01" y2="17"/></svg><span class="metric-tooltip-text">{H.escape(tooltip)}</span></div>') if tooltip else ""
     sub = f'<div class="sub-metric">{_glue(H.escape(subtext))}</div>' if subtext else ""
-    st.markdown(f'<div class="metric-card {H.escape(tone)}"><span class="label">{H.escape(label)}</span><h2>{H.escape(value)}</h2>{sub}{tip}</div>',
+    st.markdown(f'<div class="metric-card {H.escape(tone)}"><span class="label">{_glue(H.escape(label))}</span><h2>{H.escape(value)}</h2>{sub}{tip}</div>',
                 unsafe_allow_html=True)
 
 

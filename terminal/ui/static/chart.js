@@ -312,14 +312,16 @@
       updateAllViews() {}
       paneViews() {
         const self = this;
-        return [{ zOrder: () => 'top', renderer: () => ({ draw: (t) => t.useMediaCoordinateSpace(({ context: ctx }) => {
+        return [{ zOrder: () => 'top', renderer: () => ({ draw: (t) => t.useMediaCoordinateSpace(({ context: ctx, mediaSize: size }) => {
           if (cut !== null) return;                 // the tapes' words are the last bar's
           self.tags.forEach(g => {
             const x = self.c.timeScale().logicalToCoordinate(g.x), at = self.s.priceToCoordinate(g.y);
             if (x === null || at === null) return;
             const y = Math.max(at, 41);              // on a phone's short pane the first word ran into the pane's own title
             ctx.save(); ctx.font = `12px ${K.monoFont}`; ctx.fillStyle = g.color; ctx.textBaseline = 'middle';
-            const ls = g.text.split('\n'); ls.forEach((s, k) => ctx.fillText(s, x + 4, y + (k - (ls.length - 1) / 2) * 14)); ctx.restore();
+            // both sides at once is wider than half a phone, all the room the words get: "1 above 1 bel" lost its end
+            const ls = g.text.split('\n').map(s => x + 4 + ctx.measureText(s).width <= size.width ? s : s.replace(' above', '\u2191').replace(' below', '\u2193'));
+            ls.forEach((s, k) => ctx.fillText(s, x + 4, y + (k - (ls.length - 1) / 2) * 14)); ctx.restore();
           });
         }) }) }];
       }

@@ -118,6 +118,17 @@ html body .st-key-toolbar .st-key-tb_actions button p:empty { display: none; }
   text-transform: none !important; letter-spacing: 0 !important; font-family: var(--sans) !important; font-size: var(--fs-sm) !important; }
 .st-key-srch_hits [data-testid="stHorizontalBlock"] { align-items: center !important; }
 .srch-meta { font: 500 var(--fs-xs)/1.2 var(--mono); color: var(--ink-tertiary); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Streamlit's -16px under a text block left this one with no height: it sat below its row's middle, and on a phone, where it
+   takes a line of its own, the next result was drawn over it. A long name ends in an ellipsis, not at the dialog's edge. */
+.st-key-srch_hits [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
+/* the family's whole-word rule holds a button's column at its longest line; a result is one line with an ellipsis */
+html body .st-key-srch_hits.st-key-srch_hits.st-key-srch_hits.st-key-srch_hits.st-key-srch_hits.st-key-srch_hits [data-testid="stColumn"] { min-width: 0 !important; }
+.st-key-srch_hits [data-testid="stColumn"] :is(div, span):not(.srch-meta) { min-width: 0; max-width: 100%; }
+@media (max-width: 640px) {
+  .st-key-srch_hits [data-testid="stHorizontalBlock"] { gap: 0 !important; padding-bottom: 10px; }
+  .st-key-srch_hits [data-testid="stColumn"] { flex: 0 0 100% !important; width: 100% !important; max-width: 100% !important; }
+  .srch-meta { text-align: left; padding-left: 16px; margin-top: -20px; }
+}
 .cmp-why { color: var(--ink-tertiary); font-size: var(--fs-xs); margin-left: 6px; }
 .cmp-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 
@@ -257,7 +268,7 @@ body:has(#an-pane[data-i="3"]) .st-key-chartgrid .st-key-pane3 {
 .t-table th.l, .t-table td.l { text-align: left; }
 @media (max-width: 640px) { .t-table table { height: auto !important; } }   /* panels are stacked: no neighbour to meet */
 /* A sentence in the last column wraps: on one line it ran out of the panel at a laptop's width. */
-.st-key-panel-sigsum .t-table td:last-child { white-space: normal; min-width: 250px; line-height: 1.45; padding-block: 6px; }
+.st-key-panel-sigsum .t-table td:last-child { white-space: normal; min-width: 216px; line-height: 1.45; padding-block: 6px; }
 .t-table tr.mark td { background: var(--accent-fill); color: var(--ink); }
 .t-table tr.mark td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 .t-table tbody tr:hover td { background: var(--surface-2); }
@@ -455,6 +466,12 @@ html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructi
 /* eight cards in one row broke their numbers in two on a tablet: two rows of four */
 @media (min-width: 641px) and (max-width: 1100px) {
   html body [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+}
+/* five in a row on an upright iPad mini did the same ("23,708.2 / 2"): three over two */
+@media (min-width: 641px) and (max-width: 833px) {
+  html body [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+  html body [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(5):last-child) > [data-testid="stColumn"] { grid-column: span 2; }
+  html body [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(5):last-child) > [data-testid="stColumn"]:nth-child(n+4) { grid-column: span 3; }
 }
 @media (max-width: 640px) {
   html body [data-testid="stMain"] .block-container, html body [data-testid="stMain"] [data-testid="stMainBlockContainer"] {
