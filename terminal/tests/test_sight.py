@@ -71,3 +71,8 @@ def test_the_header_is_two_bands_with_a_place_for_each_part(monkeypatch):
     head, facts = said[0].split('<div class="cb-facts">')
     order = [head.index(f'class="{c}"') for c in ("cb-brand", "cb-instrument", "cb-quote", "cb-status")]
     assert order == sorted(order) and facts.count('<div class="cb-meta ') == 2
+
+
+def test_no_message_has_a_coloured_edge():
+    for rule in re.findall(r"[^{}]*stAlertContent[^{}]*\{[^{}]*\}", CSS):
+        assert not re.search(r"border-left-color:\s*var\(--(short|caution|system|long|accent)", rule), rule

@@ -12,6 +12,12 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.23.2] — 2026-12-27
+### Fixed
+- An error or a warning has no coloured edge, like the other messages. Four kinds had kept theirs.
+- A chosen item in a list shows its whole name where there is room, and a message stands level in its box.
+- **The family skill** has what Samhita's pass taught.
+
 ## [Terminal 1.23.1] — 2026-12-27 — *A second look*
 ### Changed
 - The horizons table says how it compares with the plain range under "Vs plain", in a word's width.
