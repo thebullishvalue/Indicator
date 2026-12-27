@@ -514,8 +514,8 @@ def board_dialog():
     if rec := [(r, *known_as(r)) for r in ss.recent if r not in known]:
         lists["Recent"] = rec
     names = list(lists)
-    pick = st.segmented_control("List", names, default=ss.get("board_list") if ss.get("board_list") in names else names[0], key="board_pick",
-                                label_visibility="collapsed") or names[0]
+    pick = st.segmented_control("List", names, key="board_pick", label_visibility="collapsed",
+                                on_change=theme.one_stays("board_pick", ss.get("board_list") if ss.get("board_list") in names else names[0])) or names[0]
     ss.board_list = pick
     items = [(s_, n_, d_, D.resolve(s_)[1]) for s_, n_, d_ in lists[pick]]
     key = tuple(sorted(ss.inputs.items()))
@@ -616,7 +616,8 @@ def _open(symbol: str) -> None:
 def search_dialog():
     q = st.text_input("Search", key="srch_q", placeholder="Name or ticker: reliance, tcs, apple, gold, bitcoin",
                       label_visibility="collapsed")
-    kind = st.segmented_control("Kind", SEARCH_KINDS, default="All", key="srch_kind", label_visibility="collapsed")
+    kind = st.segmented_control("Kind", SEARCH_KINDS, key="srch_kind", label_visibility="collapsed",
+                                on_change=theme.one_stays("srch_kind", "All"))
     q = (q or "").strip()
     if not q:
         st.caption("Or pick one from the watchlist's sections:")
@@ -1275,7 +1276,7 @@ def alerts_dialog():
 @dialog("Chart layout", width="large")
 def layout_dialog():
     keys = list(LAYOUTS)
-    lay = st.segmented_control("Layout", keys, default=ss.layout, key="lay_pick", label_visibility="collapsed",
+    lay = st.segmented_control("Layout", keys, key="lay_pick", label_visibility="collapsed", on_change=theme.one_stays("lay_pick", ss.layout),
                                format_func=lambda k: f"{LAYOUTS[k][1]} {LAYOUTS[k][0]}")
     lay = lay or ss.layout
     n = sum(len(c) for c in LAYOUTS[lay][2])

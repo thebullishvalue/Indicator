@@ -18,7 +18,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from ui import components as K
+from ui import components as K, theme
 from engine.board import since
 from ui.panels import _TOK, _big, _chart, _fig, _na, _px, _sg, _signed_pct, _unsigned_zero
 
@@ -82,8 +82,8 @@ def financials(stm: dict | None, state: str, fund: dict, currency: str, tok: dic
     # statements write a negative in parentheses, as filed: (122,916 Cr)
     acct = lambda x: "—" if _na(x) else f"({_big(-x, fcur)})" if x < 0 else _big(x, fcur)
     with st.container(key="fin_ctl"):
-        period = st.segmented_control("Period", ["Annual", "Quarterly"], default="Annual", key="fin_period",
-                                      label_visibility="collapsed") or "Annual"
+        period = st.segmented_control("Period", ["Annual", "Quarterly"], key="fin_period",
+                                      label_visibility="collapsed", on_change=theme.one_stays("fin_period", "Annual")) or "Annual"
     P = stm["annual" if period == "Annual" else "quarterly"]
     inc, bal, cf = P["income"], P["balance"], P["cash"]
     cols = _periods(inc, bal)

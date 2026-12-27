@@ -12,6 +12,15 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.25.0] — 2026-12-27
+### Fixed
+- **An iPhone or iPad no longer enlarges the page when a field is touched.** Safari does so for type under 16px, so under a
+  finger every field is 16px. A computer keeps 14px.
+- **A choice tapped again stays chosen**: Quarterly in Financials, a list on the Board, a kind in the search. Each had gone back
+  to the first, with none marked.
+- "Press Enter to submit" no longer lies over the eye that shows the password.
+- On a tablet a message's title stands over its words, not beside them.
+
 ## [Terminal 1.24.1] — 2026-12-27
 ### Fixed
 - **Turning an iPad in Chrome.** The page could keep the width and height of the way it was held, with the rest of the
