@@ -17,6 +17,7 @@ a chart or a number looks.
 - **Plan: on an upright iPad mini the five headline cards stand three over two.** In one row the trailing stop broke in two: "23,708.2 / 2".
 - **Symbol search on a phone**: a result's exchange and kind stand under its name. The next result was drawn over them, and a long name ran out.
 - Signals: the last column fits a computer's width. On the chart, "1 above 1 below" is said with arrows where a phone has no room for the words.
+- Settings: "Believable edge (σ)" had a capital Σ, which is a sum.
 - A date or a figure is not split at the end of a line.
 - The upload box is as tall as its words, which had run out of it.
 

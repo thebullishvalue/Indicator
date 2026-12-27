@@ -569,6 +569,8 @@ def settings_dialog():
             for s in [x for x in specs if x["group"] == g]:
                 f, tip = s["field"], s["tooltip"]
                 lab = (" " * (s["indent"] // 4)) + s["label"] + (" •" if new[f] != base[f] else "")
+                if "σ" in lab and s["kind"] != "bool":      # the stylesheet's capitals made it Σ, a sum: this label brings its own (terminal.css)
+                    lab = lab.upper().replace("Σ", "σ")
                 kw = dict(help=tip, key=f"set_{f}", disabled=not I.live(f, new))
                 if s["kind"] == "bool":
                     new[f] = st.checkbox(lab, value=bool(cur[f]), **kw)

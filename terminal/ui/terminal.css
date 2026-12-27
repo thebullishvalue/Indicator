@@ -293,6 +293,7 @@ body:has(#an-pane[data-i="3"]) .st-key-chartgrid .st-key-pane3 {
 .t-foot + * { margin: 0; }
 
 .nc { text-transform: none !important; }
+html body .st-key-set_tau [data-testid="stWidgetLabel"] p { text-transform: none !important; }   /* "(σ)" had become "(Σ)", a sum; app.py sends its words in capitals */
 
 /* controls inside a panel sit on its 16px inset */
 .st-key-sizeinputs, .st-key-eventfilter { padding: 12px 16px 8px !important; }
