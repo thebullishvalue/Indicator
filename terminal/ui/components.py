@@ -75,15 +75,23 @@ def notices(items: list[tuple[str, str]]) -> None:
     st.markdown(f'<div class="notices">{rows}</div>', unsafe_allow_html=True)
 
 
+def box(text: str, kind: str = "info", markup: bool = False) -> None:
+    """One note in a box of its own: nothing the page says stands on the bare page. markup: the text is ours and holds tags."""
+    st.markdown(f'<div class="notices"><div class="notice notice-{kind}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" '
+                f'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{_NOTICE_ICON[kind]}</svg>'
+                f'<span>{text if markup else H.escape(text)}</span></div></div>', unsafe_allow_html=True)
+
+
 def panel_header(title: str = "", *, context: str = "", meta: str = "", chip_: tuple[str, str] | None = None, help: str = "") -> None:
     if not (title or context or meta or chip_ or help):
         return
     left = (f'<span class="ph-title">{_x(title)}</span>' if title else "") + (
         f'<span class="ph-context">{_phrases(context)}</span>' if context else "")
     right = (f"<span>{H.escape(meta)}</span>" if meta else "") + (chip(*chip_) if chip_ else "") + (
-        f'<span class="ph-help" role="img" title="{H.escape(help)}" aria-label="{H.escape(help)}">'
+        f'<span class="ph-help" tabindex="0" role="note" aria-label="{H.escape(help)}">'
         '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/>'
-        '<path d="M12 16v-4M12 8h.01"/></svg></span>' if help else "")
+        '<path d="M12 16v-4M12 8h.01"/></svg>'
+        f'<span class="ph-help-text">{H.escape(help)}</span></span>' if help else "")
     st.markdown(f'<div class="panel-hdr"><div class="ph-left">{left}</div><div class="ph-right">{right}</div></div>',
                 unsafe_allow_html=True)
 

@@ -50,7 +50,7 @@ for attempt in boot.attempts():
     with attempt:
         from engine import data as D, anumaan as P, profile as PR, table as TB  # noqa: E402
         from engine.palette import palette  # noqa: E402
-        from ui import auth, chart as C, components as K, desk as DK, inputs as I, panels as PN, theme, usage  # noqa: E402
+        from ui import auth, chart as C, components as K, desk as DK, inputs as I, panels as PN, say, theme, usage  # noqa: E402
         from engine import board as BD, store as SX  # noqa: E402
         from logger_config import capture_library_output, console, route_logging  # noqa: E402
 
@@ -506,13 +506,12 @@ def board_dialog():
         rows.append(dict(r, open=s_, sym=n_, desc=d_, last=lq, d1=pc, dec=D.decimals_of(tk, lq), active=tk == here))
     tone = dict(activeBg="#252B34", warn="#F0C766") if ss.appearance == "Slate" else dict(activeBg="#EFF3FC", warn="#664A00")
     got = K.board(rows, {**list_tokens(), **tone}, cap=560, key="board")
-    c1, c2 = st.columns([4, 1], vertical_alignment="center")
-    c1.caption("Read on daily bars with your Settings, by the same script as each one's own chart. A description of where things stand, "
-               "not a ranking of what to buy: the Audit tab says how each reading has done."
-               + ("" if ss.tf == "D" else f" A click opens the instrument on your {ss.tf} chart, whose own reading can differ."))
+    K.box("Read on daily bars with your Settings, by the same script as each one's own chart. A description of where things stand, "
+          "not a ranking of what to buy: each chart's Audit tab says how its forecasts have done."
+          + ("" if ss.tf == "D" else f" A click opens the instrument on your {say.IV[ss.tf]} chart, whose own reading can differ."))
     cols = {"sym": "symbol", "last": "last", "d1": "1D %", "w1": "1W %", "m1": "1M %", "ytd": "YTD %", "pos": "52-week position %",
             "trend": "trend", "ladder": "ladder", "risk": "risk", "exp": "exposure %"}
-    c2.download_button("CSV", pd.DataFrame([{v: r.get(k) for k, v in cols.items()} for r in rows]).round(4).to_csv(index=False).encode("utf-8-sig"),
+    st.download_button("Export (CSV)", pd.DataFrame([{v: r.get(k) for k, v in cols.items()} for r in rows]).round(4).to_csv(index=False).encode("utf-8-sig"),
                        f"board_{pick.lower().replace(' ', '_')}.csv", "text/csv", icon=":material/download:", key="board_csv",
                        on_click=lambda: usage.event("export", "ok", "board as CSV", rows=len(rows)))
     if got and got.get("nonce") != ss.get("board_nonce") and D.clean_symbol(got.get("symbol")):
@@ -529,11 +528,13 @@ def settings_dialog():
     groups = list(dict.fromkeys(s["group"] for s in specs))
     new = {k: ss.get(f"set_{k}", v) for k, v in cur.items()}      # what the fields hold now: it decides which others are read
     n_of = {g: sum(new[x["field"]] != base[x["field"]] for x in specs if x["group"] == g) for g in groups}
-    st.caption(f"{sum(n_of.values())} changed from the script's defaults, marked with a dot." if any(n_of.values()) else "All at the script's defaults.")
+    n_all = sum(n_of.values())
+    K.box(f"{say.count(n_all, 'input')} changed from the script's defaults, marked with a dot." if n_all else "Every input is at the script's default.")
     for g, tab in zip(groups, st.tabs([g.split(" · ", 1)[-1] for g in groups])):
         with tab:
             if g.split(" · ", 1)[-1] in ("Forecast", "Exposure", "Advanced"):
-                st.caption("What the (?) notes call measured was measured with the defaults. Change one, and this chart's own record in Audit is the evidence.")
+                K.box("Results the (?) notes give after “Measured” were found with every input at its default. If you change one, look at this chart's own "
+                      "record in the Audit tab instead.")
             for s in [x for x in specs if x["group"] == g]:
                 f, tip = s["field"], s["tooltip"]
                 lab = (" " * (s["indent"] // 4)) + s["label"] + (" •" if new[f] != base[f] else "")
@@ -563,13 +564,13 @@ def settings_dialog():
                 del ss[k]
         notify("Settings restored to the script's defaults.", "ok")
         st.rerun()
-    if c2.button("Cancel", width="stretch"):
+    if c2.button("Cancel", width="stretch", help="Close, and keep the inputs as they were."):
         st.rerun()
-    if c3.button("Ok", type="primary", width="stretch"):
+    if c3.button("Apply", type="primary", width="stretch", help="Draw the charts and the desk again on these inputs."):
         changed = sum(new[k] != cur[k] for k in new)
         ss.inputs = new
         _mine(PREFS_KEY)
-        notify(f"Settings applied · {changed} changed." if changed else "No settings changed.", "ok" if changed else "info")
+        notify(f"Settings applied: {say.count(changed, 'input')} changed." if changed else "No settings changed.", "ok" if changed else "info")
         st.rerun()
 
 
@@ -585,12 +586,12 @@ def _open(symbol: str) -> None:
 @dialog("Symbol search", width="large")
 def search_dialog():
     q = st.text_input("Search", key="srch_q", placeholder="Name or ticker: reliance, tcs, apple, gold, bitcoin",
-                      label_visibility="collapsed")
+                      label_visibility="collapsed", help="Part of a name, or a ticker.")
     kind = st.segmented_control("Kind", SEARCH_KINDS, key="srch_kind", label_visibility="collapsed",
                                 on_change=theme.one_stays("srch_kind", "All"))
     q = (q or "").strip()
     if not q:
-        st.caption("Or pick one from the watchlist's sections:")
+        st.markdown("**From the watchlist**")
         # buttons sized to their tickers, wrapping as the width allows: four fixed columns broke "NIFTY_MICROCAP250"
         # letter by letter on a phone
         with st.container(horizontal=True, gap="small", key="srch_quick"):
@@ -602,8 +603,8 @@ def search_dialog():
     if kind and kind != "All":
         hits = [h for h in hits if h["kind"] == kind]
     if not hits:
-        st.caption(f"Nothing on Yahoo for “{q}”" + (f" among {kind.lower()}" if kind and kind != "All" else "") +
-                   ". Try a shorter name, or a Yahoo ticker such as RELIANCE.NS, AAPL or GC=F.")
+        K.box(f"Yahoo has nothing for “{q}”" + (f" among {kind.lower()}" if kind and kind != "All" else "") +
+              ". Try a shorter name, or a Yahoo ticker such as RELIANCE.NS, AAPL or GC=F.")
         return
     with st.container(key="srch_hits"):
         for k, h in enumerate(hits):
@@ -619,8 +620,8 @@ COMPARE_COLORS = ["#FF6D00", "#AB47BC", "#00897B", "#E91E63"]
 
 @dialog("Compare symbols", width="large")
 def compare_dialog():
-    st.caption("Draw up to four symbols on this chart, rebased to its price at the left edge of the view, as TradingView "
-               "compares. Their status lines give each one's change across the view against this chart's.")
+    K.box("Draw up to four symbols on this chart. Each line starts at this chart's price at the left edge of the view, so the lines show who has done "
+          "better since. The lines of text on the chart give each one's change across the view, and its lead or lag.")
     for k, sym in enumerate(list(ss.compare)):
         c1, c2 = st.columns([5, 1], vertical_alignment="center")
         why = ss.get("cmp_why", {}).get(sym)
@@ -631,7 +632,8 @@ def compare_dialog():
             _mine(LAYOUT_KEY)
             st.rerun()
     if len(ss.compare) < 4:
-        v = st.text_input("Add a symbol", key="cmp_in", placeholder="GOLD, SPX, NSE:TCS, AAPL")
+        v = st.text_input("Add a symbol", key="cmp_in", placeholder="GOLD, SPX, NSE:TCS, AAPL",
+                          help="A name or a ticker, then Enter. The buttons below add the common ones.")
         quick = [w for w in ("NIFTY", "BANKNIFTY", "CNXMIDCAP", "GOLD", "SPX", "BTCUSD", "USDINR") if w not in ss.compare]
         # a row that wraps, each symbol a whole button: seven columns of a 500px dialog broke them letter by letter
         with st.container(horizontal=True, gap="small", key="cmp_quick"):
@@ -641,9 +643,9 @@ def compare_dialog():
         if v and v.strip():
             sym = _exact(v)
             if D.resolve(sym)[1] == D.resolve(ss.symbol)[1]:
-                st.caption("That is the chart itself.")
+                K.box("That is the chart itself.")
             elif D.resolve(sym)[1] in [D.resolve(x)[1] for x in ss.compare]:
-                st.caption(f"{sym} is already on the chart.")
+                K.box(f"{sym} is already on the chart.")
             else:
                 ss.compare = ss.compare + [sym]
                 _mine(LAYOUT_KEY)
@@ -731,8 +733,8 @@ def ws_put(key: str, obj) -> None:
 
 
 def _unsaved(exc: Exception) -> None:
-    ss.ws_error = f"{type(exc).__name__}: {exc}"
-    usage.event("save", "failed", "workspace", why=ss.ws_error, instead="the browser's own copy")
+    ss.ws_error = say.unsaved(exc)
+    usage.event("save", "failed", "workspace", why=f"{type(exc).__name__}: {exc}", instead="the browser's own copy")
 
 
 def _layout_doc() -> dict:
@@ -950,7 +952,7 @@ def _restore(got: dict) -> None:
         ss.ws_docs, ss.ws_error = STORE.save(ss.ws_id, docs), None
     except Exception as exc:  # noqa: BLE001
         _unsaved(exc)
-        notify(f"Not restored: {exc}", "error")
+        notify(f"The export was not restored. {say.unsaved(exc)}", "error")
         return
     ss.ws_pinned = {}
     ss.ws_apply, ss.ws_apply_seq = {k: d for k, d in docs.items() if k not in PAGE_KEYS}, ss.ws_apply_seq + 1
@@ -1193,12 +1195,12 @@ def alerts_for(tk: str) -> list[dict]:
 @dialog("Alerts", width="large")
 def alerts_dialog():
     _sync_lists()
-    st.caption("Checked once a minute while the terminal is open in a tab. A cross that happened while it was closed is "
-               "found when you open it again. A right-click on a chart adds an alert at that price.")
+    K.box("Checked once a minute while the terminal is open in a tab. A cross that happened while it was closed is found when you open it again, "
+          "from up to 60 days of 5-minute bars. A right-click on a chart, or a long press on its price scale, adds an alert at that price.")
     with st.container(horizontal=True, gap="small", vertical_alignment="center", key="al_browser"):
         st.button("Notify me outside this tab", icon=":material/notifications_active:", key="al_notify",
                   help="The browser asks once. Then an alert also shows as a notification when this tab is not in front.")
-        st.html('<span class="an-notify-state"></span>')
+        K.box('<span class="an-notify-state"></span>', markup=True)          # said by the browser (ui/static/bridge/palette.js)
     if ss.alerts:
         for k, a in enumerate(list(ss.alerts)):
             c1, c2, c3 = st.columns([5, 1, 1], vertical_alignment="center")
@@ -1208,14 +1210,14 @@ def alerts_dialog():
             c1.markdown(f"**{H.escape(a['s'])}** {'↑ crosses above' if a['op'] == 'above' else '↓ crosses below'} "
                         f"**{apx(a['px'], a['t'])}** · <span class='srch-meta'>{state}{' · ' + H.escape(_plain(a['note'])) if a.get('note') else ''}</span>",
                         unsafe_allow_html=True)
-            if a.get("hit") and c2.button("", icon=":material/restart_alt:", key=f"al_re_{k}", help="Arm it again, for the next cross from where price is now"):
+            if a.get("hit") and c2.button("", icon=":material/restart_alt:", key=f"al_re_{k}", help="Arm it again, for the next cross from where price is now."):
                 op_ = _side(a["t"], a["px"])
                 if op_ is None:
                     notify(f"{a['s']} is at {apx(a['px'], a['t'])} now. Arm it again once price has moved away.", "warn")
                 else:
                     _set_alerts([dict(x, hit=None, op=op_, made=SX.now_ms()) if x["id"] == a["id"] else x for x in ss.alerts])
                 st.rerun()
-            if c3.button("", icon=":material/delete:", key=f"al_rm_{k}", help="Remove this alert"):
+            if c3.button("", icon=":material/delete:", key=f"al_rm_{k}", help="Remove this alert."):
                 _set_alerts([x for x in ss.alerts if x["id"] != a["id"]])
                 st.rerun()
         fired = [a["id"] for a in ss.alerts if a.get("hit")]
@@ -1223,29 +1225,30 @@ def alerts_dialog():
             _set_alerts([x for x in ss.alerts if x["id"] not in fired])
             st.rerun()
     else:
-        st.caption("No alerts yet.")
+        K.box("No alerts yet.")
     st.markdown("**New alert**")
     c1, c3 = st.columns(2)
-    sym = c1.text_input("Symbol", value=ss.symbol, key="al_sym")
+    sym = c1.text_input("Symbol", value=ss.symbol, key="al_sym", help="Any symbol, not only the one on the chart.")
     sym = _exact(sym)
     tk_ = D.resolve(sym)[1] if sym else ""
     q_ = load_quotes((tk_,)).get(tk_) if tk_ else None
     al_key, al_dec = f"al_px_{tk_}", D.decimals_of(tk_, q_[0] if q_ else None)
     if al_key not in ss:                 # set here and not as value=: Streamlit warns on the page when a button below sets it too
         ss[al_key] = round(float(q_[0]), al_dec) if q_ else 0.0
-    px = c3.number_input("Price", key=al_key, format=f"%.{al_dec}f", step=10.0 ** -al_dec if al_dec > 2 else 0.05 if tk_.endswith((".NS", ".BO")) else 0.01)
+    px = c3.number_input("Price", key=al_key, format=f"%.{al_dec}f", step=10.0 ** -al_dec if al_dec > 2 else 0.05 if tk_.endswith((".NS", ".BO")) else 0.01,
+                         help="The alert fires when the price reaches this, from the side it is on now. The buttons below set it that far from the last price.")
     if q_:
         def _nudge(pct: float, k: str = al_key, last: float = float(q_[0]), dec: int = al_dec) -> None:
             ss[k] = round(last * (1 + pct / 100), dec)
         with st.container(horizontal=True, gap="small", key="al_quick"):
             for v in (-5, -2, -1, 1, 2, 5):
                 st.button(f"{'+' if v > 0 else '−'}{abs(v)}%", key=f"al_q_{v}", on_click=_nudge, args=(v,), width="content")
-    note = st.text_input("Note", key="al_note", placeholder="optional: why this level")
+    note = st.text_input("Note", key="al_note", placeholder="optional: why this level", help="Shown with the alert when it fires.")
     # which way it has to cross follows from where the price is: asked for as a choice, "above" the last price fired at once
     op = _side(tk_, px) if tk_ and px > 0 else None
     if q_:
-        st.caption(f"{sym.strip()} last {apx(q_[0], tk_)}. " + (f"The alert fires when it crosses {op} {apx(px, tk_)}, {abs(px / q_[0] - 1):.2%} away."
-                                                           if op else "Set a price away from it."))
+        K.box(f"{sym.strip()} was last at {apx(q_[0], tk_)}. " + (f"The alert fires when it crosses {op} {apx(px, tk_)}, {abs(px / q_[0] - 1):.2%} away."
+                                                                if op else "Set a price above or below that."))
     if st.button("Add alert", type="primary", disabled=not op):
         add_alert(sym.strip(), tk_, px, op, note)
         st.rerun()
@@ -1258,16 +1261,18 @@ def layout_dialog():
                                format_func=lambda k: f"{LAYOUTS[k][1]} {LAYOUTS[k][0]}")
     lay = lay or ss.layout
     n = sum(len(c) for c in LAYOUTS[lay][2])
-    st.caption("Each chart has its own symbol and interval. Click a chart to make it the active one: the toolbar, the "
-               "watchlist and the desk below follow the active chart.")
+    K.box("Each chart has its own symbol and interval. Click a chart to make it the active one: the toolbar, the "
+          "watchlist and the desk below follow the active chart.")
     panes = [dict(p_) for p_ in ss.panes]
     panes[ss.active] = _pane()
     for i in range(n):
         c1, c2 = st.columns([3, 2], vertical_alignment="bottom")
-        panes[i]["s"] = c1.text_input(f"Chart {i + 1}" + (" · active" if i == ss.active else ""), value=panes[i]["s"], key=f"lay_s{i}").strip() or panes[i]["s"]
+        panes[i]["s"] = c1.text_input(f"Chart {i + 1}" + (" · active" if i == ss.active else ""), value=panes[i]["s"], key=f"lay_s{i}",
+                                       help="The symbol this chart shows, and beside it its interval.").strip() or panes[i]["s"]
         if panes[i]["s"] != ss.panes[i]["s"]:
             panes[i]["s"] = _exact(panes[i]["s"])
-        panes[i]["tf"] = c2.selectbox("Interval", INTERVALS, index=INTERVALS.index(panes[i]["tf"]), key=f"lay_tf{i}", label_visibility="collapsed")
+        panes[i]["tf"] = c2.selectbox("Interval", INTERVALS, index=INTERVALS.index(panes[i]["tf"]), key=f"lay_tf{i}", label_visibility="collapsed",
+                                        help="This chart's interval.")
     st.markdown("**Sync between charts**")
     c = st.columns(4)
     sync = {"cross": c[0].toggle("Crosshair", value=ss.sync["cross"], key="lay_cross", help="A crosshair on one chart shows the same date on the others."),
@@ -1292,30 +1297,26 @@ def workspace_dialog():
     draws = sorted(k.split("anumaan.draw.v1.", 1)[1] for k, d in docs.items() if k.startswith("anumaan.draw.v1.") and d.get("v") not in (None, "[]"))
     studies = _wsjson(docs, "anumaan.studies.v1") or []
     if not ss.ws_id:
-        st.markdown('<div class="notice notice-info"><span>This browser has not reported its workspace yet; it does within '
-                    'a second or two of the page loading.</span></div>', unsafe_allow_html=True)
+        K.box("Reading this browser's workspace: it takes a second or two after the page loads. Close this and open it again.")
     elif stt["repo"] and stt.get("held"):
-        st.markdown(f'<div class="notice notice-info"><span>On this server only for now: it goes to <b>{H.escape(stt["repo"])}</b> '
-                    'with the first drawing, indicator, chart setting, alert, My list symbol, layout of several charts, theme or Settings change.</span></div>',
-                    unsafe_allow_html=True)
+        K.box(f"On this server only for now. It is saved to <b>{H.escape(stt['repo'])}</b> with your first change: a drawing, an indicator, an alert, "
+              "a symbol in My list, a layout, the theme or a Settings input.", markup=True)
     elif stt["repo"]:
         when = (pd.Timestamp(stt["saved_at"], unit="s", tz="UTC").tz_convert("Asia/Kolkata").strftime("%H:%M:%S IST")
                 if stt["saved_at"] else None)
-        st.markdown(f'<div class="notice notice-info"><span>Kept in <b>{H.escape(stt["repo"])}</b> · '
-                    + ("saving…" if stt["pending"] else f"saved {when}" if when else "up to date") + "</span></div>",
-                    unsafe_allow_html=True)
+        K.box(f"Kept in <b>{H.escape(stt['repo'])}</b> on GitHub: "
+              + ("saving now." if stt["pending"] else f"last saved at {when}." if when else "up to date."), markup=True)
     else:
-        st.markdown('<div class="notice notice-warn"><span>Kept on this server\'s disk only: no repository is set, so a '
-                    'redeploy starts empty. Set <code>[storage] github_repo</code> and <code>github_token</code> in the '
-                    'app\'s secrets to keep it in anumaan-data.</span></div>', unsafe_allow_html=True)
+        K.box("Kept on this server only, and lost when the app is updated or moved. To keep it, name a GitHub repository in the app's secrets: "
+              "<code>github_repo</code> and <code>github_token</code> under <code>[storage]</code>. Until then, Export below makes a copy.", "warn", markup=True)
     if stt.get("error") or ss.ws_error:
-        st.markdown(f'<div class="notice notice-error"><span>{H.escape(stt.get("error") or ss.ws_error)}</span></div>', unsafe_allow_html=True)
+        K.box(ss.ws_error or say.store_trouble(stt["error"]), "error")
     K.kv_list([("Drawings", f"{len(draws)} {'symbol' if len(draws) == 1 else 'symbols'}" + (f" · {H.escape(', '.join(draws[:6]))}{'…' if len(draws) > 6 else ''}" if draws else "")),
                ("Indicators", str(len(studies))), ("My list", str(len(ss.mylist or []))),
                ("Layout", LAYOUTS[ss.layout][0]), ("Alerts", f"{sum(not a.get('hit') for a in ss.alerts)} armed of {len(ss.alerts)}")])
     st.markdown("**Open this workspace on another device**")
-    st.caption("This key is your workspace: anyone holding it can open and change it, so keep it as you would a password. "
-               "On the other device, open the terminal with the link below, or paste the key under Switch.")
+    K.box("The link below ends in your workspace's key. Anyone who has it can open and change the workspace, so keep it as you would a password. "
+          "On the other device, open the link, or paste the key (the part after ws=) into the field under it.")
     if ss.ws_id:
         try:
             base = str(st.context.url).split("?")[0]
@@ -1323,14 +1324,14 @@ def workspace_dialog():
             base = ""
         st.code(f"{base}?ws={ss.ws_id}" if base else ss.ws_id, language=None)
     c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
-    other = c1.text_input("Switch to a workspace key", key="ws_join", placeholder="26 letters and digits")
+    other = c1.text_input("Switch to a workspace key", key="ws_join", placeholder="26 letters and digits",
+                          help="This browser's drawings, My list and alerts are added to the workspace you switch to. Where both hold the same thing, the later one is kept.")
     if c2.button("Switch", disabled=not SX.valid_id((other or "").strip().lower())):
         key_ = other.strip().lower()
         if key_ == ss.ws_id:
-            st.caption("This browser is already in that workspace.")
+            K.box("This browser is already in that workspace.")
         elif not STORE.load(key_) and not STORE.status(key_)["error"]:
-            st.markdown('<div class="notice notice-warn"><span>No workspace has that key. Check it for a missing or mistyped character.</span></div>',
-                        unsafe_allow_html=True)
+            K.box("No workspace has that key. Check it for a missing or mistyped character.", "warn")
         else:
             ss.ws_use = key_
             notify("Switching workspace. This browser's drawings, My list and alerts are added to it; where both hold the same thing, the later one is kept.", "info")
@@ -1351,24 +1352,24 @@ def workspace_dialog():
         except (ValueError, AttributeError, UnicodeDecodeError):
             got = {}
         if not got:
-            st.markdown('<div class="notice notice-error"><span>That file is not an export of a workspace.</span></div>', unsafe_allow_html=True)
+            K.box("That file is not an export of a workspace. Choose one made with Export (JSON) here.", "error")
         else:
             n_dr = sum(k.startswith("anumaan.draw.v1.") and d["v"] not in (None, "[]") for k, d in got.items())
             has = [w for k, w in ((ALERTS_KEY, "alerts"), (MINE_KEY, "My list"), (LAYOUT_KEY, "layout"), (PREFS_KEY, "Settings"), ("anumaan.studies.v1", "indicators")) if k in got]
-            st.caption(f"It holds drawings on {n_dr} {'symbol' if n_dr == 1 else 'symbols'}" + (f", and your {', '.join(has)}" if has else "") +
-                       ". Restoring replaces these here. Export first if you may want them back.")
+            K.box(f"It holds drawings on {say.count(n_dr, 'symbol')}" + (f", and your {', '.join(has)}" if has else "") +
+                  ". Restoring replaces these here. Export first if you may want them back.", "warn")
             if st.button("Restore", type="primary", key="ws_restore", disabled=not ss.ws_id):
                 _restore(got)
                 st.rerun()
     st.markdown("**This device**")
     if auth.is_locked():
-        st.caption("Signing out asks for the password again here. The workspace stays as it is.")
+        K.box("Signing out asks for the password again on this device. The workspace stays as it is.")
         if st.button("Sign out", key="signout"):
             auth.sign_out()
             st.rerun()
     else:
-        st.caption("No password is set, so anyone who has this terminal's address can use it. To ask for one, set "
-                   "[auth] password in the app's secrets.")
+        K.box("No password is set, so anyone who has this terminal's address can use it. To ask for one, set <code>password</code> under "
+              "<code>[auth]</code> in the app's secrets.", "warn", markup=True)
 
 
 class ChartRun:
@@ -1437,10 +1438,9 @@ if ss.ws_ask and ss.ws_ask == ss.ws_id:
     ss.ws_ask = None                  # the link of the workspace this browser is already in
 if ss.ws_ask:
     with st.container(key="joinbox"):
-        st.markdown('<div class="notice notice-warn"><span><b>This link opens a shared workspace.</b> If you join it, this '
-                    'browser switches to it, and your drawings, lists, layout and alerts here are merged into it. Anyone with '
-                    'the link can then see and change them. Join only a link that is yours, or from someone you trust.</span></div>',
-                    unsafe_allow_html=True)
+        K.box("<b>This link opens a shared workspace.</b> If you join it, this browser switches to it, and your drawings, lists, layout and alerts "
+              "here are added to it. Anyone with the link can then see and change them. Join only a link that is yours, or from someone you trust.",
+              "warn", markup=True)
         c1, c2, _ = st.columns([1, 1, 4])
         c1.button("Join it", key="ws_yes", on_click=_join, args=(True,), width="stretch")
         c2.button("Keep mine", key="ws_no", type="primary", on_click=_join, args=(False,), width="stretch")
@@ -1483,7 +1483,7 @@ if all(avail.values()):
         ss.symbol = ss.last_good
         st.rerun()
 if avail.get(ss.tf) and not avail.get("D"):
-    notify(f"{ss.tf} is not available for {name}: {avail[ss.tf]}. Showing D.", "warn")
+    notify(f"{avail[ss.tf].replace(ticker, name)}. Showing daily bars.", "warn")
     ss.tf = "D"
 ss.avail = avail
 # Widget state follows the app's state, set before the widgets draw: a click on the selected segment no longer
@@ -1505,7 +1505,7 @@ def _set_tf():
         return
     why = (ss.get("avail") or {}).get(v)
     if why:
-        notify(f"{v} is not available: {why}.", "warn")
+        notify(f"{why}.", "warn")
     else:
         ss.tf = v
 
@@ -1535,9 +1535,9 @@ with st.container(key="toolbar"):
         # the symbol field and its search, one joined control: type a ticker and press Enter, or search by name
         with st.container(horizontal=True, gap="small", key="tb_symbol", vertical_alignment="center"):
             st.text_input("Symbol", key="sym_in", placeholder=f"{ss.symbol}", label_visibility="collapsed", on_change=_set_symbol,
-                          help="Type a symbol and press Enter: NIFTY, NSE:TCS, AAPL, GC=F, BTC-USD, or any Yahoo ticker. Or just start typing, anywhere on the page.")
-            if st.button("", icon=":material/search:", key="tb_search", help="Symbol search: find any stock, fund, index, future, "
-                         "currency or coin on Yahoo by name or ticker."):
+                          help="Type a symbol and press Enter.")
+            if st.button("", icon=":material/search:", key="tb_search", help="Symbol search: any stock, fund, index, future, currency or "
+                         "coin on Yahoo, by name or ticker. Or press / or start typing, anywhere on the page."):
                 search_dialog()
     with tcols[1]:
         st.segmented_control("Interval", INTERVALS, key="tf_seg", label_visibility="collapsed", on_change=_set_tf)
@@ -1552,31 +1552,31 @@ with st.container(key="toolbar"):
                              on_change=_set_volume)
     with tcols[5]:
         with st.container(horizontal=True, gap="small", key="tb_actions"):
-            if st.button("", icon=":material/table_rows:", key="tb_board", help="Board: the script's reading of a whole list at once"):
+            if st.button("", icon=":material/table_rows:", key="tb_board", help="Board: the script's reading of a whole list at once."):
                 board_dialog()
             if st.button("", icon=":material/compare_arrows:", key="tb_compare",
-                         help="Compare: draw other symbols on this chart" + (f" ({len(ss.compare)} now)" if ss.compare else "")):
+                         help="Compare: draw other symbols on this chart" + (f". {len(ss.compare)} drawn now." if ss.compare else ".")):
                 compare_dialog()
             if st.button("", icon=LAYOUTS[ss.layout][1], key="tb_layout",
-                         help=f"Chart layout: {LAYOUTS[ss.layout][0].lower()}. One to four charts, each its own symbol and interval, with crosshair and date sync."):
+                         help=f"Chart layout: {LAYOUTS[ss.layout][0].lower()}. One to four charts, each its own symbol and interval, and their crosshairs and dates can move together."):
                 layout_dialog()
             armed = sum(not a.get("hit") for a in ss.alerts)
             if st.button(str(armed) if armed else "", icon=":material/notifications:", key="tb_alerts",
-                         help=f"Alerts: {armed} armed" if armed else "Alerts: price alerts on any symbol"):
+                         help=f"Alerts: {armed} armed." if armed else "Alerts: a price to watch, on any symbol."):
                 alerts_dialog()
             ws_icon = ":material/cloud_done:" if ss.ws_id and STORE.remote and not ss.ws_error else ":material/cloud_off:" if ss.ws_error else ":material/cloud:"
             if st.button("", icon=ws_icon, key="tb_ws", help="Workspace: your drawings, indicators, layout, theme and Settings, My list and alerts, "
-                         "saved and opened on any device" + (" (kept in " + STORE.remote.repo + ")" if STORE.remote else " (this server's disk)")):
+                         "saved and opened on any device" + (f". Kept in {STORE.remote.repo}." if STORE.remote else ". Kept on this server only.")):
                 workspace_dialog()
             mine_now = any(m["s"] == ss.symbol for m in (ss.mylist or []))
             st.button("", icon=":material/bookmark_added:" if mine_now else ":material/bookmark_add:", key="tb_star",
                       on_click=_toggle_mine, args=(ss.symbol, description or ss.symbol),
-                      help="Remove from My list" if mine_now else "Add to My list, at the top of the watchlist")
+                      help="Remove from My list." if mine_now else "Add to My list, at the top of the watchlist.")
             st.button("", icon=":material/refresh:", key="tb_refresh", on_click=refresh_data,
-                      help="Reload bars and quotes from Yahoo. They are kept for 5 minutes (quotes 2) between loads.")
+                      help="Load bars and quotes from Yahoo again now.")
             n_set = sum(v != DEFAULT_PREFS["inputs"].get(k) for k, v in ss.inputs.items())
             if st.button("Settings", icon=":material/tune:", key="tb_settings", help="Every input of the script, as the script words it."
-                         + (f" {n_set} changed from its defaults." if n_set else "")):
+                         + (f" {say.count(n_set, 'input')} changed from the default." if n_set else "")):
                 for k in [k for k in ss.keys() if str(k).startswith("set_") and k != "set_foot"]:
                     del ss[k]                   # the fields open on what the chart runs on, not on a dialog that was cancelled
                 settings_dialog()
@@ -1595,19 +1595,21 @@ try:
     err = ""
 except Exception as exc:  # network, or Yahoo refusing the request
     df, meta, err = pd.DataFrame(), {}, f"{type(exc).__name__}: {exc}"
+    err_said = say.trouble(exc)
 
 if df is None or len(df) < 30:
     n_got = 0 if df is None else len(df)
     if not err and not n_got and not load_quotes(("^NSEI", "^GSPC", "BTC-USD")):     # an empty answer to everything is no answer
         err = "it answers nothing just now, for any symbol"
+        err_said = "Yahoo answers nothing just now, for any symbol. Try again in a few minutes."
     if ss.tf != "D" and not err:
         # Too few bars on this interval (a short intraday history): fall back to the daily chart, and say so.
-        notify(f"{name} has {n_got} bars on {ss.tf} at Yahoo; the script needs 30. Showing D.", "warn")
+        notify(f"Yahoo has {say.count(n_got, say.IV[ss.tf] + ' bar')} for {name}; the script needs 30. Showing daily bars.", "warn")
         run.stop(f"{n_got} bars on {ss.tf}, the script needs 30; showing D")
         ss.tf = "D"
         st.rerun()
     if ss.last_good and D.resolve(ss.last_good)[1] != ticker and not err:
-        notify(f"{name} has {n_got} daily bars at Yahoo; the script needs 30. Back to {ss.last_good}.", "error")
+        notify(f"Yahoo has {say.count(n_got, 'daily bar')} for {name}; the script needs 30. Back to {ss.last_good}.", "error")
         run.stop(f"{n_got} daily bars, the script needs 30; back to {ss.last_good}")
         ss.symbol = ss.last_good
         st.rerun()
@@ -1615,11 +1617,12 @@ if df is None or len(df) < 30:
         K.command_bar(name=name, description=description or "—", price=None, change_pct=None, decimals=2, meta=[("Interval", ss.tf)],
                       status=("No data", "danger"))
     with st.container(key="nodata"):
-        st.markdown(f'<div class="notice notice-error"><b>No chart for {H.escape(name)} on {ss.tf}.</b> '
-                    + (f"Yahoo could not be reached or refused the request ({H.escape(err[:160])}), and no copy of this chart is saved. " if err else
-                       (f"Yahoo has no data for {H.escape(ss.symbol)}. " if n_got == 0 else f"Yahoo returned {n_got} bars; the script needs 30. ")
-                       + f"{H.escape(D.hint(ss.symbol))} ")
-                    + "Yahoo serves 1m for 7 days, 5m-30m for 60 days and 1h for 730 days.</div>", unsafe_allow_html=True)
+        K.box(f"<b>No {say.IV[ss.tf]} chart for {H.escape(name)}.</b> "
+              + (f"{H.escape(err_said)} No earlier copy of this chart is saved." if err else
+                 (f"Yahoo has no data for {H.escape(ss.symbol)}. " if n_got == 0 else f"Yahoo has {say.count(n_got, 'bar')}; the script needs 30. ")
+                 + H.escape(D.hint(ss.symbol)))
+              + ("" if ss.tf in ("D", "W", "M") else " Yahoo keeps 7 days of 1-minute bars, 60 days of 5 to 30-minute bars and two years of hourly bars."),
+              "error", markup=True)
         st.button("Try again", icon=":material/refresh:", on_click=refresh_data, key="retry")
     run.stop(err[:120] if err else f"{n_got} bars for {ss.symbol}; no chart", "fail")
     usage.page("Chart", _t0, failed=err[:120] or f"{n_got} bars")
@@ -1675,10 +1678,10 @@ def live_of(d_, m_: dict, sec: int) -> dict:
 def engine_failed(stage: str, exc: Exception) -> None:
     """The script could not run on these bars: say so and step back (to D, else to the last symbol that ran) instead of
     leaving a traceback where the chart should be."""
-    msg = f"Anumaan could not {stage} on {name} · {ss.tf}: {type(exc).__name__}: {str(exc)[:140]}"
+    msg = f"Anumaan could not {stage} on {name}'s {say.bars(ss.tf)} ({type(exc).__name__}; the details are in the terminal's log)"
     run.stop(f"{type(exc).__name__}: {str(exc)[:120]}", "fail")
     if ss.tf != "D":
-        notify(msg + ". Showing D.", "error")
+        notify(msg + ". Showing daily bars.", "error")
         ss.tf = "D"
         st.rerun()
     if ss.get("last_ran") and ss.last_ran != ss.symbol:
@@ -1689,7 +1692,7 @@ def engine_failed(stage: str, exc: Exception) -> None:
         K.command_bar(name=name, description=description or "—", price=None, change_pct=None, decimals=2, meta=[("Interval", ss.tf)],
                       status=("Error", "danger"))
     usage.page("Chart", _t0, failed=f"{type(exc).__name__}: {str(exc)[:120]}")
-    st.markdown(f'<div class="notice notice-error"><b>{H.escape(msg)}.</b></div>', unsafe_allow_html=True)
+    K.box(f"{msg}. Try another symbol, or Defaults in Settings.", "error")
     flush_notes()
     st.stop()
 
@@ -1741,7 +1744,7 @@ except Exception as exc:
 ib, ib_info = ({}, dict(pine_ltf=None, yf_ltf=None, bars_with_intrabars=0, volume_refilled=0))
 ib_failed = False
 no_intraday = all(avail.get(k) for k in ("1m", "5m", "1h"))     # a fund: daily bars only
-run.step(65, "Building the Volume Profile", "intrabars · POC · value area · VWAP · levels · the table")
+run.step(65, "Building the Volume Profile", "where the volume traded, and its levels")
 if inp.vp and inp.vp_intrabar and not no_intraday:
     try:
         ib, ib_info = load_intrabars(ticker, ss.tf, inp.vp_naked_age, len(df), int(df.index[-1].value))
@@ -1779,7 +1782,7 @@ try:
 except Exception:
     as_of = None
 as_of_txt = "" if as_of is None else as_of.strftime("%d %b %H:%M %Z") if as_of.date() != now.date() else as_of.strftime("%H:%M %Z")
-profile_txt = (f"{ib_info.get('yf_ltf')} intrabars" if ib_info.get("bars_with_intrabars") else "bar ranges") if inp.vp else ""
+profile_txt = (f"the {ib_info.get('yf_ltf')} bars inside each one" if ib_info.get("bars_with_intrabars") else "each bar's own range") if inp.vp else ""
 
 
 def day_facts(price: float | None = None) -> list[tuple[str, str]]:
@@ -1825,12 +1828,12 @@ notices = []
 pt = meta.get("patched")
 if pt and not intraday:
     days = ", ".join(f"{pd.Timestamp(d):%d %b}" for d in pt["sessions"])
-    notices.append(("info", f"Yahoo's daily bars for {ticker} stop at {pd.Timestamp(pt['after']):%d %b}. The {days} session is built "
+    notices.append(("info", f"Yahoo's daily bars for {name} stop at {pd.Timestamp(pt['after']):%d %b}. The {days} session is built "
                             "from its hourly bars and closes at the exchange's official close"
                             + ("; Yahoo has no volume for it yet." if not (df["volume"].iloc[-len(pt["sessions"]):] > 0).any()
                                and (df["volume"] > 0).any() else ".")))
 if meta.get("builtFrom") and not intraday:
-    notices.append(("info", f"Yahoo keeps a single daily bar for {ticker}: its {ss.tf} bars are built from its hourly bars, which "
+    notices.append(("info", f"Yahoo keeps a single daily bar for {name}: its {say.bars(ss.tf)} are built from its hourly bars, which "
                             f"start {df.index[0]:%d %b %Y}."))
 if meta.get("filled") and not intraday:
     fl = [f"{pd.Timestamp(d):%d %b}" for d in meta["filled"][-4:]]
@@ -1839,36 +1842,34 @@ if meta.get("filled") and not intraday:
                             "fraction of a percent."))
 shown_bad = [d for d in meta.get("misprints") or [] if d >= df.index[0]] if not intraday else []
 if shown_bad:
-    notices.append(("info", f"Yahoo misprints {name} on {', '.join(f'{pd.Timestamp(d):%d %b %Y}' for d in shown_bad[:3])}"
+    notices.append(("info", f"Yahoo has a wrong price for {name} on {', '.join(f'{pd.Timestamp(d):%d %b %Y}' for d in shown_bad[:3])}"
                             + (f" and {len(shown_bad) - 3} more" if len(shown_bad) > 3 else "")
-                            + ": a price on another scale, back the next session. Left out of the chart and of every reading."))
+                            + ": far from the sessions on each side. Left out of the chart and of every reading."))
 step = D.price_step(load_bars(ticker, "D")[0]) if not intraday and ticker.endswith((".NS", ".BO")) else None
 if step:
     notices.append(("warn", f"{name} moved {'−' if step[1] < 0 else '+'}{abs(step[1]):.0%} in one session on {step[0]:%d %b %Y}, and Yahoo has not adjusted "
                             "for it: usually a demerger or a change of ratio, not a loss. The returns, risk, ranges and stops here count it as a move."))
 if meta.get("kept") is not None:
-    notices.append(("warn", f"Yahoo could not be reached for {ticker}: the chart is the history kept in the store, to "
+    notices.append(("warn", f"Yahoo could not be reached for {name}: the chart is the saved history, to "
                             f"{pd.Timestamp(meta['kept']):%d %b %Y}. Refresh in a few minutes for the sessions since."))
 sig_last = e["series"]["sig"][-1]
 if sig_last != sig_last:
-    need = 252 + int(inp.H)
-    better = [k for k in ("D", "1h", "4h") if k != ss.tf and not avail.get(k)]
-    notices.append(("warn", f"Anumaan is warming up: its risk forecast needs {need} bars and this {ss.tf} chart has {len(df)}, so the "
-                            "cone, stops and exposure are not drawn yet." + (f" {better[0]} has enough." if better and ss.tf in ("W", "M") else "")))
+    n_day = len(load_bars(ticker, "D")[0]) if ss.tf in ("W", "M") else 0
+    notices.append(("warn", f"Too few bars for Anumaan: its risk forecast needs {P.WARM + 1} and this {say.IV[ss.tf]} chart has {len(df)}, so there is "
+                            "no cone, stop or exposure yet." + (f" The daily chart has enough: {n_day:,}." if n_day > P.WARM else "")))
 # A feed that has fallen behind: while the market is open, the last bar should be recent.
 if is_open:
     lag = now - df.index[-1].tz_convert(tz) if df.index.tz is not None else pd.Timedelta(0)
     allowed = pd.Timedelta(seconds=3 * tfo.sec) + pd.Timedelta(minutes=30) if intraday else pd.Timedelta(days=1)
     if (intraday and lag > allowed) or (not intraday and df.index[-1].tz_convert(tz).date() < now.date() and ss.tf == "D"):
-        notices.append(("warn", f"The market is open but Yahoo's last {ss.tf} bar is from "
+        notices.append(("warn", f"The market is open but Yahoo's last {say.IV[ss.tf]} bar is from "
                                 f"{df.index[-1].tz_convert(tz):%d %b %H:%M %Z}: the feed is behind. Refresh in a few minutes."))
 if ss.volume and not (df["volume"].fillna(0) > 0).any():
-    notices.append(("info", f"Yahoo reports no volume for {ticker}, so the volume histogram is empty."))
+    notices.append(("info", f"Yahoo reports no volume for {name}, so the volume histogram is empty."))
 if inp.vp and inp.vp_intrabar and no_intraday:
-    notices.append(("info", f"Yahoo has no intraday bars for {ticker}: the profile spreads each bar's volume evenly over its range, "
-                            "as the script does where intrabars do not reach."))
+    notices.append(("info", f"Yahoo has no intraday bars for {name}: the volume profile spreads each bar's volume evenly over its range."))
 if ib_failed:
-    notices.append(("warn", "Intrabars could not be loaded from Yahoo: the profile spreads each bar's volume evenly over its range."))
+    notices.append(("warn", "Yahoo's intraday bars could not be loaded: the volume profile spreads each bar's volume evenly over its range."))
 if notices:
     with st.container(key="notices"):
         K.notices(notices)
@@ -1893,7 +1894,7 @@ def compared(syms: list, own: str, index, tfk: str) -> tuple[list, dict]:
             cdf = None
         closes = D.align_close(index, cdf, D.TIMEFRAMES[tfk].sec < 86400) if cdf is not None and len(cdf) else []
         if sum(c is not None for c in closes) < 2:
-            why[sym] = f"no {tfk} bars at Yahoo"
+            why[sym] = f"no {say.bars(tfk)} at Yahoo"
             continue
         out.append(dict(name=cn, color=COMPARE_COLORS[k % 4], c=closes))
     return out, why
@@ -1908,6 +1909,10 @@ def draw_chart(i: int, h: int, pl: str, cmp_: list, nm: str, tk: str, sym: str, 
     components.html(C.html(pl, cmp_, tok, t_, height=h, ws=chart_ws(tk)), height=h, scrolling=False)
 
 
+class TooShort(LookupError):
+    """Fewer bars than the script can draw: its text is the page's own."""
+
+
 def other_chart(i: int, h: int) -> None:
     """A chart other than the active one: the same script and the same intrabar profile, on its own symbol and interval."""
     sym, tfk = shown(i)
@@ -1915,7 +1920,7 @@ def other_chart(i: int, h: int) -> None:
     try:
         pdf, pmeta = load_bars(ptk, tfk)
         if pdf is None or len(pdf) < 30:
-            raise LookupError(f"{0 if pdf is None else len(pdf)} bars on {tfk} at Yahoo; the script needs 30")
+            raise TooShort(f"Yahoo has {say.count(0 if pdf is None else len(pdf), say.IV[tfk] + ' bar')}; the script needs 30.")
         pkey = tuple(sorted(ss.inputs.items()))
         pid = (ptk, tfk, len(pdf), int(pdf.index[-1].value), float(pdf.close.iloc[-1]), float(pdf.close.iloc[0]), ss.get("refresh_n", 0))
         pib, pinfo = {}, {}
@@ -1932,8 +1937,8 @@ def other_chart(i: int, h: int) -> None:
         cmp_ = compared(ss.panes[i].get("c") or [], ptk, pdf.index, tfk)[0]
     except Exception as exc:  # noqa: BLE001 - this chart says why; the others draw
         usage.event("run", "failed", f"{ptk} {tfk}", once=True, why=f"{type(exc).__name__}: {exc}")
-        st.markdown(f'<div class="pane-err" style="height:{h}px"><b>{H.escape(pn)} · {tfk}</b><span>No chart: '
-                    f'{H.escape(str(exc)[:140] or type(exc).__name__)}. Pick another symbol or interval for it under Layout.</span></div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="pane-err" style="height:{h}px"><b>No chart for {H.escape(pn)} · {tfk}</b><span>'
+                    f'{H.escape(str(exc) if isinstance(exc, TooShort) else say.trouble(exc))} Chart layout can give it another symbol or interval.</span></div>', unsafe_allow_html=True)
         return
     draw_chart(i, h, pl, cmp_, pn, ptk, sym, tfk, pmeta.get("fullExchangeName") or pmeta.get("exchangeName") or pex or "", pmeta, pdf)
 
@@ -1943,7 +1948,7 @@ with left:
         lines, ss.cmp_why = compared(ss.compare, ticker, df.index, ss.tf)
         missing = [x for x, w in ss.cmp_why.items() if w.startswith("no ")]
         if missing and ss.get("cmp_told") != (missing, ss.tf):
-            notify(f"No {ss.tf} bars on Yahoo for {', '.join(missing)}: not drawn on this interval.", "warn")
+            notify(f"Yahoo has no {say.bars(ss.tf)} for {', '.join(missing)}: not drawn on this interval.", "warn")
         ss.cmp_told = (missing, ss.tf)
         if not multi:
             draw_chart(0, CHART_H, payload, lines, name, ticker, ss.symbol, ss.tf, ex_name or "", meta, df)
@@ -1979,7 +1984,7 @@ with rail:
         """The watchlist, on its own clock: its quotes each minute, which the charts' last bars follow."""
         q = load_quotes(tickers)
         unquoted = sum(tk not in q for tk in tickers)
-        with K.panel("watch", "Watchlist", meta="quotes unavailable" if unquoted == len(tickers) else f"1D change · {unquoted} unquoted" if unquoted else "1D change · click to open"):
+        with K.panel("watch", "Watchlist", meta="quotes unavailable" if unquoted == len(tickers) else f"1D change · {unquoted} without a quote" if unquoted else "1D change · click to open"):
             info = {w[1]: w for w in D.WATCHLIST}
             wrows = []
             for m in mine:                       # My list first, under its own names, each with its remove button
@@ -2015,7 +2020,7 @@ with rail:
                         ss.symbol = clicked["symbol"]
                         st.rerun(scope="app")
             else:
-                K.note("Quotes unavailable right now.")
+                K.note("Yahoo gives no quotes just now.")
 
     watch()
     unquoted = sum(tk not in load_quotes(tickers) for tk in tickers)
@@ -2064,8 +2069,7 @@ def daily_bars():
 
 def _kept_note(what: str, when: str | None) -> None:
     if when:
-        st.markdown(f'<div class="notice notice-info"><span>Yahoo refused {what} for {H.escape(name)} just now: shown is the '
-                    f'copy kept on {when}.</span></div>', unsafe_allow_html=True)
+        K.box(f"Yahoo refused {what} for {name} just now. Shown is the copy kept on {when}.")
 
 
 def _overview():
@@ -2160,11 +2164,11 @@ for label, tab, draw in zip(TABS, tabs, (_overview, _financials, _risk, _news, l
             draw()
         except Exception as exc:
             usage.broken(label, exc)
-            st.markdown(f'<div class="notice notice-error"><b>This tab could not be drawn for {H.escape(name)} · {ss.tf}.</b>'
-                        f'&nbsp;{H.escape(type(exc).__name__)}: {H.escape(str(exc)[:200])}</div>', unsafe_allow_html=True)
+            K.box(f"<b>The {label} tab could not be drawn for {H.escape(name)}'s {say.bars(ss.tf)}.</b> The other tabs are not affected. "
+                  f"The details ({H.escape(type(exc).__name__)}) are in the terminal's log.", "error", markup=True)
 
-refill = (f" · Yahoo has no intraday volume for {ticker}: on {ib_info['volume_refilled']} bars the profile shares each bar's own "
-          "volume over its intrabars") if ib_info.get("volume_refilled") else ""
+refill = (f" · Yahoo has no intraday volume for {name} on {say.count(ib_info['volume_refilled'], 'bar')}: there the profile shares each bar's own "
+          "volume over its range") if ib_info.get("volume_refilled") else ""
 st.markdown(
     '<div class="t-foot">Anumaan · anumaan.pine ported to Python bar for bar · data: Yahoo Finance (delayed)' + refill + ' · charts by '
     '<a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a>, Apache-2.0</div>',

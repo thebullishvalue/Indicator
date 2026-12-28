@@ -12,6 +12,26 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.27.0] — 2026-12-28
+### Changed
+- **Every note stands in a box.** The desk tabs, Settings, Search, Compare, Alerts, Layout, Workspace, the Board and the sign-in page had
+  lines on the bare page.
+- **The (i) on a panel opens under a finger.** It showed only under a mouse, so on an iPad or a phone the explanations could not be read.
+- **Every input says what it is for,** eleven of which did not, and so do the cards of Financials, Risk and Overview.
+- **Plainer words.** The "dial" is the exposure everywhere; "here" is "on record"; levels have their names beside their short forms; costs are
+  percentages, not bp; "Term structure" is "Ranges by horizon"; Settings' button is Apply.
+- **The exposure card shows its sum,** and says when an earlier figure is still held: risk × trend did not always make the number above it.
+- **Exposure against buy and hold is drawn as growth of 1 (1×, 2×, 5×).** It was in log points under a % sign: +150% stood for +348%.
+- **Dates on the Data and Signals tabs read 28 Dec 2026,** and Data says that it lists the latest 120 bars.
+### Fixed
+- **A program's error is no longer printed on the page.** A chart, a tab or a save that fails says so in plain words; the error goes to the log.
+- **No return on equity, or debt to equity, on negative equity.** A profit there read as a loss of 97%.
+- **Large rupee figures fit their card:** 10.57 L Cr, where 1,057,219 Cr was cut off. The tables keep the full figure.
+- **A weekly or monthly chart with too few bars points to the daily one only when that has enough.** The number of bars needed is 253, not 262.
+- **The Board shows all its columns.** The last was cut at the window's edge.
+
+---
+
 ## [Terminal 1.26.2] — 2026-12-28
 ### Fixed
 - **The note behind the small ? on a card is whole.** On a phone the left card's note could run off the page. A note

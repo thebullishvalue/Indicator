@@ -97,7 +97,7 @@ def after_signals(e: dict, last: int | None = None) -> list[dict]:
         z = edge / (sd / math.sqrt(ind)) if ind >= 5 and sd > 0 else NAN
         out.append(dict(name=name, fired=len(at), last=int(at[-1]) if len(at) else None, independent=ind, edge=edge, z=z,
                         higher=float((v > 0).mean()) if len(v) else NAN,
-                        verdict="never fired" if not len(at) else "too few" if z != z else "stands out" if abs(z) >= LOUD else "nothing beyond chance"))
+                        verdict="never fired" if not len(at) else "too few" if z != z else "stands out" if abs(z) >= LOUD else "within chance"))
     return out
 
 

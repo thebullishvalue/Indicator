@@ -69,8 +69,8 @@ def row(daily: pd.DataFrame, inputs: P.Inputs) -> dict:
         moving = "" if s["rmS"][t] == 1 or not ok(s["rMom"][t]) else f" · {W['rmWord']}"
         out.update(risk=W["regTxt"] + moving, riskN=int(s["regRaw"][t]) * 10 + (int(s["rmS"][t]) if ok(s["rmS"][t]) else 1),
                    riskC="warn" if s["regRaw"][t] == 2 or s["rmS"][t] == 2 else "")
-    for k in ("trend", "ladder", "risk"):               # too short a history for this one yet, in the script's own word
-        out[k] = out[k] or "warming"
+    for k in ("trend", "ladder", "risk"):               # too short a history for this one yet
+        out[k] = out[k] or "too few bars"
     if ok(s["E"][t]):
         out["exp"] = float(s["E"][t]) * 100
     return out

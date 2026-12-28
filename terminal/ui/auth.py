@@ -19,7 +19,7 @@ import time
 import streamlit as st
 
 import boot
-from ui import usage
+from ui import components as K, usage
 
 _OK, _KEEP, _LEFT = "_auth_ok", "_auth_keep", "_auth_left"
 _FREE_TRIES, _PENALTY_S, _MAX_PENALTY_S, _WINDOW_S = 3, 2.0, 10.0, 900
@@ -165,7 +165,8 @@ def render_sign_in(product: str) -> None:
         st.markdown(f'<div class="nav-brand"><div class="mark">{product.upper()[:3]}<span class="accent-ink">{product.upper()[3:]}</span></div>'
                     '<div class="tagline"><span>अनुमान</span> <span>· Chart Terminal</span></div></div>', unsafe_allow_html=True)
         with st.form("signin", border=True):
-            given = st.text_input("Password", type="password", key="signin_pw", autocomplete="current-password")
+            given = st.text_input("Password", type="password", key="signin_pw", autocomplete="current-password",
+                                  help="The one set by whoever runs this terminal. After a few wrong tries, each further one is answered more slowly.")
             keep = st.checkbox("Keep me signed in", key="signin_keep",
                                help=f"For {_DAYS} days on this device, or until you sign out. Without it you stay signed in until the browser is closed, or for half a day without use.")
             sent = st.form_submit_button("Sign in", type="primary", width="stretch")
@@ -182,7 +183,7 @@ def render_sign_in(product: str) -> None:
             st.rerun()
         _RECENT.append(time.time())
         usage.event("sign-in", "refused", "password", why="wrong password", tries=len(_RECENT))
-        st.markdown('<div class="notice notice-error"><span><b>Not signed in.</b> That password is not right.</span></div>', unsafe_allow_html=True)
+        K.box("<b>Not signed in.</b> That password is not right.", "error", markup=True)
 
 
 def sign_out() -> None:

@@ -270,7 +270,7 @@
       : `<label>${lab}<input type="number" data-k="${k}" value="${s.inputs[k]}" min="${opt.min}" max="${opt.max}" step="${opt.step || 1}"></label>`;
     pop.innerHTML = `<div class="ptitle">${d.name}</div><div class="pform">${d.inputs.map(field).join('')}` +
       (d.plots(s.color).some(pl => pl.color === s.color) ? `<label>Colour<input type="color" data-k="__color" value="${s.color}"></label>` : '') +
-      `</div><div class="pbtns"><button type="button" data-b="def">Defaults</button><button type="button" data-b="ok" class="pri">Ok</button></div>`;
+      `</div><div class="pbtns"><button type="button" data-b="def">Defaults</button><button type="button" data-b="ok" class="pri">Apply</button></div>`;
     const anchor = document.querySelector(`.srow[data-id="${s.id}"]`) || strip;
     place(anchor);
     pop.querySelector('.pbtns').addEventListener('click', (ev) => {

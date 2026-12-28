@@ -164,6 +164,9 @@ html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px 
 /* ── Notices: the chart's data conditions, under the chrome ─────────────── */
 .st-key-notices [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
 .notices { display: flex; flex-direction: column; gap: 6px; }
+/* Streamlit pulls the block after a piece of markdown 16px up; in a desk tab or a dialog a box gives
+   that back and keeps the gap of the blocks round it */
+.st-key-desk [data-testid="stTabs"] [data-baseweb="tab-panel"] .notices, [data-testid="stDialog"] .notices { margin-bottom: 16px; }
 .notice { display: flex; align-items: flex-start; gap: 9px; padding: 8px 12px; border: 1px solid var(--line);
   border-radius: var(--r-md, 6px); background: var(--surface-1); font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.45;
   color: var(--ink-secondary, var(--ink)); }
@@ -283,7 +286,20 @@ body:has(#an-pane[data-i="3"]) .st-key-chartgrid .st-key-pane3 {
 [data-testid="stMain"] [class*="st-key-panel-"] .panel-hdr { min-height: 42px; box-sizing: border-box; align-items: center; }
 .panel-hdr .ph-context, .panel-hdr .ph-right { color: var(--ink-tertiary); }        /* 4.5:1 on the header's ground */
 .panel-hdr .ph-help { display: inline-flex; color: var(--ink-quaternary); cursor: help; }
-.panel-hdr .ph-help:hover { color: var(--ink); }
+.panel-hdr .ph-help:hover, .panel-hdr .ph-help:focus { color: var(--ink); }
+.panel-hdr .ph-help:focus:not(:focus-visible) { outline: none; }
+.panel-hdr .ph-help > svg { box-sizing: content-box; padding: 9px; margin: -9px; }        /* a finger's width to press */
+/* It opens on hover, on focus and under a finger: a title= shows nothing on a phone or a tablet. It hangs under the header, as wide as the
+   panel allows, and the panel stops clipping while it is open. */
+[class*="st-key-panel-"] .panel-hdr:has(.ph-help) { position: relative; }
+.ph-help-text { position: absolute; top: calc(100% + 4px); left: 12px; z-index: 60; box-sizing: border-box; width: max-content; max-width: min(520px, calc(100% - 24px));
+  background: var(--surface-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); padding: var(--s3); box-shadow: var(--shadow-pop);
+  font: 400 var(--fs-xs)/1.6 var(--mono); letter-spacing: 0; text-transform: none; color: var(--ink-secondary); white-space: normal; text-align: left;
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--fast) var(--ease); }
+.ph-help:hover .ph-help-text, .ph-help:focus .ph-help-text { opacity: 1; visibility: visible; }
+[class*="st-key-panel-"]:has(.ph-help:hover), [class*="st-key-panel-"]:has(.ph-help:focus) { overflow: visible; position: relative; z-index: 50; }
+[class*="st-key-panel-"] [data-testid="stElementContainer"]:has(.ph-help:hover),
+[class*="st-key-panel-"] [data-testid="stElementContainer"]:has(.ph-help:focus) { position: relative; z-index: 60; }
 
 /* notes under a panel's body, and the page footer */
 .t-note { font-family: var(--sans); font-size: var(--fs-xs); color: var(--ink-tertiary); line-height: 1.55; padding: 10px 16px 12px; border-top: 1px solid var(--line-faint); }
@@ -621,7 +637,7 @@ html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructi
    showing between them. The average and the share of years up sit below a rule. */
 .t-season table { border-collapse: separate !important; border-spacing: 2px; padding: 6px 10px 8px; table-layout: fixed; }
 .t-season th { text-align: center !important; padding: 6px 0 !important; }
-.t-season th:first-child { width: 64px; text-align: left !important; padding-left: 6px !important; }
+.t-season th:first-child { width: 72px; text-align: left !important; padding-left: 6px !important; }
 .t-season td { height: 28px !important; padding: 0 2px !important; text-align: center !important; border: none !important;
   border-radius: 3px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .t-season td:first-child { padding-left: 6px !important; color: var(--ink-tertiary); text-align: left !important; }
@@ -633,7 +649,7 @@ html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructi
 .t-season tr.ss-avg td:first-child, .t-season tr.ss-up td:first-child { color: var(--ink-secondary); }
 @media (max-width: 640px) {
   .t-season table { min-width: 620px; padding: 4px 6px 6px; }
-  .t-season th:first-child { width: 66px; }
+  .t-season th:first-child { width: 72px; }
 }
 
 /* Code: the Workspace dialog's link and the setting names in its notice. Streamlit paints code from its native theme,
@@ -684,7 +700,7 @@ html body [data-testid="stDialog"] [role="dialog"]:has(.board-dialog) { width: m
 [data-testid="stFileUploaderDropzone"] { background: var(--surface-2) !important; border: 1px dashed var(--line-strong) !important; color: var(--ink-secondary) !important; }
 [data-testid="stFileUploaderDropzone"] :is(span, small, div, svg) { color: var(--ink-secondary) !important; }
 [data-testid="stFileUploaderFile"] :is(div, span, small, svg) { color: var(--ink) !important; }
-.an-notify-state { font: 500 var(--fs-xs)/1.4 var(--sans); color: var(--ink-secondary); }
+[data-testid="stElementContainer"]:has(.an-notify-state:empty) { display: none; }        /* nothing to say: no box */
 
 /* a phone: the symbol keeps room for its name. Refresh gives way: the page renews itself, and the search has it by name */
 @media (max-width: 640px) { html body .st-key-toolbar .st-key-tb_actions > *:has(.st-key-tb_refresh), html body .st-key-toolbar .st-key-tb_actions .st-key-tb_refresh { display: none !important; } }
