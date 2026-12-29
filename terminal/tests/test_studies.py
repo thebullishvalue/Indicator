@@ -28,7 +28,8 @@ def bars():
 def js(bars):
     """{indicator: {line: values}} from the chart's code, on its default inputs."""
     a, b = JS.index("  // ── math, with Pine"), JS.index("  const ORDER =")
-    code = ("const B=JSON.parse(require('fs').readFileSync(0,'utf8'));const O=B.o,H=B.h,Lo=B.l,C=B.c,V=B.v,N=C.length;" + JS[a:b]
+    code = ("const B=JSON.parse(require('fs').readFileSync(0,'utf8'));const p={times:B.c,bars:B.c.map((c,i)=>({open:B.o[i],high:B.h[i],low:B.l[i],close:c})),vols:B.v.map(value=>({value}))};"
+            + JS[JS.index("  let N, O, H"):JS.index("  load();\n") + 10] + JS[a:b]
             + ";const R={};for(const k in DEF)R[k]=DEF[k].calc(Object.fromEntries(DEF[k].inputs.map(i=>[i[0],i[2]])));console.log(JSON.stringify(R))")
     out = subprocess.run(["node", "-e", code], input=json.dumps({k: bars[k].tolist() for k in bars}), capture_output=True, text=True, check=True)
     return json.loads(out.stdout)

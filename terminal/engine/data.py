@@ -1,4 +1,4 @@
-"""Market data for the terminal: bars from Yahoo Finance, the timeframes the chart offers, and the lower-timeframe
+"""Market data for the terminal: bars from Yahoo Finance (and from Zerodha's Kite CLI where it is signed in, engine/kite.py), the timeframes the chart offers, and the lower-timeframe
 bars the volume profile spreads volume with.
 
 Yahoo limits how far back intraday bars go (1m: 7 days; 2m-30m: 60 days; 1h: 730 days). The script's intrabar
@@ -19,6 +19,7 @@ import pandas as pd
 
 from logger_config import console
 
+from . import kite as KT
 from .profile import ltf_seconds, session_bars
 
 
@@ -58,8 +59,8 @@ _PINE_LTF_NAME = {60: "1", 120: "2", 180: "3", 300: "5", 600: "10", 900: "15", 1
 
 # The watchlist, in the sections and order of the user's TradingView list:
 # (display, Yahoo ticker, exchange, description, section, decimals shown).
-# Yahoo serves no GIFT Nifty (NIFTY1!), no MCX contracts (GOLD1!, SILVER1!) and no spot gold or silver, so those are
-# left out and COMEX's front-month futures stand in for TradingView's spot GOLD and SILVER.
+# Yahoo serves no Nifty futures (NIFTY1!), no MCX contracts (GOLD1!, SILVER1!) and no spot gold or silver: COMEX's front-month
+# futures stand in for TradingView's spot GOLD and SILVER, and the Indian futures join the list while Kite is connected (watchlist()).
 WATCHLIST = [
     ("NIFTY", "^NSEI", "NSE", "Nifty 50 Index", "India", 2),
     ("SENSEX", "^BSESN", "BSE", "S&P BSE Sensex Index", "India", 2),
@@ -140,25 +141,55 @@ WATCHLIST = [
     ("MASPTOP50", "MASPTOP50.NS", "NSE", "Mirae Asset S&P 500 Top 50 ETF", "ETFs", 2),
     ("MON100", "MON100.NS", "NSE", "Motilal Oswal NASDAQ 100 ETF", "ETFs", 2),
 ]
-SECTIONS = ["India", "Sectors", "United States", "World", "Commodities", "Forex", "Crypto", "ETFs"]
+
+
+def watchlist() -> list[tuple]:
+    """The watchlist, with India's futures after its indices while Kite is connected."""
+    more = KT.front_rows()
+    k = next(i for i, w in enumerate(WATCHLIST) if w[4] == "Sectors")
+    return WATCHLIST[:k] + more + WATCHLIST[k:] if more else WATCHLIST
+
+
+SECTIONS = ["India", "Futures", "Sectors", "United States", "World", "Commodities", "Forex", "Crypto", "ETFs"]
 # Sections added after the first list start folded, so the list a viewer knows keeps its shape until they open them.
 FOLDED_AT_FIRST = ["Sectors", "World", "Forex"]
 
 # TradingView symbols Yahoo does not carry, and what to open instead.
+_KITE = "comes from Zerodha's Kite, which needs the terminal running on your own computer with Kite CLI signed in"
 UNAVAILABLE = {
-    "NIFTY1!": "GIFT Nifty futures are not on Yahoo. NIFTY, the cash index, is.",
-    "BANKNIFTY1!": "NSE futures are not on Yahoo. BANKNIFTY, the cash index, is.",
-    "GOLD1!": "MCX contracts are not on Yahoo. GOLD (COMEX gold futures) is the nearest.",
-    "SILVER1!": "MCX contracts are not on Yahoo. SILVER (COMEX silver futures) is the nearest.",
-    "CRUDEOIL1!": "MCX contracts are not on Yahoo. USOIL (NYMEX WTI futures) is the nearest.",
+    "NIFTY1!": f"The Nifty future {_KITE}. NIFTY, the cash index, opens without it.",
+    "BANKNIFTY1!": f"The Bank Nifty future {_KITE}. BANKNIFTY, the cash index, opens without it.",
+    "GOLD1!": f"MCX gold {_KITE}. GOLD (COMEX gold futures) opens without it.",
+    "SILVER1!": f"MCX silver {_KITE}. SILVER (COMEX silver futures) opens without it.",
+    "CRUDEOIL1!": f"MCX crude oil {_KITE}. USOIL (NYMEX WTI futures) opens without it.",
+    "NATURALGAS1!": f"MCX natural gas {_KITE}. NATURALGAS (NYMEX futures) opens without it.",
+    "COPPER1!": f"MCX copper {_KITE}. COPPER (COMEX futures) opens without it.",
     "XAUUSD": "Spot gold is not on Yahoo. GOLD (COMEX gold futures) is the nearest.",
     "XAGUSD": "Spot silver is not on Yahoo. SILVER (COMEX silver futures) is the nearest.",
 }
+# India's futures by the exchange that lists them, as TradingView writes the nearest contract: GOLD1! is MCX:GOLD1!
+_NSE_FRONT = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50"}
+
+
+def _future(ex: str, tk: str) -> str | None:
+    """The ticker of an Indian future or option as the terminal keeps it (MCX:GOLD1!, NFO:NIFTY1!), or None when it is not one."""
+    front = re.fullmatch(r"(.+?)([12])!", tk)
+    if ex in KT.ONLY:
+        return f"{ex}:{tk}" if front or re.search(r"\d\w*FUT$|\d(CE|PE)$", tk) else f"{ex}:{tk}1!"
+    if not front:
+        return None
+    if ex in ("NSE", "BSE", "NSEIX") or not ex and front[1] in _NSE_FRONT:
+        return f"{'BFO' if ex == 'BSE' else 'NFO'}:{tk}"
+    return f"MCX:{tk}" if not ex and front[1] in KT.COMMODITY else None
 
 
 def hint(symbol: str) -> str:
     """Why a symbol has no data, when it is one we know about, else how to type one."""
     ex, _, s = symbol.strip().upper().rpartition(":")
+    if s not in UNAVAILABLE and _future(ex, s):
+        if KT.LINK.state == "on":
+            return "Kite lists no such contract, or it has expired. Search by its name: gold, crude, nifty."
+        return f"This contract {_KITE}."
     if s not in UNAVAILABLE and ex and ex not in SUFFIX and ex not in US and ex not in COINS and ex not in PAIRS:
         return f"The terminal does not know the exchange {ex}. Search by the company's name instead."
     return UNAVAILABLE.get(s, "Try the company's name, or a Yahoo ticker (AAPL, GC=F).")
@@ -202,9 +233,11 @@ def resolve(symbol: str) -> tuple[str, str, str, str]:
     for row in WATCHLIST:
         if s.upper() in (row[0], row[1].upper()):
             return row[:4]
+    ex, tk = ([x.strip().upper() for x in s.split(":", 1)] if ":" in s else ["", s.upper()])
+    if tk and (fut := _future(ex, tk)):
+        ex, tk = fut.split(":", 1)
+        return tk, fut, KT.EXCHANGE.get(ex, ex), KT.describe(fut)
     if ":" in s:
-        ex, tk = s.split(":", 1)
-        ex, tk = ex.upper(), tk.upper()
         for row in WATCHLIST:              # TradingView's prefixed names: NSE:NIFTY, TVC:GOLD, CME_MINI:ES1!
             if tk == row[0]:
                 return row[:4]
@@ -212,11 +245,64 @@ def resolve(symbol: str) -> tuple[str, str, str, str]:
     return s.upper(), s.upper(), "", s.upper()
 
 
+def from_kite(ticker: str, tfk: str) -> tuple[pd.DataFrame, dict] | None:
+    """Kite's bars where Kite has the symbol and is connected; None sends the caller to Yahoo. A symbol no one else has raises."""
+    if not KT.serves(ticker):
+        if KT.held(ticker, tfk) and KT.only(ticker):
+            return KT.bars(ticker, tfk)
+        if KT.only(ticker):
+            raise LookupError(hint(ticker))
+        return None
+    try:
+        df, meta = KT.bars(ticker, tfk)
+        if meta["instrumentType"] == "INDEX" and tfk in ("D", "W", "M"):
+            df = index_volume(ticker, df, tfk)
+        if len(df) >= 2:
+            return df, meta
+        why = "no bars"
+    except Exception as e:  # noqa: BLE001 - said in the log; the chart is Yahoo's where Yahoo has it
+        if KT.only(ticker):
+            raise
+        why = f"{type(e).__name__}: {e}"
+    if KT.only(ticker):
+        return df, meta
+    console.event("source", "failed", f"Kite's {tfk} bars {ticker}", once=f"kite|{ticker}|{tfk}", why=why, instead="Yahoo")
+    return None
+
+
+_INDEX_VOLUME: dict = {}          # ticker -> (asked at, Yahoo's daily volumes)
+
+
+def index_volume(ticker: str, df: pd.DataFrame, tfk: str) -> pd.DataFrame:
+    """Kite gives an index no volume. Its daily, weekly and monthly bars take the exchange's from Yahoo, where Yahoo has it: the
+    volume profile needs it."""
+    import time
+    if (df["volume"] > 0).any():
+        return df
+    at, v = _INDEX_VOLUME.get(ticker, (0.0, None))
+    if time.time() - at > 3600:
+        try:
+            import yfinance as yf
+            v = _clean(yf.Ticker(ticker).history(period="max", interval="1d", auto_adjust=False, actions=False))["volume"]
+        except Exception as e:  # noqa: BLE001
+            _missed(f"volume of {ticker}", e, "no volume")
+        _INDEX_VOLUME[ticker] = (time.time(), v)
+    if v is None or not len(v):
+        return df
+    v = v.copy()
+    v.index = pd.DatetimeIndex(v.index.tz_localize(None).normalize())
+    if tfk != "D":
+        v = _rollup(pd.DataFrame({k: v for k in ("open", "high", "low", "close", "volume")}), {"W": "1wk", "M": "1mo"}[tfk])["volume"]
+    return df.assign(volume=v.reindex(df.index.tz_localize(None).normalize()).fillna(0.0).to_numpy(float))
+
+
 def fetch(ticker: str, tf: Timeframe) -> tuple[pd.DataFrame, dict]:
     """Bars for the chart: open/high/low/close/volume, oldest first, plus Yahoo's metadata (price hint, exchange, tz).
 
     Daily bars come from `daily()`, which repairs what Yahoo's daily series misses; weekly and monthly bars are rolled
     up from them (Monday weeks, calendar months), as TradingView builds its own."""
+    if (got := from_kite(ticker, tf.label)) is not None:
+        return got
     import yfinance as yf
     if tf.yf in ("1wk", "1mo"):
         d, meta = daily(ticker)
@@ -525,8 +611,10 @@ def quotes(tickers, chunk: int = 20) -> dict:
     at once in about a third of a second, where `quote()` takes one or two history requests a symbol. Symbols the batch
     cannot settle (no answer, a single bar) fall back to `quote()`."""
     from concurrent.futures import ThreadPoolExecutor
-    tickers = list(dict.fromkeys(tickers))
-    out: dict = {}
+    asked = list(dict.fromkeys(tickers))
+    out: dict = KT.quotes(asked)
+    MARKET_TIME.update({t: at for t in out if (at := KT.priced_at(t))})
+    tickers = [t for t in asked if t not in out and not KT.only(t)]
 
     def ask(syms: list[str]) -> list:
         """The endpoint needs no crumb: a plain request first (yfinance's session sends its crumb, and a crumb Yahoo has
@@ -577,6 +665,10 @@ _RES_NAME = {"1m": "1-minute", "5m": "5-minute", "60m": "hourly"}
 
 def availability(ticker: str) -> dict[str, str]:
     """{interval: ""} where Yahoo has bars, {interval: reason} where it has none. All empty-handed: an unknown symbol."""
+    if KT.serves(ticker):
+        return {k: "" for k in TIMEFRAMES}
+    if KT.only(ticker):
+        return {k: "" if KT.held(ticker, k) else "Kite is not connected" for k in TIMEFRAMES}
     import yfinance as yf
     from concurrent.futures import ThreadPoolExecutor
 
@@ -601,6 +693,11 @@ _LO_POOL = None
 
 
 def _lo_bars(ticker: str, period: str, interval: str) -> pd.DataFrame:
+    if KT.serves(ticker):
+        # the same bars Yahoo would give, and as far back; Kite has no 2-minute bars, so those are made of its 1-minute ones
+        k = {"1m": "1m", "2m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "60m": "1h", "1d": "D"}[interval]
+        df = KT.candles(KT.instrument(ticker), k)
+        return _resample(df, "2min") if interval == "2m" else df
     import yfinance as yf
     return _clean(yf.Ticker(ticker).history(period=period, interval=interval, auto_adjust=False, actions=False))
 
@@ -677,6 +774,8 @@ def decimals_of(ticker: str, price: float | None) -> int:
             return w[5]
     if ticker.endswith((".NS", ".BO")):
         return 2
+    if (d := KT.decimals(ticker)) is not None:
+        return d
     p = abs(price) if price and math.isfinite(price) else 0.0
     if p >= (1 if ticker.replace("-", "").isalpha() and "-" not in ticker else 10):
         return 2
@@ -688,6 +787,8 @@ def name_of(ticker: str) -> tuple[str, str]:
     if ticker.endswith((".NS", ".BO")):
         sym = ticker[:-3]
         return sym, nse_names().get(sym, (sym, 0))[0]
+    if KT.only(ticker):
+        return ticker.partition(":")[2], KT.describe(ticker)
     return ticker, ticker
 
 
@@ -783,12 +884,12 @@ def search(query: str, limit: int = 25) -> list[dict]:
     q = (query or "").strip()
     if not q:
         return []
+    out = KT.search(q)
     try:
         quotes = yf.Search(q, max_results=limit, news_count=0, lists_count=0).quotes
     except Exception as e:
         _missed("symbol search", e, "no results")
-        return []
-    out = []
+        return out
     for r in quotes:
         tk = r.get("symbol")
         if not tk:
@@ -958,6 +1059,8 @@ def nse_lots() -> dict[str, int]:
 def future_lot(ticker: str) -> int | None:
     """Units in one futures contract on this symbol; None where none is known."""
     t = ticker.upper()
+    if KT.only(t):
+        return (KT.instrument(t) or {}).get("lot") if t.startswith(("NFO:", "BFO:")) else None     # MCX quotes a price per 10 g, per barrel: its lot is not units
     return CONTRACTS.get(t) or nse_lots().get(_NSE_FUTURE.get(t) or (t[:-3] if t.endswith(".NS") else ""))
 
 
@@ -971,7 +1074,7 @@ def benchmark(ticker: str) -> tuple[str, str]:
     """The index a symbol's beta and correlation are measured against: Nifty 50 for Indian listings and indices, the
     S&P 500 otherwise; a benchmark is measured against the other one."""
     t = ticker.upper()
-    indian = t.endswith((".NS", ".BO")) or t.startswith(("^NSE", "^BSE", "^CNX", "^INDIA", "NIFTY")) or t == "INR=X"
+    indian = t.endswith((".NS", ".BO")) or t.startswith(("^NSE", "^BSE", "^CNX", "^INDIA", "NIFTY")) or t == "INR=X" or KT.only(t)
     if t == "^NSEI":
         return "SPX", "^GSPC"
     if t == "^GSPC":

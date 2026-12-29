@@ -106,11 +106,13 @@ function render(args) {
   }
   if (window.AnumaanPalette) window.AnumaanPalette.nav(args.nav);
   if (window.AnumaanPalette) window.AnumaanPalette.notes(args.notes);
+  if (window.AnumaanLive) window.AnumaanLive.set(args.live, args.sess);
   if (args.ack) acked(args.ack);
   if (helloDue && !sent) envelope();
 }
 window.addEventListener('message', (ev) => { if (ev.source === window.parent && ev.data && ev.data.type === 'streamlit:render') render(ev.data.args || {}); });
-send('streamlit:componentReady', { apiVersion: 1 });
 </script>
 <script src="palette.js"></script>
+<script src="live.js"></script>
+<script>send('streamlit:componentReady', { apiVersion: 1 });</script>
 </body></html>

@@ -48,9 +48,9 @@ import boot
 
 for attempt in boot.attempts():
     with attempt:
-        from engine import data as D, anumaan as P, profile as PR, table as TB  # noqa: E402
+        from engine import data as D, anumaan as P, kite as KT  # noqa: E402
         from engine.palette import palette  # noqa: E402
-        from ui import auth, chart as C, components as K, desk as DK, inputs as I, panels as PN, say, theme, usage  # noqa: E402
+        from ui import auth, chart as C, components as K, desk as DK, inputs as I, live as LV, panels as PN, say, theme, usage  # noqa: E402
         from engine import board as BD, store as SX  # noqa: E402
         from logger_config import capture_library_output, console, route_logging  # noqa: E402
 
@@ -60,7 +60,7 @@ capture_library_output()
 route_logging(console, names=("anumaan",))
 console.banner(theme.PRODUCT.upper(), f"v{theme.VERSION}", "Terminal · Calibrated Risk · Exposure · Self-Audit",
                {"Maintainer": "@thebullishvalue", "Script": "anumaan.pine v2.8, ported bar for bar",
-                "Data": "Yahoo Finance (delayed)"})
+                "Data": "Yahoo Finance (delayed)" + ("; Zerodha Kite, live, while Kite CLI is signed in" if KT.program() else "")})
 usage.begin()
 _t0 = time.perf_counter()
 
@@ -184,6 +184,11 @@ def _configure_store() -> SX.Store:
 
 STORE = _configure_store()
 
+# ── Kite: live prices where the terminal runs beside a signed-in Kite CLI (engine/kite.py) ──
+KITE = KT.on(wait=6.0)                  # looked at beside the page; only the server's first look is waited for
+if ss.setdefault("kite_was", KITE) != KITE:
+    ss.kite_was, ss.kite_moved = KITE, True      # signed in or out since this page was last drawn: its prices are asked for again below
+
 
 # ── data ───────────────────────────────────────────────────────────────────
 @st.cache_data(ttl=300, show_spinner=False, max_entries=300)
@@ -191,6 +196,8 @@ def load_daily(ticker: str):
     """Daily bars from the history the store keeps and a short request to Yahoo for what came since (D.daily_from);
     the history is kept again (disk now, anumaan-data every few sessions). A cold server asks Yahoo for a month, not
     for decades, and a chart still opens from the kept history when Yahoo refuses."""
+    if (got := D.from_kite(ticker, "D")) is not None:         # Kite's prices are the account holder's: never written to the store
+        return got
     kept = STORE.bars_get("1d", ticker)
     df, meta, keep, how = D.daily_from(ticker, kept)
     if keep is not None:
@@ -205,14 +212,16 @@ def load_daily(ticker: str):
 @st.cache_data(ttl=300, show_spinner=False, max_entries=300)
 def load_bars(ticker: str, tfk: str):
     tf_ = D.TIMEFRAMES[tfk]
-    if tf_.yf in ("1d", "1wk", "1mo"):          # D, and W and M rolled up from it, as D.fetch does
+    if (got := D.from_kite(ticker, tfk)) is not None:
+        df, meta = got
+    elif tf_.yf in ("1d", "1wk", "1mo"):          # D, and W and M rolled up from it, as D.fetch does
         d_, meta = load_daily(ticker)
         df = d_ if tf_.yf == "1d" else D._rollup(d_, tf_.yf)
     else:
         df, meta = D.fetch(ticker, tf_)
     keep = {k: meta.get(k) for k in ("priceHint", "exchangeName", "fullExchangeName", "longName", "shortName", "currency",
                                      "exchangeTimezoneName", "instrumentType", "builtFrom", "patched", "misprints", "filled", "regularMarketTime",
-                                     "currentTradingPeriod", "kept", "barsFrom")}
+                                     "currentTradingPeriod", "kept", "barsFrom", "source")}
     keep["fetchedAt"] = pd.Timestamp.now(tz="UTC")
     if ticker in D.nse_funds():
         keep["instrumentType"] = "ETF"
@@ -474,9 +483,9 @@ def board_dialog():
     lists = {}
     if ss.mylist:
         lists["My list"] = [(m["s"], D.resolve(m["s"])[0], m.get("d") or m["s"]) for m in ss.mylist]
-    for w in D.WATCHLIST:
+    for w in D.watchlist():
         lists.setdefault(w[4], []).append((w[0], w[0], w[3]))
-    known = {w[1] for w in D.WATCHLIST}
+    known = {w[1] for w in D.watchlist()}
     if rec := [(r, *known_as(r)) for r in ss.recent if r not in known]:
         lists["Recent"] = rec
     names = list(lists)
@@ -595,7 +604,7 @@ def search_dialog():
         # buttons sized to their tickers, wrapping as the width allows: four fixed columns broke "NIFTY_MICROCAP250"
         # letter by letter on a phone
         with st.container(horizontal=True, gap="small", key="srch_quick"):
-            for row in [w for w in D.WATCHLIST if w[4] != "ETFs"][:24]:
+            for row in [w for w in D.watchlist() if w[4] != "ETFs"][:24]:
                 if st.button(row[0], key=f"srch_w_{row[0]}", help=row[3], width="content"):
                     _open(row[0])
         return
@@ -678,8 +687,15 @@ def refresh_data() -> None:
     for f in (load_bars, load_daily, load_avail, load_quotes, load_intrabars, load_actions, load_news):
         f.clear()
     ahead().clear()
+    KT.forget()
     ss.refreshed = True          # told at the end of the run, once the new data is in, not as the reload starts
     ss.refresh_n = ss.get("refresh_n", 0) + 1
+
+
+if ss.pop("kite_moved", False):
+    for f_ in (load_bars, load_daily, load_avail, load_quotes, load_intrabars, load_search, typed):
+        f_.clear()
+    notify("Kite is connected: prices are live." if KITE else "Kite is not connected: prices are Yahoo's, delayed, where Yahoo has the symbol.", "ok" if KITE else "warn")
 
 
 # ── the workspace: what this browser keeps, kept beyond it ─────────────────
@@ -1031,6 +1047,12 @@ def _on_bridge(msg: dict) -> None:
             load_bars.clear(tk_, ss.tf)
             load_daily.clear(tk_)
             again = True
+        elif c.get("cmd") == "source":               # Kite was lost: drawn again on Yahoo's prices
+            again = again or KT.on() != KITE
+        elif c.get("cmd") == "alerts":               # a live price went through an armed alert's: checked now, not at the next minute
+            load_quotes.clear()
+            check_alerts()
+            again = True
         elif c.get("cmd") == "alert" and isinstance(c.get("px"), (int, float)) and c.get("ticker"):
             add_alert(str(c.get("symbol") or c["ticker"]), str(c["ticker"]), float(c["px"]))
             again = True
@@ -1039,6 +1061,13 @@ def _on_bridge(msg: dict) -> None:
         st.rerun(scope="app")
     # with a dialog open the new state is already in the session: it shows when the dialog closes (Apply, Cancel or
     # dismissing it all rerun the page), and what the dialog applies wins
+
+
+def shown(i: int) -> tuple[str, str]:
+    """(symbol, interval) chart i shows, with the sync applied."""
+    if i == ss.active:
+        return ss.symbol, ss.tf
+    return ss.symbol if ss.sync["symbol"] else ss.panes[i]["s"], ss.tf if ss.sync["interval"] else ss.panes[i]["tf"]
 
 
 @st.fragment
@@ -1050,10 +1079,12 @@ def bridge_fragment() -> None:
         ss.ws_ack = msg["nonce"]
         _on_bridge(msg)
     mine = [[m["s"], D.resolve(m["s"])[0], m.get("d") or m["s"], "My list"] for m in ss.mylist or []]
-    known = {w[1] for w in D.WATCHLIST}
+    known = {w[1] for w in D.watchlist()}
     nav = {"tf": ss.tf, "watch": mine + [[r, *known_as(r), "Recent"] for r in ss.recent if r not in known]
-           + [[w[0], w[0], w[3], w[4]] for w in D.WATCHLIST]}
-    K.bridge(use=ss.ws_use, apply=ss.ws_apply or None, apply_seq=ss.ws_apply_seq, ack=ss.ws_ack, sess=ss.sess, nav=nav, notes=ss.get("alert_new") or [], key="bridge")
+           + [[w[0], w[0], w[3], w[4]] for w in D.watchlist()]}
+    seen_ = [D.resolve(shown(i)[0])[1] for i in range(n_panes())] + [D.resolve(x)[1] for p_ in ss.panes[:n_panes()] for x in p_.get("c") or []]
+    watched = seen_ + [D.resolve(x)[1] for x in ss.compare] + [a["t"] for a in ss.alerts if not a.get("hit")] + [D.resolve(m["s"])[1] for m in ss.mylist or []] + list(known) + ss.recent
+    K.bridge(live=LV.offer(ss.sess, D.resolve(ss.symbol)[1], watched, ss.alerts) if KITE else None, use=ss.ws_use, apply=ss.ws_apply or None, apply_seq=ss.ws_apply_seq, ack=ss.ws_ack, sess=ss.sess, nav=nav, notes=ss.get("alert_new") or [], key="bridge")
 
 
 def chart_ws(ticker_: str) -> dict:
@@ -1235,7 +1266,7 @@ def alerts_dialog():
     al_key, al_dec = f"al_px_{tk_}", D.decimals_of(tk_, q_[0] if q_ else None)
     if al_key not in ss:                 # set here and not as value=: Streamlit warns on the page when a button below sets it too
         ss[al_key] = round(float(q_[0]), al_dec) if q_ else 0.0
-    px = c3.number_input("Price", key=al_key, format=f"%.{al_dec}f", step=10.0 ** -al_dec if al_dec > 2 else 0.05 if tk_.endswith((".NS", ".BO")) else 0.01,
+    px = c3.number_input("Price", key=al_key, format=f"%.{al_dec}f", step=float((KT.instrument(tk_) or {}).get("tick") or 1) if KT.only(tk_) else 10.0 ** -al_dec if al_dec > 2 else 0.05 if tk_.endswith((".NS", ".BO")) else 0.01,
                          help="The alert fires when the price reaches this, from the side it is on now. The buttons below set it that far from the last price.")
     if q_:
         def _nudge(pct: float, k: str = al_key, last: float = float(q_[0]), dec: int = al_dec) -> None:
@@ -1456,7 +1487,8 @@ changed = sum(v != P.Inputs().as_dict().get(k) for k, v in ss.inputs.items())
 run.start(progress_slot, (ticker, ss.tf, tuple(sorted(ss.inputs.items())), ss.get("refresh_n", 0)),
           {"Symbol": f"{name} · {ticker}", "Interval": ss.tf,
            "Inputs": "the script's defaults" if not changed else f"{changed} changed from the script's defaults"})
-run.step(5, "Looking Up the Symbol", f"{name} · {ticker} · which intervals Yahoo has")
+SRC = "Kite" if KT.serves(ticker) else "Yahoo"       # whose bars this chart asks for
+run.step(5, "Looking Up the Symbol", f"{name} · {ticker} · which intervals {SRC} has")
 if run.on:                             # a new chart: its bars and the profile's are asked for while the intervals are checked
     from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
     D.ask_intrabars(ticker, D.TIMEFRAMES[ss.tf])
@@ -1477,7 +1509,7 @@ if all(avail.values()):
     if not ss.last_good and ticker != "^NSEI" and load_quotes(("^NSEI",)):      # nothing has loaded yet, and Yahoo answers
         ss.last_good = "NIFTY"
     if ss.last_good and D.resolve(ss.last_good)[1] != ticker:
-        known = ss.symbol.strip().upper().split(":")[-1] in D.UNAVAILABLE
+        known = ss.symbol.strip().upper().split(":")[-1] in D.UNAVAILABLE or KT.only(ticker)
         notify(f"{ss.symbol}: {D.hint(ss.symbol)}" if known else f"No data for {ss.symbol} on Yahoo. {D.hint(ss.symbol)}", "error")
         run.stop(f"no data for {ss.symbol} on Yahoo; back to {ss.last_good}")
         ss.symbol = ss.last_good
@@ -1573,7 +1605,7 @@ with st.container(key="toolbar"):
                       on_click=_toggle_mine, args=(ss.symbol, description or ss.symbol),
                       help="Remove from My list." if mine_now else "Add to My list, at the top of the watchlist.")
             st.button("", icon=":material/refresh:", key="tb_refresh", on_click=refresh_data,
-                      help="Load bars and quotes from Yahoo again now.")
+                      help="Load bars and quotes again now.")
             n_set = sum(v != DEFAULT_PREFS["inputs"].get(k) for k, v in ss.inputs.items())
             if st.button("Settings", icon=":material/tune:", key="tb_settings", help="Every input of the script, as the script words it."
                          + (f" {say.count(n_set, 'input')} changed from the default." if n_set else "")):
@@ -1589,7 +1621,7 @@ inp = P.Inputs(**ss.inputs)
 dark_app = ss.appearance == "Slate"
 dark = inp.theme == "Dark" or (inp.theme == "Auto" and dark_app)
 
-run.step(15, "Loading Bars", f"{name} · {ss.tf} · up to {P.CALC_BARS:,} bars from Yahoo")
+run.step(15, "Loading Bars", f"{name} · {ss.tf} · up to {P.CALC_BARS:,} bars from {SRC}")
 try:
     df, meta = load_bars(ticker, ss.tf)
     err = ""
@@ -1597,6 +1629,7 @@ except Exception as exc:  # network, or Yahoo refusing the request
     df, meta, err = pd.DataFrame(), {}, f"{type(exc).__name__}: {exc}"
     err_said = say.trouble(exc)
 
+SRC = "Kite" if meta.get("source") == "Kite" else "Yahoo"      # whose they are: Yahoo's where Kite failed
 if df is None or len(df) < 30:
     n_got = 0 if df is None else len(df)
     if not err and not n_got and not load_quotes(("^NSEI", "^GSPC", "BTC-USD")):     # an empty answer to everything is no answer
@@ -1604,12 +1637,12 @@ if df is None or len(df) < 30:
         err_said = "Yahoo answers nothing just now, for any symbol. Try again in a few minutes."
     if ss.tf != "D" and not err:
         # Too few bars on this interval (a short intraday history): fall back to the daily chart, and say so.
-        notify(f"Yahoo has {say.count(n_got, say.IV[ss.tf] + ' bar')} for {name}; the script needs 30. Showing daily bars.", "warn")
+        notify(f"{SRC} has {say.count(n_got, say.IV[ss.tf] + ' bar')} for {name}; the script needs 30. Showing daily bars.", "warn")
         run.stop(f"{n_got} bars on {ss.tf}, the script needs 30; showing D")
         ss.tf = "D"
         st.rerun()
     if ss.last_good and D.resolve(ss.last_good)[1] != ticker and not err:
-        notify(f"Yahoo has {say.count(n_got, 'daily bar')} for {name}; the script needs 30. Back to {ss.last_good}.", "error")
+        notify(f"{SRC} has {say.count(n_got, 'daily bar')} for {name}; the script needs 30. Back to {ss.last_good}.", "error")
         run.stop(f"{n_got} daily bars, the script needs 30; back to {ss.last_good}")
         ss.symbol = ss.last_good
         st.rerun()
@@ -1619,9 +1652,9 @@ if df is None or len(df) < 30:
     with st.container(key="nodata"):
         K.box(f"<b>No {say.IV[ss.tf]} chart for {H.escape(name)}.</b> "
               + (f"{H.escape(err_said)} No earlier copy of this chart is saved." if err else
-                 (f"Yahoo has no data for {H.escape(ss.symbol)}. " if n_got == 0 else f"Yahoo has {say.count(n_got, 'bar')}; the script needs 30. ")
+                 (f"Yahoo has no data for {H.escape(ss.symbol)}. " if n_got == 0 else f"{SRC} has {say.count(n_got, 'bar')}; the script needs 30. ")
                  + H.escape(D.hint(ss.symbol)))
-              + ("" if ss.tf in ("D", "W", "M") else " Yahoo keeps 7 days of 1-minute bars, 60 days of 5 to 30-minute bars and two years of hourly bars."),
+              + ("" if ss.tf in ("D", "W", "M") or SRC == "Kite" else " Yahoo keeps 7 days of 1-minute bars, 60 days of 5 to 30-minute bars and two years of hourly bars."),
               "error", markup=True)
         st.button("Try again", icon=":material/refresh:", on_click=refresh_data, key="retry")
     run.stop(err[:120] if err else f"{n_got} bars for {ss.symbol}; no chart", "fail")
@@ -1655,14 +1688,7 @@ def build_engine(bars: tuple, inputs: tuple, _df):
 @st.cache_resource(ttl=600, show_spinner=False, max_entries=24)
 def build_drawing(bars: tuple, inputs: tuple, dark_: bool, dark_app_: bool, volume: bool, n_ib: int, _df, _e, _meta, _ib, mt: float, dec: int):
     """(profile, table rows, the chart's payload as it is sent: C.pack) for these bars and this appearance. Read only."""
-    inp_, sec, pal_ = P.Inputs(**dict(inputs)), D.TIMEFRAMES[bars[1]].sec, palette(dark_)
-    vp_ = PR.build(_df, inp_, sec, mt, pal_, _ib, cone_on=inp_.cone)
-    vp_["state"]["decimals"] = dec
-    tones = dict(CONE=pal_["CONE"], DN=pal_["DN"], UP=pal_["UP"], GOLD=pal_["GOLD"], NEUT=pal_["NEUT"], TEXT=pal_["TEXT"])
-    rows_ = TB.rows(_e, float(_df.close.iloc[-1]), dec)
-    for r in rows_:
-        r["color"] = tones[r["tone"]]
-    return vp_, rows_, C.pack(C.payload(_df, _e, vp_, _meta, pal_, dark_, C.tokens(dark_app_), sec, dec, 10.0 ** -dec, show_volume=volume, table_rows=rows_))
+    return LV.drawing(_df, _e, _meta, _ib, dict(inputs), bars[1], dark_, dark_app_, volume, mt, dec)
 
 
 def live_of(d_, m_: dict, sec: int) -> dict:
@@ -1672,7 +1698,16 @@ def live_of(d_, m_: dict, sec: int) -> dict:
         s_ = [int(pd.Timestamp(r[k]).timestamp()) for k in ("start", "end")]
     except Exception:  # noqa: BLE001 - no trading hours: the chart waits for a click, as before
         s_ = None
-    return dict(t=int(d_.index[-1].timestamp()), sec=sec, s=s_, sess=ss.sess)
+    return dict(t=int(d_.index[-1].timestamp()), sec=sec, s=s_, sess=ss.sess, made=int(time.time()))
+
+
+def kite_of(tk: str, tfk: str, m_: dict) -> dict | None:
+    """What a chart on Kite's prices needs to grow by itself: the session's hours on its clock, and how to have the script read again."""
+    if m_.get("source") != "Kite" or not KITE:
+        return None
+    r = m_["currentTradingPeriod"]["regular"]
+    at = lambda t: t.hour * 3600 + t.minute * 60      # noqa: E731
+    return dict(a=at(r["start"]), z=at(r["end"]), read=LV.LINE.remember(dict(t=tk, tf=tfk, inputs=ss.inputs, dark=dark, app=dark_app, vol=ss.volume)))
 
 
 def engine_failed(stage: str, exc: Exception) -> None:
@@ -1704,13 +1739,6 @@ if (meta.get("instrumentType") or "").upper() in ("EQUITY", "ETF", "MUTUALFUND")
         ahead().start("statements", ticker)
 
 multi = ss.layout != "1"
-
-
-def shown(i: int) -> tuple[str, str]:
-    """(symbol, interval) chart i shows, with the sync applied."""
-    if i == ss.active:
-        return ss.symbol, ss.tf
-    return ss.symbol if ss.sync["symbol"] else ss.panes[i]["s"], ss.tf if ss.sync["interval"] else ss.panes[i]["tf"]
 
 
 def _warm(tk: str, tfk: str, age: int | None) -> None:
@@ -1802,6 +1830,8 @@ def day_facts(price: float | None = None) -> list[tuple[str, str]]:
 @st.fragment(run_every=60)
 def header() -> None:
   """The command bar, on its own clock, with the watchlist's price (the market's own, whatever the last bar here closed at): the price and the market's state keep themselves current."""
+  if KT.on(wait=3.0) != KITE:            # signed in or out meanwhile: the page is drawn again on the other prices
+    st.rerun(scope="app")
   now, hq = pd.Timestamp.now(tz=tz), load_quotes((ticker,)).get(ticker)
   try:
     is_open_ = pd.Timestamp(reg["start"]) <= now <= pd.Timestamp(reg["end"])
@@ -1852,6 +1882,11 @@ if step:
 if meta.get("kept") is not None:
     notices.append(("warn", f"Yahoo could not be reached for {name}: the chart is the saved history, to "
                             f"{pd.Timestamp(meta['kept']):%d %b %Y}. Refresh in a few minutes for the sessions since."))
+if KT.LINK.state in ("signed out", "down") and (KT.only(ticker) or ticker.endswith((".NS", ".BO")) or ticker in KT.INDEX):
+    as_is = "this chart stands at its last trade" if KT.only(ticker) else "prices are Yahoo's, delayed"
+    notices.append(("info", f"Kite CLI is on this computer but not signed in, so {as_is}. In a command window run: kite auth login. "
+                            "The page changes to live prices by itself within a minute or two." if KT.LINK.state == "signed out" else
+                    f"Kite does not answer just now ({KT.LINK.why[:140]}), so {as_is}. The terminal keeps trying."))
 sig_last = e["series"]["sig"][-1]
 if sig_last != sig_last:
     n_day = len(load_bars(ticker, "D")[0]) if ss.tf in ("W", "M") else 0
@@ -1862,14 +1897,14 @@ if is_open:
     lag = now - df.index[-1].tz_convert(tz) if df.index.tz is not None else pd.Timedelta(0)
     allowed = pd.Timedelta(seconds=3 * tfo.sec) + pd.Timedelta(minutes=30) if intraday else pd.Timedelta(days=1)
     if (intraday and lag > allowed) or (not intraday and df.index[-1].tz_convert(tz).date() < now.date() and ss.tf == "D"):
-        notices.append(("warn", f"The market is open but Yahoo's last {say.IV[ss.tf]} bar is from "
+        notices.append(("warn", f"The market is open but {SRC}'s last {say.IV[ss.tf]} bar is from "
                                 f"{df.index[-1].tz_convert(tz):%d %b %H:%M %Z}: the feed is behind. Refresh in a few minutes."))
 if ss.volume and not (df["volume"].fillna(0) > 0).any():
-    notices.append(("info", f"Yahoo reports no volume for {name}, so the volume histogram is empty."))
+    notices.append(("info", f"{SRC} reports no volume for {name}, so the volume histogram is empty."))
 if inp.vp and inp.vp_intrabar and no_intraday:
     notices.append(("info", f"Yahoo has no intraday bars for {name}: the volume profile spreads each bar's volume evenly over its range."))
 if ib_failed:
-    notices.append(("warn", "Yahoo's intraday bars could not be loaded: the volume profile spreads each bar's volume evenly over its range."))
+    notices.append(("warn", f"{SRC}'s intraday bars could not be loaded: the volume profile spreads each bar's volume evenly over its range."))
 if notices:
     with st.container(key="notices"):
         K.notices(notices)
@@ -1894,9 +1929,9 @@ def compared(syms: list, own: str, index, tfk: str) -> tuple[list, dict]:
             cdf = None
         closes = D.align_close(index, cdf, D.TIMEFRAMES[tfk].sec < 86400) if cdf is not None and len(cdf) else []
         if sum(c is not None for c in closes) < 2:
-            why[sym] = f"no {say.bars(tfk)} at Yahoo"
+            why[sym] = f"no {say.bars(tfk)} at {'Kite' if KT.only(ctk) else 'Yahoo'}"
             continue
-        out.append(dict(name=cn, color=COMPARE_COLORS[k % 4], c=closes))
+        out.append(dict(name=cn, color=COMPARE_COLORS[k % 4], c=closes, t=ctk))
     return out, why
 
 
@@ -1905,8 +1940,19 @@ def draw_chart(i: int, h: int, pl: str, cmp_: list, nm: str, tk: str, sym: str, 
     says which is: chart.js), so making a chart active does not load it again: its view, tool and replay stay."""
     t_ = dict(name=nm, tf=tfk, exchange=ex, watermark=f"{nm}, {tfk}", ticker=tk, symbol=sym, alerts=alerts_for(tk),
               pane=i if multi else None, sync=ss.sync, sess=ss.sess, live=live_of(d_, m_, D.TIMEFRAMES[tfk].sec),
-              tz=m_.get("exchangeTimezoneName") or "UTC")
-    components.html(C.html(pl, cmp_, tok, t_, height=h, ws=chart_ws(tk)), height=h, scrolling=False)
+              tz=m_.get("exchangeTimezoneName") or "UTC", kite=kite_of(tk, tfk, m_))
+    ws_ = chart_ws(tk)
+    if t_["kite"]:
+        # A chart on live prices keeps itself current in its frame. The page around it is drawn again now and then: the frame is
+        # given the same text as long as nothing but the prices has changed, so it is not loaded again.
+        same = json.dumps([{k: v for k, v in t_.items() if k != "live"}, [(c["name"], c["color"]) for c in cmp_], ws_, h, ss.get("refresh_n", 0)], sort_keys=True, default=str)
+        pins = ss.setdefault("live_frames", {})
+        if (pins.get(i) or ("",))[0] != same or not LV.LINE.has(ss.sess):
+            pins[i] = (same, C.html(pl, cmp_, tok, t_, height=h, ws=ws_))
+        page_ = pins[i][1]
+    else:
+        page_ = C.html(pl, cmp_, tok, t_, height=h, ws=ws_)
+    components.html(page_, height=h, scrolling=False)
 
 
 class TooShort(LookupError):
@@ -1920,7 +1966,7 @@ def other_chart(i: int, h: int) -> None:
     try:
         pdf, pmeta = load_bars(ptk, tfk)
         if pdf is None or len(pdf) < 30:
-            raise TooShort(f"Yahoo has {say.count(0 if pdf is None else len(pdf), say.IV[tfk] + ' bar')}; the script needs 30.")
+            raise TooShort(f"{'Kite' if pmeta.get('source') == 'Kite' else 'Yahoo'} has {say.count(0 if pdf is None else len(pdf), say.IV[tfk] + ' bar')}; the script needs 30.")
         pkey = tuple(sorted(ss.inputs.items()))
         pid = (ptk, tfk, len(pdf), int(pdf.index[-1].value), float(pdf.close.iloc[-1]), float(pdf.close.iloc[0]), ss.get("refresh_n", 0))
         pib, pinfo = {}, {}
@@ -1948,7 +1994,7 @@ with left:
         lines, ss.cmp_why = compared(ss.compare, ticker, df.index, ss.tf)
         missing = [x for x, w in ss.cmp_why.items() if w.startswith("no ")]
         if missing and ss.get("cmp_told") != (missing, ss.tf):
-            notify(f"Yahoo has no {say.bars(ss.tf)} for {', '.join(missing)}: not drawn on this interval.", "warn")
+            notify(f"There are no {say.bars(ss.tf)} for {', '.join(missing)}: not drawn on this interval.", "warn")
         ss.cmp_told = (missing, ss.tf)
         if not multi:
             draw_chart(0, CHART_H, payload, lines, name, ticker, ss.symbol, ss.tf, ex_name or "", meta, df)
@@ -1976,7 +2022,7 @@ with left:
 with rail:
     pane_tks = [D.resolve(shown(i)[0])[1] for i in range(n_panes())] if multi else []
     mine = [dict(m, t=D.resolve(m["s"])[1]) for m in (ss.mylist or [])]
-    tickers = tuple(dict.fromkeys([m["t"] for m in mine] + [w[1] for w in D.WATCHLIST] + ss.recent + pane_tks))
+    tickers = tuple(dict.fromkeys([m["t"] for m in mine] + [w[1] for w in D.watchlist()] + ss.recent + pane_tks))
     run.step(90, "Quoting the Watchlist", f"{len(tickers)} symbols · last price and 1D change")
 
     @st.fragment(run_every=60)
@@ -1985,14 +2031,14 @@ with rail:
         q = load_quotes(tickers)
         unquoted = sum(tk not in q for tk in tickers)
         with K.panel("watch", "Watchlist", meta="quotes unavailable" if unquoted == len(tickers) else f"1D change · {unquoted} without a quote" if unquoted else "1D change · click to open"):
-            info = {w[1]: w for w in D.WATCHLIST}
+            info = {w[1]: w for w in D.watchlist()}
             wrows = []
             for m in mine:                       # My list first, under its own names, each with its remove button
                 lastq, chg, pct = q.get(m["t"], (None, None, None))
                 disp = D.resolve(m["s"])[0]
                 wrows.append(dict(t=m["t"], sym=disp, desc=m.get("d") or disp, last=lastq, chg=chg, pct=pct, dec=D.decimals_of(m["t"], lastq),
                                   section="My list", active=(m["t"] == ticker), open=m["s"], mine=True))
-            for tk in dict.fromkeys([w[1] for w in D.WATCHLIST] + ss.recent + pane_tks):
+            for tk in dict.fromkeys([w[1] for w in D.watchlist()] + ss.recent + pane_tks):
                 lastq, chg, pct = q.get(tk, (None, None, None))      # no quote: the row stays, with dashes, so the list keeps its shape
                 w = info.get(tk) or (known_as(tk)[0], tk, "", known_as(tk)[1], "Recent")
                 wrows.append(dict(t=tk, sym=w[0], desc=w[3], last=lastq, chg=chg, pct=pct, dec=D.decimals_of(tk, lastq), section=w[4], active=(tk == ticker),
@@ -2020,7 +2066,7 @@ with rail:
                         ss.symbol = clicked["symbol"]
                         st.rerun(scope="app")
             else:
-                K.note("Yahoo gives no quotes just now.")
+                K.note("There are no quotes just now.")
 
     watch()
     unquoted = sum(tk not in load_quotes(tickers) for tk in tickers)
@@ -2028,7 +2074,8 @@ with rail:
         # the command bar's facts, where a tablet or a phone has no room for them there (terminal.css hides the box on a desktop)
         kind = (meta.get("instrumentType") or "").replace("_", " ").title()
         K.kv_list([("Exchange", " · ".join(x for x in (ex_name, kind) if x) or "—"), *day_facts(),
-                   ("Currency", meta.get("currency") or "—"), ("As of", as_of_txt or "—")])
+                   ("Currency", meta.get("currency") or "—"), ("As of", as_of_txt or "—"),
+                   ("Prices", ("Zerodha Kite, live" if KITE else "Zerodha Kite, at its last trade") if SRC == "Kite" else "Yahoo Finance, delayed")])
 
 # ── bottom panel ───────────────────────────────────────────────────────────
 # Two desks, the security's first. The security's: what it is, what the business earns and owes, how it moves, what is
@@ -2167,10 +2214,10 @@ for label, tab, draw in zip(TABS, tabs, (_overview, _financials, _risk, _news, l
             K.box(f"<b>The {label} tab could not be drawn for {H.escape(name)}'s {say.bars(ss.tf)}.</b> The other tabs are not affected. "
                   f"The details ({H.escape(type(exc).__name__)}) are in the terminal's log.", "error", markup=True)
 
-refill = (f" · Yahoo has no intraday volume for {name} on {say.count(ib_info['volume_refilled'], 'bar')}: there the profile shares each bar's own "
+refill = (f" · {SRC} has no intraday volume for {name} on {say.count(ib_info['volume_refilled'], 'bar')}: there the profile shares each bar's own "
           "volume over its range") if ib_info.get("volume_refilled") else ""
 st.markdown(
-    '<div class="t-foot">Anumaan · anumaan.pine ported to Python bar for bar · data: Yahoo Finance (delayed)' + refill + ' · charts by '
+    '<div class="t-foot">Anumaan · anumaan.pine ported to Python bar for bar · data: ' + (f"Zerodha Kite, {'live' if KITE else 'at its last trade'}; company figures and news from Yahoo Finance" if SRC == "Kite" else "Yahoo Finance (delayed)") + refill + ' · charts by '
     '<a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a>, Apache-2.0</div>',
     unsafe_allow_html=True)
 app_footer()
@@ -2183,7 +2230,7 @@ run.finish({
     "Last": f"{last:,.{decimals}f} ({(last / prev - 1) * 100:+.2f}%)",
     "Bars": f"{len(df):,} of {P.CALC_BARS:,} · last {df.index[-1]:%d %b %Y}",
     "History": {"full": "Yahoo, in full", "tail": "the store, and Yahoo for the sessions since",
-                "kept": "the store only (Yahoo refused)"}.get(meta.get("barsFrom"), "Yahoo"),
+                "kept": "the store only (Yahoo refused)", "kite": "Kite, in full"}.get(meta.get("barsFrom"), "Yahoo"),
     "Exposure": "warming up" if warm else f"{100 * s_['E'][t_]:.0f}%",
     "Risk": "warming up" if warm else f"±{100 * s_['sH'][t_]:.1f}% over {inp.H} bars",
     "Cone": "warming up" if warm else f"{s_['lower'][t_]:,.{decimals}f} – {s_['upper'][t_]:,.{decimals}f}",
@@ -2191,6 +2238,6 @@ run.finish({
     "Watchlist": f"{len(tickers) - unquoted} of {len(tickers)} quoted",
 }, notices)
 if ss.pop("refreshed", False):
-    notify(f"Data refreshed from Yahoo · {pd.Timestamp.now(tz=tz):%H:%M:%S %Z}.", "ok")
+    notify(f"Data refreshed from {SRC} · {pd.Timestamp.now(tz=tz):%H:%M:%S %Z}.", "ok")
 flush_notes()
 usage.page("Chart", _t0)

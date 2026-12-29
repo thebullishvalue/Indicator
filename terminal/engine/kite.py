@@ -1,0 +1,693 @@
+"""Prices from Zerodha's Kite CLI, where it is installed and signed in: candles, quotes and live ticks for NSE, BSE, their
+futures and options, currency futures and MCX.
+
+The CLI (github.com/zerodha/kite-cli) keeps the sign-in on the computer it was made on, until about 06:00 IST the next day.
+The terminal never sees the password, the code or the token: it runs `kite` and reads what it prints. So this works where the
+terminal runs on that same computer. Anywhere else (Streamlit's cloud) no `kite` is found, and every price is Yahoo's as before.
+Only commands that read are run here: nothing in this file can place an order.
+
+Kite's prices are for the person signed in: they are kept in this process and are never written to the workspace's store.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from collections import OrderedDict, deque
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pandas as pd
+
+import boot
+from logger_config import console
+
+TZ = "Asia/Kolkata"
+IST = 19800                       # the exchange's clock, in seconds ahead of UTC (India keeps no summer time)
+
+# Yahoo's name for an index -> Kite's. One Kite does not list by this name stays with Yahoo.
+INDEX = {"^NSEI": "NSE:NIFTY 50", "^BSESN": "BSE:SENSEX", "^NSEBANK": "NSE:NIFTY BANK", "NIFTY_MIDCAP_100.NS": "NSE:NIFTY MIDCAP 100",
+         "^CNXSC": "NSE:NIFTY SMLCAP 100", "NIFTY_MICROCAP250.NS": "NSE:NIFTY MICROCAP250", "^INDIAVIX": "NSE:INDIA VIX", "^CNXIT": "NSE:NIFTY IT",
+         "NIFTY_FIN_SERVICE.NS": "NSE:NIFTY FIN SERVICE", "^CNXAUTO": "NSE:NIFTY AUTO", "^CNXPHARMA": "NSE:NIFTY PHARMA", "^CNXFMCG": "NSE:NIFTY FMCG",
+         "^CNXMETAL": "NSE:NIFTY METAL", "^CNXENERGY": "NSE:NIFTY ENERGY", "^CNXREALTY": "NSE:NIFTY REALTY", "^CNXPSUBANK": "NSE:NIFTY PSU BANK",
+         "^CNXINFRA": "NSE:NIFTY INFRA", "^CNXMEDIA": "NSE:NIFTY MEDIA"}
+ONLY = ("MCX", "NCO", "NFO", "BFO", "CDS", "BCD")        # exchanges Yahoo has nothing of
+EXCHANGE = {"MCX": "MCX", "NCO": "NSE Commodity", "NFO": "NSE F&O", "BFO": "BSE F&O", "CDS": "NSE Currency", "BCD": "BSE Currency"}
+# interval of the terminal -> (Kite's interval, seconds, days one request may span, days asked for: enough for the script's 5,000 bars)
+# The spans are Kite Connect's (kite.trade/docs/connect/v3/historical); 4h is built from the hourly bars.
+CANDLES = {"1m": ("minute", 60, 60, 30), "3m": ("3minute", 180, 100, 100), "5m": ("5minute", 300, 100, 100), "15m": ("15minute", 900, 200, 400),
+           "30m": ("30minute", 1800, 200, 600), "1h": ("60minute", 3600, 400, 1200), "4h": ("60minute", 3600, 400, 2000), "D": ("day", 86400, 2000, 10000)}
+
+
+class KiteError(RuntimeError):
+    """What the CLI said went wrong."""
+
+
+# ── the program and its sign-in ────────────────────────────────────────────
+def program() -> str | None:
+    """Where `kite` is on this computer, or None. ANUMAAN_KITE names another place for it, or `off` to leave it alone."""
+    want = os.environ.get("ANUMAAN_KITE", "").strip()
+    if want.lower() in ("off", "0", "no"):
+        return None
+    if want:
+        return want if os.path.isfile(want) else shutil.which(want)
+    found = shutil.which("kite")
+    for d in () if found else ("~/.local/bin", "~/.cargo/bin", "/usr/local/bin", "/opt/homebrew/bin"):
+        for n in ("kite", "kite.exe"):
+            p = os.path.expanduser(os.path.join(d, n))
+            if os.path.isfile(p):
+                return p
+    return found
+
+
+_QUIET = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt" else {}
+
+
+class _Pace:
+    """No more than `n` requests in any `per` seconds: Kite allows 3 a second for candles and 1 for quotes."""
+
+    def __init__(self, n: int, per: float = 1.05) -> None:
+        self.n, self.per, self.at, self.lock = n, per, deque(), threading.Lock()
+
+    def wait(self) -> None:
+        while True:
+            with self.lock:
+                now = time.monotonic()
+                while self.at and now - self.at[0] >= self.per:
+                    self.at.popleft()
+                if len(self.at) < self.n:
+                    self.at.append(now)
+                    return
+                left = self.per - (now - self.at[0])
+            time.sleep(max(0.01, left))
+
+
+_CANDLE_PACE, _QUOTE_PACE = _Pace(3), _Pace(1)
+
+
+def _signed_out(kind: str, text: str) -> bool:
+    return kind in ("MissingSession", "TokenException") or "auth login" in text or "session expired" in text.lower()
+
+
+def run(*args: str, timeout: float = 30, pace: _Pace | None = None):
+    """What `kite --json <args>` answers, as Python data. KiteError with the CLI's own words when it fails."""
+    exe = program()
+    if not exe:
+        raise KiteError("Kite CLI is not on this computer")
+    for left in (2, 1, 0):
+        if pace:
+            pace.wait()
+        try:
+            r = subprocess.run([exe, "--json", *args], capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL, **_QUIET)
+        except subprocess.TimeoutExpired:
+            raise KiteError(f"no answer in {timeout:.0f} seconds") from None
+        except OSError as e:
+            raise KiteError(f"could not run {exe}: {e}") from None
+        try:
+            got = json.loads(r.stdout.decode("utf-8", "replace") or "null")
+        except ValueError:
+            got = None
+        if r.returncode == 0 and got is not None:
+            return got
+        err = got.get("error") if isinstance(got, dict) else None
+        kind, text = (err.get("type", ""), err.get("message", "")) if isinstance(err, dict) else ("", r.stderr.decode("utf-8", "replace").strip()[-300:])
+        if left and ("HTTP 429" in text or "Too many requests" in text):
+            time.sleep(1.1)
+            continue
+        if _signed_out(kind, text):
+            LINK.lost("signed out", text)
+        raise KiteError(text or f"kite ended with code {r.returncode}")
+
+
+class Link:
+    """Whether Kite can be used now, looked at from beside the page: absent, signed out, down, starting or on."""
+
+    def __init__(self) -> None:
+        self.lock, self.state, self.why, self.at = threading.Lock(), "absent", "", 0.0
+        self.insts: dict[str, dict] = {}              # EXCHANGE:SYMBOL -> instrument, without the options
+        self.fronts: dict[str, list[dict]] = {}       # EXCHANGE:NAME -> its futures not yet expired, nearest first
+        self.day = ""                                 # the day the instruments are of
+        self.busy = False
+        self.hands: list = []                         # called when Kite is lost
+
+    def lost(self, state: str, why: str) -> None:
+        if self.state != state:
+            console.event("source", "failed", "Kite", once=f"kite|{state}|{time.strftime('%d%H')}", why=why, instead="Yahoo")
+        was, self.state, self.why, self.at = self.state, state, why, time.monotonic()
+        for f in list(self.hands) if was == "on" else ():
+            f()
+
+    def look(self, wait: float = 0.0) -> str:
+        """The state, checked again when it is old. The first look waits up to `wait` seconds for the answer."""
+        if not program():
+            self.state = "absent"
+            return self.state
+        old = 300 if self.state == "on" and self.day == _master_day() else 30
+        with self.lock:
+            due = not self.busy and (self.at == 0 or time.monotonic() - self.at > old)
+            if due:
+                self.busy = True
+        if due:
+            t = threading.Thread(target=self._check, daemon=True, name="anumaan-kite")
+            t.start()
+            if wait:
+                t.join(wait)
+        return self.state
+
+    def _check(self) -> None:
+        try:
+            if not self.insts:
+                self._instruments(kept_only=True)
+            run("market", "ltp", "NSE:NIFTY 50", timeout=12, pace=_QUOTE_PACE)
+            if self.state != "on":
+                self.state = "on" if self.insts else "starting"      # yesterday's list will do while today's comes
+            if self.day != _master_day():
+                try:
+                    self._instruments()
+                except Exception as e:  # noqa: BLE001 - yesterday's list still names nearly everything
+                    if not self.insts:
+                        raise KiteError(f"its list of instruments did not load: {e}") from None
+            console.event("source", "ok", "Kite", once="kite|ready", instruments=len(self.insts))
+            self.state, self.why = "on", ""
+        except KiteError as e:
+            if self.state != "signed out" or not _signed_out("", str(e)):
+                self.lost("down", str(e))
+        except Exception as e:  # noqa: BLE001
+            self.lost("down", f"{type(e).__name__}: {e}")
+        finally:
+            self.at, self.busy = time.monotonic(), False
+
+    def _instruments(self, kept_only: bool = False) -> None:
+        """Kite's list of instruments without its options (nine in ten of them), once a day; a small copy is kept in the temp folder."""
+        small = Path(tempfile.gettempdir()) / f"anumaan-kite-{os.getuid() if hasattr(os, 'getuid') else 'me'}.json"
+        rows, day = None, _master_day()
+        try:
+            kept = json.loads(small.read_text(encoding="utf-8"))
+            if kept.get("v") == 1 and (kept["day"] == day or kept_only):
+                rows, day = kept["rows"], kept["day"]
+        except (OSError, ValueError, KeyError):
+            pass
+        if rows is None:
+            if kept_only:
+                return
+            with tempfile.TemporaryDirectory(prefix="anumaan-kite-") as d:
+                out = os.path.join(d, "all.json")
+                run("market", "instruments", "--out", out, timeout=240)
+                rows = [r for r in map(_short, _records(out)) if r]
+            if not rows:
+                raise KiteError("Kite's list of instruments is empty")
+            try:
+                tmp = small.with_suffix(f".{os.getpid()}")
+                tmp.write_text(json.dumps({"v": 1, "day": day, "rows": rows}, separators=(",", ":")), encoding="utf-8")
+                os.replace(tmp, small)
+            except OSError:
+                pass
+        insts, fronts = {}, {}
+        for tok, ex, sym, name, kind, seg, expiry, tick, lot in rows:
+            x = dict(token=tok, ex=ex, sym=sym, name=name, kind=kind, seg=seg, expiry=expiry, tick=tick, lot=lot)
+            insts[f"{ex}:{sym}"] = x
+            if kind == "FUT":
+                fronts.setdefault(f"{ex}:{name}", []).append(x)
+        for v in fronts.values():
+            v.sort(key=lambda x: x["expiry"] or "")
+        self.insts, self.fronts, self.day = insts, fronts, day
+
+
+def _master_day() -> str:
+    """Kite's list is made each morning about 07:00 IST: the day of the last one."""
+    return time.strftime("%Y-%m-%d", time.gmtime(time.time() + IST - 7 * 3600))
+
+
+def _records(path: str):
+    """The records of Kite's instrument file one by one: whole, it is near a gigabyte in memory."""
+    with open(path, encoding="utf-8") as f:
+        part: list[str] = []
+        for line in f:
+            s = line.strip()
+            if s == "{":
+                part = ["{"]
+            elif s in ("}", "},") and part:
+                part.append("}")
+                yield json.loads("".join(part))
+                part = []
+            elif part:
+                part.append(s)
+
+
+def _short(r: dict) -> list | None:
+    if r.get("instrument_type") in ("CE", "PE") or not r.get("tradingsymbol"):
+        return None
+    return [int(r["instrument_token"]), r.get("exchange") or "", r["tradingsymbol"], (r.get("name") or "").strip('" '), r.get("instrument_type") or "",
+            r.get("segment") or "", (r.get("expiry") or "")[:10], float(r.get("tick_size") or 0), int(r.get("lot_size") or 0)]
+
+
+LINK = Link()
+
+
+def on(wait: float = 0.0) -> bool:
+    return LINK.look(wait) == "on"
+
+
+# ── symbols ────────────────────────────────────────────────────────────────
+_OPTIONS: dict[str, dict | None] = {}
+
+
+def instrument(ticker: str) -> dict | None:
+    """Kite's instrument for one of the terminal's tickers, or None. MCX:GOLD1! is the nearest contract that has not expired,
+    with the contracts before it behind (`cont`)."""
+    if not LINK.insts:
+        return None
+    t = ticker.upper()
+    key = INDEX.get(t) or (f"NSE:{t[:-3]}" if t.endswith(".NS") else f"BSE:{t[:-3]}" if t.endswith(".BO") else t)
+    ex, _, sym = key.partition(":")
+    if ex not in ("NSE", "BSE", *ONLY) or not sym:
+        return None
+    m = re.fullmatch(r"(.+?)([12])!", sym)
+    if m:
+        today = time.strftime("%Y-%m-%d", time.gmtime(time.time() + IST))
+        live = [x for x in LINK.fronts.get(f"{ex}:{m[1]}", []) if x["expiry"] >= today]
+        i = int(m[2]) - 1
+        return dict(live[i], cont=i == 0) if len(live) > i else None
+    x = LINK.insts.get(key)
+    if x is None and ex in ONLY and re.search(r"\d(CE|PE)$", sym):           # an option: asked for by name, not kept by the hundred thousand
+        if key not in _OPTIONS:
+            try:
+                got = run("market", "resolve", key, timeout=60).get("matches") or []
+                r = next((r for r in got if r.get("exchange") == ex and r.get("tradingsymbol") == sym), None)
+                _OPTIONS[key] = dict(token=int(r["instrument_token"]), ex=ex, sym=sym, name=r.get("name") or sym, kind=r["instrument_type"], seg=r.get("segment") or "",
+                                     expiry=(r.get("expiry") or "")[:10], tick=float(r.get("tick_size") or 0.05), lot=int(r.get("lot_size") or 0)) if r else None
+            except Exception:  # noqa: BLE001 - asked again next time
+                return None
+        x = _OPTIONS[key]
+    return x
+
+
+def serves(ticker: str) -> bool:
+    """True where this ticker's prices are Kite's now."""
+    return LINK.state == "on" and instrument(ticker) is not None
+
+
+def only(ticker: str) -> bool:
+    """True for a ticker no other source has: MCX, futures, options."""
+    return ticker.partition(":")[0].upper() in ONLY
+
+
+def nice(name: str) -> str:
+    return name if not name.isupper() else " ".join(w if len(w) < 3 or any(c.isdigit() for c in w) else w.capitalize() for w in name.split())
+
+
+COMMODITY = {"GOLD": "Gold", "GOLDM": "Gold Mini", "GOLDPETAL": "Gold Petal", "GOLDGUINEA": "Gold Guinea", "GOLDTEN": "Gold Ten", "SILVER": "Silver", "SILVERM": "Silver Mini",
+             "SILVERMIC": "Silver Micro", "CRUDEOIL": "Crude Oil", "CRUDEOILM": "Crude Oil Mini", "NATURALGAS": "Natural Gas", "NATGASMINI": "Natural Gas Mini",
+             "COPPER": "Copper", "ZINC": "Zinc", "ZINCMINI": "Zinc Mini", "ALUMINIUM": "Aluminium", "ALUMINI": "Aluminium Mini", "LEAD": "Lead", "LEADMINI": "Lead Mini",
+             "NICKEL": "Nickel", "MENTHAOIL": "Mentha Oil", "COTTONCNDY": "Cotton Candy"}
+
+
+def describe(ticker: str) -> str:
+    """'Gold futures · MCX · Feb 2027'."""
+    x = instrument(ticker)
+    if x is None:
+        ex, _, sym = ticker.partition(":")
+        m = re.fullmatch(r"(.+?)[12]!", sym)
+        return f"{COMMODITY.get(m[1], m[1])} futures · {EXCHANGE.get(ex, ex)}" if m else sym or ticker
+    nm = COMMODITY.get(x["name"], x["name"])
+    when = pd.Timestamp(x["expiry"]).strftime("%b %Y" if x["kind"] == "FUT" else "%d %b %Y") if x["expiry"] else ""
+    what = {"FUT": "futures", "CE": "call", "PE": "put"}.get(x["kind"], "")
+    return " · ".join(s for s in (f"{nm} {what}".strip(), EXCHANGE.get(x["ex"], x["ex"]), when) if s)
+
+
+def decimals(ticker: str) -> int | None:
+    x = instrument(ticker) if only(ticker) else None
+    if x is None:
+        return None
+    s = f"{x['tick']:.6f}".rstrip("0").partition(".")[2]
+    return len(s)                     # as TradingView prints them: MCX gold moves in whole rupees
+
+
+def front_rows() -> list[tuple]:
+    """The futures the watchlist adds while Kite is connected, as WATCHLIST rows."""
+    want = [("MCX", s) for s in ("GOLD", "SILVER", "CRUDEOIL", "NATURALGAS", "COPPER", "ZINC", "ALUMINIUM", "LEAD")] + [("NFO", "NIFTY"), ("NFO", "BANKNIFTY")]
+    if LINK.state != "on":
+        return []
+    return [(f"{s}1!", t, EXCHANGE[ex], describe(t), "Futures", 2) for ex, s in want if instrument(t := f"{ex}:{s}1!")]
+
+
+def search(query: str, limit: int = 12) -> list[dict]:
+    """Futures (and the shares and indices Yahoo's search would miss) whose symbol or name begins with, or holds, what was typed."""
+    q = re.sub(r"\s+", " ", query.strip().upper())
+    if not q or LINK.state != "on":
+        return []
+    ex, _, rest = q.rpartition(":")
+    q = rest.strip().rstrip("!12") if rest.endswith("!") else rest.strip()
+    out, seen = [], set()
+
+    def add(symbol: str, name: str, exch: str, kind: str) -> None:
+        if symbol not in seen and len(out) < limit:
+            seen.add(symbol)
+            out.append(dict(symbol=symbol, ticker=symbol.partition(":")[2], name=name, exchange=exch, kind=kind))
+    names = [(k, COMMODITY.get(k.partition(":")[2], "").upper()) for k in LINK.fronts if not ex or k.startswith(ex + ":")]
+    hits = [k for k, full in names if q and (k.partition(":")[2].startswith(q) or full.startswith(q))]
+    hits.sort(key=lambda k: (k.partition(":")[2] != q, ONLY.index(k.partition(":")[0]) if k.partition(":")[0] in ONLY else 9, len(k)))
+    for k in hits[:6]:
+        if instrument(f"{k}1!"):
+            add(f"{k}1!", describe(f"{k}1!"), EXCHANGE.get(k.partition(":")[0], ""), "Futures")
+    for k in hits[:2]:
+        for x in LINK.fronts[k][1:3]:
+            add(f"{x['ex']}:{x['sym']}", describe(f"{x['ex']}:{x['sym']}"), EXCHANGE.get(x["ex"], ""), "Futures")
+    if ex in ONLY and re.search(r"\d\w*FUT$|\d(CE|PE)$", q) and instrument(f"{ex}:{q}"):
+        add(f"{ex}:{q}", describe(f"{ex}:{q}"), EXCHANGE[ex], "Futures")
+    return out
+
+
+# ── candles ────────────────────────────────────────────────────────────────
+_KEPT: OrderedDict = OrderedDict()          # (token, interval, continuous) -> [bars, asked at (monotonic), the whole asked at, days asked for]
+_KLOCK = threading.Lock()
+_POOL = ThreadPoolExecutor(6, thread_name_prefix="anumaan-candles")
+
+
+def _frame(candles: list) -> pd.DataFrame:
+    from .data import _clean
+    if not candles:
+        return _clean(None).set_index(pd.DatetimeIndex([], tz=TZ))
+    ix = pd.DatetimeIndex(pd.to_datetime([c[0] for c in candles], utc=True)).tz_convert(TZ).as_unit("ns")
+    df = pd.DataFrame([[float(v or 0) for v in c[1:6]] for c in candles], index=ix, columns=["open", "high", "low", "close", "volume"])
+    return _clean(df)
+
+
+def _ask(token: int, interval: str, a: pd.Timestamp, b: pd.Timestamp, cont: bool) -> pd.DataFrame:
+    got = run("historical", "candles", "--instrument-token", str(token), "--interval", interval, "--from", a.strftime("%Y-%m-%d %H:%M:%S"),
+              "--to", b.strftime("%Y-%m-%d %H:%M:%S"), *(["--continuous"] if cont else []), timeout=40, pace=_CANDLE_PACE)
+    return _frame(got.get("candles") or [])
+
+
+def candles(x: dict, tfk: str, fresh: float = 20.0, days: int | None = None) -> pd.DataFrame:
+    """Kite's own candles for an instrument, oldest first. The history is asked for once and kept; after `fresh` seconds the last
+    few bars are asked for again, and the whole again when they no longer agree (a split)."""
+    interval, sec, span, want = CANDLES[tfk]
+    want = days or want
+    cont = bool(x.get("cont")) and interval == "day"          # Kite joins the expired contracts for daily candles only
+    if x["kind"] in ("FUT", "CE", "PE") and not cont:
+        want = min(want, 400)                                 # a contract is listed for a year at most
+    key, now, clock = (x["token"], interval, cont), pd.Timestamp.now(tz=TZ), time.monotonic()
+    with _KLOCK:
+        kept = _KEPT.get(key)
+        if kept:
+            _KEPT.move_to_end(key)
+    if LINK.state != "on":                                   # Kite was lost: what is kept stays on the screen
+        if kept and len(kept[0]):
+            return kept[0]
+        raise KiteError("Kite is not connected")
+    if kept and clock - kept[2] < 6 * 3600 and len(kept[0]) and kept[3] >= want:
+        old = kept[0]
+        if clock - kept[1] < fresh:
+            return old
+        back = max(4 * sec, 86400 * 5 if interval == "day" else 0)
+        tail = _ask(x["token"], interval, max(old.index[-1] - pd.Timedelta(seconds=back), now - pd.Timedelta(days=span - 1)), now, cont)
+        if not len(tail):
+            kept[1] = clock
+            return old
+        both = old.index.intersection(tail.index)
+        both = both[both < old.index[-1]]
+        if len(both) and (tail.close[both] / old.close[both] - 1).abs().max() < 0.003:
+            df = pd.concat([old[old.index < tail.index[0]], tail])
+            with _KLOCK:
+                _KEPT[key] = [df, clock, kept[2], kept[3]]
+            return df
+    ends = [now - pd.Timedelta(days=k) for k in range(0, want, span)]
+    parts = [_POOL.submit(_ask, x["token"], interval, max(e - pd.Timedelta(days=span - 1), now - pd.Timedelta(days=want)).normalize(), e, cont) for e in ends]
+    try:
+        got = [p.result() for p in parts]
+    except KiteError:
+        if not cont:
+            raise
+        return candles({**x, "cont": False}, tfk, fresh, days)      # no joined history for this one: its own contract's
+    got = [g for g in got if len(g)]
+    if not got:
+        return _frame([])
+    df = pd.concat(got[::-1])
+    df = df[~df.index.duplicated(keep="last")].sort_index()
+    with _KLOCK:
+        _KEPT[key] = [df, clock, clock, want]
+        while len(_KEPT) > 80:
+            _KEPT.popitem(last=False)
+    return df
+
+
+def held(ticker: str, tfk: str) -> bool:
+    """Whether bars of this symbol are kept, to be shown while Kite is lost."""
+    x = instrument(ticker)
+    if x is None:
+        return False
+    interval = CANDLES["D" if tfk in ("W", "M") else tfk][0]
+    return any((x["token"], interval, c) in _KEPT for c in (False, True))
+
+
+def hours(ex: str, day: pd.Timestamp) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """An exchange's session on a day. MCX closes at 23:30, or 23:55 while New York is on winter time."""
+    d = day.tz_convert(TZ).normalize()
+    a, b = {"CDS": ("09:00", "17:00"), "BCD": ("09:00", "17:00"), "MCX": ("09:00", ""), "NCO": ("09:00", "")}.get(ex, ("09:15", "15:30"))
+    if not b:
+        summer = (d + pd.Timedelta(hours=20)).tz_convert("America/New_York").dst() != pd.Timedelta(0)
+        b = "23:30" if summer else "23:55"
+    at = lambda s: d + pd.Timedelta(hours=int(s[:2]), minutes=int(s[3:]))      # noqa: E731
+    return at(a), at(b)
+
+
+def session(x: dict, traded: pd.Timestamp | None) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """Today's session on a weekday that is not over with nothing traded (a holiday), else the last one that traded."""
+    now = pd.Timestamp.now(tz=TZ)
+    a, b = hours(x["ex"], now)
+    if traded is not None and traded.date() < now.date() and (now.dayofweek > 4 or now > a + pd.Timedelta(minutes=10)):
+        return hours(x["ex"], traded)
+    return a, b
+
+
+def bars(ticker: str, tfk: str, fresh: float = 20.0) -> tuple[pd.DataFrame, dict]:
+    """The chart's bars and what the page needs to know of the instrument, in the shape of Yahoo's (engine/data.py, fetch)."""
+    from .data import _resample, _rollup, nse_names
+    x = instrument(ticker)
+    if x is None:
+        raise KiteError(f"Kite does not list {ticker}")
+    q = LAST.get(x["token"])
+    if tfk in ("D", "W", "M"):
+        df = candles(x, "D", fresh)
+        if q and q.get("o") and q.get("at") and len(df):              # today's bar, where Kite's history does not have it yet
+            day = pd.Timestamp(q["at"], unit="s", tz="UTC").tz_convert(TZ).normalize()
+            if day > df.index[-1] and day.dayofweek < 5:
+                df = pd.concat([df, pd.DataFrame(dict(open=float(q["o"]), high=float(q["h"]), low=float(q["l"]), close=float(q["p"]), volume=float(q.get("v") or 0)),
+                                                 index=pd.DatetimeIndex([day]).as_unit("ns"))])
+        if tfk != "D":
+            df = _rollup(df, {"W": "1wk", "M": "1mo"}[tfk])
+    else:
+        df = candles(x, tfk, fresh)
+        if tfk == "4h":
+            df = _resample(df, "4h")
+    seen = pd.Timestamp(q["at"], unit="s", tz="UTC").tz_convert(TZ) if q and q.get("at") else None
+    traded = max([t for t in (seen, df.index[-1] if len(df) and tfk not in ("W", "M") else None) if t is not None], default=None)
+    a, b = session(x, traded)
+    index = x["seg"] == "INDICES"
+    kind = "INDEX" if index else "FUTURE" if x["kind"] == "FUT" else "OPTION" if x["kind"] in ("CE", "PE") else "EQUITY"
+    nm = nse_names().get(x["sym"], ("", 0))[0] if x["ex"] in ("NSE", "BSE") else describe(ticker)
+    return df, dict(source="Kite", priceHint=decimals(ticker) or 2, exchangeName=x["ex"], fullExchangeName=EXCHANGE.get(x["ex"], x["ex"]),
+                    longName=nm or nice(x["name"]) or x["sym"], currency="INR", exchangeTimezoneName=TZ, instrumentType=kind, lot=x["lot"],
+                    regularMarketTime=seen if seen is not None else (df.index[-1] if len(df) and tfk not in ("D", "W", "M") else None),
+                    currentTradingPeriod={"regular": {"start": a, "end": b}}, barsFrom="kite")
+
+
+# ── quotes ─────────────────────────────────────────────────────────────────
+LAST: dict[int, dict] = {}            # token -> the last price known, from a tick or a quote: {p, c, v, o, h, l, at (epoch s), got (monotonic)}
+
+
+def quotes(tickers) -> dict:
+    """{ticker: (last, change, change %)} on the previous close, from the live ticks where they flow, else asked for."""
+    want = {t: x for t in tickers if (x := instrument(t))}
+    if LINK.state != "on":                 # a symbol no one else has keeps its last price while Kite is lost
+        return {t: (q["p"], q["p"] - q["c"], (q["p"] / q["c"] - 1) * 100) for t, x in want.items() if only(t) and (q := LAST.get(x["token"])) and q.get("c")}
+    if not want:
+        return {}
+    now = time.monotonic()
+    live = FEED.flowing()
+    ask = {f"{x['ex']}:{x['sym']}": x["token"] for x in want.values()
+           if not ((q := LAST.get(x["token"])) and q.get("c") and (now - q["got"] < 45 or live and x["token"] in FEED.on))}
+    keys = list(ask)
+    for i in range(0, len(keys), 400):
+        try:
+            got = run("market", "quote", *keys[i:i + 400], timeout=20, pace=_QUOTE_PACE)
+        except KiteError as e:
+            console.event("source", "failed", "Kite's quotes", once=f"kiteq|{e}", why=str(e), instead="the last ones known")
+            break
+        for k, r in got.items() if isinstance(got, dict) else ():
+            if k not in ask or not isinstance(r, dict) or not r.get("last_price"):
+                continue
+            o = r.get("ohlc") or {}
+            at = r.get("last_trade_time") or r.get("timestamp")
+            try:
+                at = int(pd.Timestamp(at).tz_localize(TZ).timestamp()) if at else None
+            except (ValueError, TypeError):
+                at = None
+            LAST[ask[k]] = dict(p=float(r["last_price"]), c=float(o.get("close") or 0), v=r.get("volume"), o=o.get("open"), h=o.get("high"), l=o.get("low"), at=at, got=now)
+    out = {}
+    for t, x in want.items():
+        q = LAST.get(x["token"])
+        if q and q.get("c"):
+            out[t] = (q["p"], q["p"] - q["c"], (q["p"] / q["c"] - 1) * 100)
+    return out
+
+
+def priced_at(ticker: str) -> int | None:
+    x = instrument(ticker)
+    return (LAST.get(x["token"]) or {}).get("at") if x else None
+
+
+# ── ticks ──────────────────────────────────────────────────────────────────
+class Feed:
+    """One `kite stream ticks` for the whole terminal. Kite allows few connections at a time and the command's symbols are fixed when it
+    starts, so everything any open page watches shares one; when a page needs a symbol it lacks, a wider one is started and the old
+    one is ended once the new one speaks."""
+    MOST = 1000
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.on: frozenset[int] = frozenset()       # what the running stream was started with
+        self.want: frozenset[int] = frozenset()
+        self.proc = None
+        self.heard = 0.0                            # when the last tick came (monotonic)
+        self.hands: list = []                       # called with each tick
+        self.wake = threading.Event()
+        self.thread = None
+        self.fails = 0
+        self.ended = False
+
+    def watch(self, tokens) -> None:
+        w = frozenset(sorted(tokens)[:self.MOST])
+        with self.lock:
+            if w == self.want:
+                return
+            self.want = w
+            if self.thread is None or not self.thread.is_alive():
+                self.thread = threading.Thread(target=self._keep, daemon=True, name="anumaan-ticks")
+                self.thread.start()
+        self.wake.set()
+
+    def flowing(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None and self.heard > 0 and time.monotonic() - self.heard < 90
+
+    def stop(self) -> None:
+        self.ended = True
+        self.wake.set()
+        _end(self.proc)
+
+    def _keep(self) -> None:
+        """Keeps the stream what the pages want, and brings it back when it ends."""
+        idle = None
+        while not self.ended:
+            self.wake.wait(2.0)
+            if self.wake.is_set():
+                self.wake.clear()
+                time.sleep(0.25)                     # a page opening asks for its charts one after another
+            if self.ended:
+                break
+            want, alive = self.want, self.proc is not None and self.proc.poll() is None
+            if not want:
+                idle = idle or time.monotonic()
+                if alive and time.monotonic() - idle > 30:      # nobody has looked for half a minute
+                    _end(self.proc)
+                    self.proc, self.on, self.heard = None, frozenset(), 0.0
+                continue
+            idle = None
+            if alive and want <= self.on and (len(self.on) < 40 or len(want) * 2 > len(self.on)):
+                continue
+            if LINK.look() != "on":
+                continue
+            if not alive and self.fails:
+                time.sleep(min(30, 2 ** self.fails))
+            self._start(want if not alive else want | (self.on if len(self.on) < 400 else frozenset()))
+
+    def _start(self, tokens: frozenset[int]) -> None:
+        exe = program()
+        if not exe:
+            return
+        args = [exe, "--json", "stream", "ticks", "--mode", "full", "--limit", "0", "--timeout-seconds", "0"]
+        for t in sorted(tokens):
+            args += ["--token", str(t)]
+        try:
+            p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, **_QUIET)
+        except OSError as e:
+            self.fails += 1
+            console.event("source", "failed", "Kite's ticks", once=f"kitet|{e}", why=str(e))
+            return
+        old, spoke = self.proc, threading.Event()
+        threading.Thread(target=self._read, args=(p, spoke), daemon=True, name="anumaan-tick-reader").start()
+        spoke.wait(6 if old is not None and old.poll() is None else 0.5)
+        self.proc, self.on = p, tokens
+        if old is not None:
+            _end(old)
+
+    def _read(self, p, spoke: threading.Event) -> None:
+        tail = b""
+        for line in p.stdout:
+            try:
+                k = json.loads(line)
+                token, px = k["instrument_token"], k.get("last_price")
+            except (ValueError, KeyError, TypeError):
+                tail = (tail + line)[-600:]
+                continue
+            if not px:
+                continue
+            spoke.set()
+            self.fails, self.heard = 0, time.monotonic()
+            was = LAST.get(token) or {}
+            q = LAST[token] = dict(p=px, c=k.get("close") or was.get("c") or 0, v=k.get("volume"), o=k.get("open"), h=k.get("high"), l=k.get("low"),
+                                   at=k.get("last_trade_time") or k.get("exchange_time") or int(time.time()), got=self.heard)
+            for f in list(self.hands):
+                try:
+                    f(token, q)
+                except Exception:  # noqa: BLE001 - one listener's trouble is not the feed's
+                    pass
+        p.wait()
+        spoke.set()
+        if p is self.proc and not self.ended:
+            self.fails += 1
+            try:
+                why = json.loads(tail).get("error", {}).get("message", "")
+            except ValueError:
+                why = tail.decode("utf-8", "replace").strip()
+            if _signed_out("", why):
+                LINK.lost("signed out", why)
+            console.event("source", "failed", "Kite's ticks", once=f"kitet|{why}", why=why or f"the stream ended ({p.returncode})")
+            self.wake.set()
+
+
+def _end(p) -> None:
+    if p is None or p.poll() is not None:
+        return
+    try:
+        p.terminate()
+        p.wait(2)
+    except Exception:  # noqa: BLE001
+        try:
+            p.kill()
+        except OSError:
+            pass
+
+
+# The code can be read again under a running server (boot.py): the stream of the copy before is ended, or two would run.
+FEED = Feed()
+_before = boot.kept("kite feed", list)
+while _before:
+    _before.pop()()
+_before.append(FEED.stop)
+import atexit  # noqa: E402
+
+atexit.register(FEED.stop)
+
+
+def forget() -> None:
+    """Refresh: ask for everything again."""
+    with _KLOCK:
+        _KEPT.clear()
+    LINK.at = 0.0 if LINK.state != "on" else LINK.at

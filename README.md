@@ -6,7 +6,7 @@
 
 Calibrated Risk · Stops · Exposure · Self-Audit · Volume Profile
 
-[![Version](https://img.shields.io/badge/version-1.28.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](terminal/requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](terminal/requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-1.29.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](terminal/requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](terminal/requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -29,7 +29,8 @@ that held in all three eras tested; risk did, forecast out of sample with a log 
 states it as probabilities, and turns it into a cone, stops, a size and an exposure. The [guide](docs/GUIDE.md#why-it-does-not-call-direction)
 has the study.
 
-Built with Streamlit, TradingView's open-source Lightweight Charts and Plotly. Prices from Yahoo Finance, delayed.
+Built with Streamlit, TradingView's open-source Lightweight Charts and Plotly. Prices from Yahoo Finance, delayed; on your own computer, live from
+Zerodha's Kite, MCX included, once its free Kite CLI is signed in.
 
 ## What It Does
 

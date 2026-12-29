@@ -1,0 +1,189 @@
+"""1.29.0: prices from Zerodha's Kite CLI, tried against a small stand-in for the program that prints what kite 0.3.2 prints."""
+from __future__ import annotations
+
+import json
+import os
+import stat
+import sys
+import textwrap
+import time
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from engine import data as D, kite as KT  # noqa: E402
+
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="the stand-in is a script with a shebang")
+
+STAND_IN = '''#!{py}
+import sys, json, time, datetime as dt, os
+a = sys.argv[1:]
+flag = {flag!r}
+if os.path.exists(flag):
+    print(json.dumps(dict(error=dict(message="session expired; run `kite auth login`", type="Session"), ok=False))); sys.exit(1)
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+now = dt.datetime.now(IST)
+ins = [dict(instrument_token=256265, tradingsymbol="NIFTY 50", name="NIFTY 50", exchange="NSE", expiry="", strike=0, tick_size=0.05, lot_size=0, instrument_type="EQ", segment="INDICES"),
+       dict(instrument_token=408065, tradingsymbol="INFY", name="INFOSYS", exchange="NSE", expiry="", strike=0, tick_size=0.05, lot_size=1, instrument_type="EQ", segment="NSE")]
+for k, d in enumerate((20, 80)):
+    e = (now + dt.timedelta(days=d)).date()
+    ins.append(dict(instrument_token=700 + k, tradingsymbol="GOLD%dFUT" % (27 + k), name="GOLD", exchange="MCX", expiry=str(e), strike=0, tick_size=1.0, lot_size=1, instrument_type="FUT", segment="MCX-FUT"))
+ins.append(dict(instrument_token=699, tradingsymbol="GOLD26FUT", name="GOLD", exchange="MCX", expiry="2020-01-05", strike=0, tick_size=1.0, lot_size=1, instrument_type="FUT", segment="MCX-FUT"))
+ins.append(dict(instrument_token=5, tradingsymbol="NIFTY27JAN26000CE", name="NIFTY", exchange="NFO", expiry="2027-01-26", strike=26000, tick_size=0.05, lot_size=65, instrument_type="CE", segment="NFO-OPT"))
+if "instruments" in a:
+    json.dump(ins, open(a[a.index("--out") + 1], "w"), indent=2); print("{{}}")
+elif "quote" in a or "ltp" in a:
+    out = {{}}
+    for s in a:
+        for x in ins:
+            if s == x["exchange"] + ":" + x["tradingsymbol"]:
+                out[s] = dict(instrument_token=x["instrument_token"], last_price=110.0, ohlc=dict(open=100, high=111, low=99, close=100.0), volume=5, last_trade_time=now.strftime("%Y-%m-%d %H:%M:%S"))
+    print(json.dumps(out))
+elif "candles" in a:
+    f, t = (dt.datetime.strptime(a[a.index(k) + 1][:10], "%Y-%m-%d").replace(tzinfo=IST) for k in ("--from", "--to"))
+    rows, d = [], f
+    while d <= t:
+        if d.weekday() < 5:
+            if a[a.index("--interval") + 1] == "day": rows.append([d.isoformat(), 100, 111, 99, 110, 5])
+            else: rows += [[(d + dt.timedelta(hours=9, minutes=15 + 60 * k)).isoformat(), 100, 111, 99, 110, 5] for k in range(6)]
+        d += dt.timedelta(days=1)
+    print(json.dumps(dict(candles=rows)))
+elif "stream" in a:
+    toks = [int(a[i + 1]) for i, x in enumerate(a) if x == "--token"]; p = 100
+    while True:
+        p += 1
+        for t in toks: print(json.dumps(dict(instrument_token=t, last_price=p, volume=p, open=100, high=p, low=99, close=100, last_trade_time=int(time.time()))), flush=True)
+        time.sleep(0.05)
+'''
+
+
+@pytest.fixture()
+def kite(tmp_path, monkeypatch):
+    exe, flag = tmp_path / "kite", tmp_path / "expired"
+    exe.write_text(textwrap.dedent(STAND_IN).format(py=sys.executable, flag=str(flag)))
+    exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
+    monkeypatch.setenv("ANUMAAN_KITE", str(exe))
+    monkeypatch.setattr(KT.tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(KT, "LINK", KT.Link())
+    monkeypatch.setattr(KT, "FEED", KT.Feed())
+    KT._KEPT.clear()
+    KT.LAST.clear()
+    assert KT.on(wait=20), KT.LINK.why
+    yield flag
+    KT.FEED.stop()
+    KT._KEPT.clear()
+    KT.LAST.clear()
+
+
+def test_without_kite_nothing_is_asked_of_it(monkeypatch):
+    monkeypatch.setenv("ANUMAAN_KITE", "off")
+    monkeypatch.setattr(KT, "LINK", KT.Link())
+    monkeypatch.setattr(KT, "run", lambda *a, **k: pytest.fail("kite was run"))
+    assert not KT.on(wait=1) and D.watchlist() is D.WATCHLIST
+    assert D.from_kite("INFY.NS", "D") is None and KT.quotes(["INFY.NS"]) == {} and KT.search("gold") == []
+    with pytest.raises(LookupError, match="your own computer"):
+        D.from_kite("MCX:GOLD1!", "D")
+    assert "GOLD (COMEX gold futures)" in D.hint("GOLD1!") and "your own computer" in D.hint("MCX:LEAD1!")
+
+
+@pytest.mark.parametrize("typed_, ticker", [
+    ("GOLD1!", "MCX:GOLD1!"), ("MCX:GOLD", "MCX:GOLD1!"), ("mcx:gold1!", "MCX:GOLD1!"), ("NSE:NIFTY1!", "NFO:NIFTY1!"), ("BANKNIFTY1!", "NFO:BANKNIFTY1!"),
+    ("MCX:GOLD27FEBFUT", "MCX:GOLD27FEBFUT"), ("NFO:NIFTY27JAN26000CE", "NFO:NIFTY27JAN26000CE"), ("GOLD", "GC=F"), ("ES1!", "ES=F"), ("NSE:INFY", "INFY.NS")])
+def test_symbols_are_read_as_tradingview_writes_them(typed_, ticker):
+    assert D.resolve(typed_)[1] == ticker
+
+
+def test_the_nearest_contract_is_the_first_not_expired(kite):
+    assert KT.instrument("MCX:GOLD1!")["token"] == 700 and KT.instrument("MCX:GOLD2!")["token"] == 701 and KT.instrument("MCX:GOLD3!") is None
+    assert KT.instrument("^NSEI")["token"] == 256265 and KT.instrument("AAPL") is None and "NFO:NIFTY27JAN26000CE" not in KT.LINK.insts
+    assert ("GOLD1!", "MCX:GOLD1!") in [w[:2] for w in D.watchlist()] and D.decimals_of("MCX:GOLD1!", 138000.0) == 0
+
+
+def test_bars_and_quotes_are_kites(kite):
+    df, meta = D.from_kite("MCX:GOLD1!", "D")
+    assert meta["source"] == "Kite" and list(df.columns) == ["open", "high", "low", "close", "volume"] and df.index.is_monotonic_increasing and len(df) > 1000
+    assert str(df.index.tz) == "Asia/Kolkata" and D.availability("MCX:GOLD1!") == {k: "" for k in D.TIMEFRAMES}
+    week = D.from_kite("INFY.NS", "W")[0]
+    assert (week.index.dayofweek == 0).all()
+    four = D.from_kite("INFY.NS", "4h")[0]
+    assert set(four.index.hour) <= {8, 12}
+    assert D.quotes(["INFY.NS", "MCX:GOLD1!"]) == {"INFY.NS": (110.0, 10.0, pytest.approx(10.0)), "MCX:GOLD1!": (110.0, 10.0, pytest.approx(10.0))}
+
+
+def test_one_stream_carries_what_is_watched(kite):
+    heard = []
+    KT.FEED.hands.append(lambda t, q: heard.append((t, q["p"])))
+    KT.FEED.watch({700})
+    for _ in range(100):
+        time.sleep(0.05)
+        if heard:
+            break
+    first = KT.FEED.proc
+    KT.FEED.watch({700, 408065})
+    for _ in range(140):
+        time.sleep(0.05)
+        if {t for t, _ in heard} == {700, 408065} and KT.FEED.on == {700, 408065}:
+            break
+    assert KT.FEED.on == {700, 408065} and first.poll() is not None and KT.FEED.flowing()
+
+
+def test_when_kite_is_lost_its_own_symbols_stand_and_the_rest_are_yahoos(kite):
+    D.from_kite("MCX:GOLD1!", "D")
+    D.quotes(["MCX:GOLD1!"])
+    told = []
+    KT.LINK.hands.append(lambda: told.append(1))
+    kite.write_text("")
+    with pytest.raises(KT.KiteError):
+        KT.run("market", "ltp", "NSE:INFY")
+    assert KT.LINK.state == "signed out" and told == [1]
+    assert D.from_kite("INFY.NS", "D") is None
+    assert len(D.from_kite("MCX:GOLD1!", "D")[0]) > 1000 and D.quotes(["MCX:GOLD1!"])["MCX:GOLD1!"][0] == 110.0
+    assert D.availability("MCX:GOLD1!")["D"] == "" and D.availability("MCX:GOLD1!")["5m"]
+
+
+def test_only_reading_commands_are_ever_run():
+    import ast
+    src = (ROOT / "engine" / "kite.py").read_text(encoding="utf-8")
+    first = {n.args[0].value for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "run" and n.args and isinstance(n.args[0], ast.Constant)}
+    assert first == {"market", "historical"}
+
+
+def test_mcx_keeps_new_yorks_clock():
+    end = [KT.hours("MCX", pd.Timestamp(d, tz="Asia/Kolkata"))[1].strftime("%H:%M") for d in ("2026-07-01", "2026-12-29")]
+    assert end == ["23:30", "23:55"]
+
+
+def test_a_page_needs_the_key(kite):
+    import asyncio
+    import tornado.websocket
+    from ui import live as LV
+    line = LV.Line()
+    os.environ["ANUMAAN_LIVE_PORT"] = "0"
+    try:
+        import socket
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            os.environ["ANUMAAN_LIVE_PORT"] = str(s.getsockname()[1])
+        assert line.start()
+
+        async def go():
+            with pytest.raises(Exception, match="403"):
+                await tornado.websocket.websocket_connect(f"ws://127.0.0.1:{line.port}/live?k=wrong")
+            c = await tornado.websocket.websocket_connect(f"ws://127.0.0.1:{line.port}/live?k={line.key}&s=a")
+            await c.write_message(json.dumps({"sub": ["MCX:GOLD1!"]}))
+            for _ in range(20):
+                m = json.loads(await asyncio.wait_for(c.read_message(), 10))
+                if m.get("k"):
+                    break
+            assert m["k"][0][0] == "MCX:GOLD1!" and m["k"][0][7] == 100
+            await c.write_message(json.dumps({"tail": "MCX:GOLD1!", "tf": "D", "since": 0, "id": "x"}))
+            while "id" not in m:
+                m = json.loads(await asyncio.wait_for(c.read_message(), 10))
+            assert len(m["b"]) > 1000 and len(m["b"][0]) == 6
+        asyncio.run(go())
+    finally:
+        os.environ.pop("ANUMAAN_LIVE_PORT", None)
+        line.stop()

@@ -9,6 +9,8 @@ for bar, and is drawn on TradingView's open-source charting library.
 streamlit run terminal/app.py
 ```
 
+Prices are Yahoo Finance's, delayed. For live prices and MCX, see [Live prices from Kite](#live-prices-from-kite).
+
 ![Anumaan terminal, Nifty 50 daily](../docs/terminal_nifty_d.png)
 
 ## What is on the screen
@@ -34,6 +36,25 @@ Paper, as every member of the family does.
 The first chart of a visit loads under the family's progress card, four phases (Symbol & Bars, Anumaan Engine, Volume Profile, Watchlist) with
 each step named as it runs, and the page closes on the family footer: the year, Anumaan, @thebullishvalue, the version and the
 time in IST.
+
+## Live prices from Kite
+
+With a Zerodha account, the terminal can take its prices from Kite: every trade as it happens, and MCX, which Yahoo does not have. It uses Zerodha's
+own free program, [Kite CLI](https://github.com/zerodha/kite-cli), so it works only where that program is: **on your own computer, not on Streamlit Cloud.**
+
+1. Install Kite CLI as its page says.
+2. Each morning, run `kite auth login` and sign in with Zerodha. Zerodha ends a sign-in about 06:00.
+3. Run `python scripts/kite_check.py` from this folder once. It says what works.
+4. Run `streamlit run app.py`. "Live" stands beside the symbol on the chart.
+
+The terminal finds `kite` by itself. If Kite is signed out during the day, shares and indices go back to Yahoo's prices, an MCX chart stands at its last trade, a
+notice says so, and live prices return within a minute or two of signing in. The terminal only reads prices: it has no command that places an order.
+The prices are for the account holder. They are never written to the workspace store, and the page should not be shared with others while they show.
+
+| Setting (environment variable) | What it does |
+|---|---|
+| `ANUMAAN_KITE` | Where `kite` is, if the terminal does not find it; `off` leaves it alone |
+| `ANUMAAN_LIVE_PORT` | The port the live prices reach the page on. By default Streamlit's plus 100 (8601). To open the terminal from a phone on the same Wi-Fi, the computer's firewall must allow it too |
 
 ## In the terminal it runs from
 
@@ -319,6 +340,9 @@ TradingView's own. The chart library's attribution, in the footer, is the one ex
 | `engine/table.py` | Section 9, the table, and the tapes' words |
 | `engine/palette.py` | The script's palette and transparency ladder |
 | `engine/data.py` | Timeframes, symbols, Yahoo bars and intrabars |
+| `engine/kite.py` | Kite's instruments, candles, quotes and ticks, through Kite CLI |
+| `ui/live.py`, `ui/static/bridge/live.js` | The live line: each trade from the terminal to the page |
+| `scripts/kite_check.py` | Whether Kite works on this computer |
 | `ui/chart.py`, `ui/static/chart.js` | The chart payload and its renderer |
 | `ui/static/tools.js` | The drawing rail and the drawings |
 | `ui/static/studies.js` | The chart strip: chart types, indicators, ranges, go to, snapshot, full screen, and compare |

@@ -40,20 +40,27 @@
       json(k, d) { try { const v = this.get(k); return v === null || v === undefined ? d : JSON.parse(v); } catch (e) { return d; } },
     };
   })();
-  // unpack the compact payload: per-bar series are {v, c} aligned with p.times, colours indices into p.colours
-  const U = (o) => p.times.map((t, i) => (o.v[i] === null || o.v[i] === undefined) ? { time: t } :
-    (o.c ? { time: t, value: o.v[i], color: p.colours[o.c[i]] } : { time: t, value: o.v[i] }));
-  p.bars = p.times.map((t, i) => ({ time: t, open: p.o[i], high: p.h[i], low: p.l[i], close: p.c[i] }));
-  ['cols', 'bandU', 'bandD', 'tT', 'tL', 'tR', 'tM', 'proofF', 'proofH', 'landU', 'landD', 'stopLh', 'stopSh', 'midl', 'vwap', 'vols']
-    .forEach(k => { p[k] = U(p[k]); });
-  Object.keys(p.trails).forEach(k => { p.trails[k] = U(p.trails[k]); });
+  // unpack the compact payload: per-bar series are {v, c} aligned with its times, colours indices into its colours
+  const PER_BAR = ['cols', 'bandU', 'bandD', 'tT', 'tL', 'tR', 'tM', 'proofF', 'proofH', 'landU', 'landD', 'stopLh', 'stopSh', 'midl', 'vwap', 'vols'];
+  function unpack(q) {
+    const U = (o) => q.times.map((t, i) => (o.v[i] === null || o.v[i] === undefined) ? { time: t } :
+      (o.c ? { time: t, value: o.v[i], color: q.colours[o.c[i]] } : { time: t, value: o.v[i] }));
+    q.bars = q.times.map((t, i) => ({ time: t, open: q.o[i], high: q.h[i], low: q.l[i], close: q.c[i] }));
+    PER_BAR.forEach(k => { q[k] = U(q[k]); });
+    Object.keys(q.trails).forEach(k => { q.trails[k] = U(q.trails[k]); });
+    q.read = q.bars.length;                          // the bars the script has read: on live prices the chart grows past them
+    return q;
+  }
+  unpack(p);
   const LW = LightweightCharts;
   // ── replay's cut: every series indexed by bar is fed through feed(), so replay can show the bars up to one bar and
   // leave the rest as whitespace. The time scale keeps every bar's slot, so bar indices, drawings and the view hold.
   let cut = null;                                   // null: every bar; k: bars 0..k
   const fed = new Map();
   const clip = (data) => cut === null ? data : data.map((d, i) => (i <= cut ? d : { time: d.time }));
-  function feed(sr, data) { fed.set(sr, data); sr.setData(clip(data)); return sr; }
+  // what a series draws is given as a function where it lives in p, so that the chart can be fed again when p has grown
+  const dataOf = (d) => (typeof d === 'function' ? d() : d);
+  function feed(sr, data) { fed.set(sr, data); sr.setData(clip(dataOf(data))); return sr; }
   const el = document.getElementById('chart');
   el.style.height = '100%';                 // the frame's height is set by the page; the strip above takes its share
   const dec = p.decimals;
@@ -61,6 +68,9 @@
   const signed = (x, f) => { const s = f(Math.abs(x)); return (/[1-9]/.test(s) ? (x > 0 ? '+' : '\u2212') : '') + s; };
   const fmtPx = (x) => (x === null || x === undefined || Number.isNaN(x)) ? '—' :
     Number(x).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }).replace('-', '\u2212');   // the family's minus
+  // each scale in its own figures: prices in the symbol's decimals, the script's and the studies' panes in two
+  const fmt2 = (x) => { const s = Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return (x < 0 && /[1-9]/.test(s) ? '\u2212' : '') + s; };
+  const priceFmt = { type: 'custom', minMove: p.mintick, formatter: fmtPx }, paneFmt = { type: 'custom', minMove: 0.01, formatter: fmt2 };
   const fmtVol = (v) => v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(2) + 'K' : v.toFixed(0);
 
   const chart = LW.createChart(el, {
@@ -76,7 +86,6 @@
       horzLine: { color: K.crosshair, style: LW.LineStyle.LargeDashed, labelBackgroundColor: K.crosshairLabel } },
     rightPriceScale: { borderColor: K.border, scaleMargins: { top: 0.08, bottom: 0.06 } },
     timeScale: { borderColor: K.border, timeVisible: p.intraday, secondsVisible: false, rightOffset: 6, barSpacing: 7, minBarSpacing: 0.5 },
-    localization: { priceFormatter: fmtPx },
     // a finger moving up or down scrolls the page, sideways the chart; the price scale itself still stretches prices
     handleScroll: { vertTouchDrag: !matchMedia('(pointer: coarse)').matches },
   });
@@ -90,8 +99,8 @@
   let chartType = 'candles';
   { const t = LS.get(TYPE_KEY); if (TYPES.includes(t)) chartType = t; }
   const traded = p.vols.slice(-250).some(v => v.value > 0);
-  const whitespace = p.future.map(t => ({ time: t }));
-  const pf = { priceFormat: { type: 'price', precision: dec, minMove: p.mintick }, priceLineStyle: LW.LineStyle.Dotted };
+  const whitespace = () => p.future.map(t => ({ time: t }));
+  const pf = { priceFormat: priceFmt, priceLineStyle: LW.LineStyle.Dotted };
   function heikin() {
     const out = []; let po = null, pc = null;
     p.bars.forEach(b => {
@@ -104,30 +113,30 @@
   let candles = null;
   const attachers = [];
   function mainData(type) {
-    if (type === 'line' || type === 'area') return p.bars.map(b => ({ time: b.time, value: b.close })).concat(whitespace);
+    if (type === 'line' || type === 'area') return p.bars.map(b => ({ time: b.time, value: b.close })).concat(whitespace());
     const up = K.candleUp, dn = K.candleDown;
     let data = type === 'ha' ? heikin() : p.bars;
     if (type === 'hollow') data = p.bars.map((b, i) => {
       const c = i && b.close < p.bars[i - 1].close ? dn : up;      // colour by the close against the last; hollow when it closed up on its open
       return Object.assign({}, b, b.close >= b.open ? { color: 'rgba(0,0,0,0)', borderColor: c, wickColor: c } : { color: c, borderColor: c, wickColor: c });
     });
-    return data.concat(whitespace);
+    return data.concat(whitespace());
   }
   function buildMain(type) {
     if (candles) { fed.delete(candles); chart.removeSeries(candles); }
     const up = K.candleUp, dn = K.candleDown;
     if (type === 'bars') {
       candles = chart.addSeries(LW.BarSeries, Object.assign({ upColor: up, downColor: dn, thinBars: false }, pf), 0);
-      feed(candles, mainData(type));
+      feed(candles, () => mainData(type));
     } else if (type === 'line' || type === 'area') {
       candles = type === 'line'
         ? chart.addSeries(LW.LineSeries, Object.assign({ color: K.accent, lineWidth: 2 }, pf), 0)
         : chart.addSeries(LW.AreaSeries, Object.assign({ lineColor: K.accent, lineWidth: 2, topColor: K.accentFill.replace(/[\d.]+\)$/, '0.32)'), bottomColor: K.accentFill.replace(/[\d.]+\)$/, '0.0)') }, pf), 0);
-      feed(candles, mainData(type));
+      feed(candles, () => mainData(type));
     } else {
       candles = chart.addSeries(LW.CandlestickSeries, Object.assign({ upColor: up, downColor: dn, borderVisible: type === 'hollow', borderUpColor: up, borderDownColor: dn,
         wickUpColor: up, wickDownColor: dn }, pf), 0);
-      feed(candles, mainData(type));
+      feed(candles, () => mainData(type));
     }
     attachers.forEach(f => f(candles));
   }
@@ -136,23 +145,23 @@
   let vol = null;
   if (p.showVolume) {
     vol = chart.addSeries(LW.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false }, 0);
-    feed(vol, p.vols);
+    feed(vol, () => p.vols);
     chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 }, visible: false });
   }
 
   const quiet = { lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
   const addLine = (data, color, opts = {}) => {
-    const sr = chart.addSeries(LW.LineSeries, Object.assign({ color, lineWidth: 1 }, quiet, opts), opts.pane || 0);
+    const sr = chart.addSeries(LW.LineSeries, Object.assign({ color, lineWidth: 1, priceFormat: opts.pane ? paneFmt : priceFmt }, quiet, opts), opts.pane || 0);
     feed(sr, data);
     return sr;
   };
-  addLine(p.landU, p.landColor);
-  addLine(p.landD, p.landColor);
-  addLine(p.stopLh, p.stopLhColor, { lineType: LW.LineType.WithSteps });
-  addLine(p.stopSh, p.stopShColor, { lineType: LW.LineType.WithSteps });
-  addLine(p.midl, p.midColor);
-  if (p.trails.vah) { addLine(p.trails.vah, p.trailVA); addLine(p.trails.val, p.trailVA); addLine(p.trails.poc, p.trailPOC); }
-  addLine(p.vwap, p.vwapColor);
+  addLine(() => p.landU, p.landColor);
+  addLine(() => p.landD, p.landColor);
+  addLine(() => p.stopLh, p.stopLhColor, { lineType: LW.LineType.WithSteps });
+  addLine(() => p.stopSh, p.stopShColor, { lineType: LW.LineType.WithSteps });
+  addLine(() => p.midl, p.midColor);
+  if (p.trails.vah) { addLine(() => p.trails.vah, p.trailVA); addLine(() => p.trails.val, p.trailVA); addLine(() => p.trails.poc, p.trailPOC); }
+  addLine(() => p.vwap, p.vwapColor);
   // the script's marks, and in replay the paper trades' (replay.js); in replay only the marks up to the replay bar
   let markersApi = null, extraMarkers = [];
   const markersNow = () => {
@@ -202,9 +211,9 @@
     // The profile stands to the right of the last bar, and its width is volume, not time: it is drawn in its own unit
     // there, so that it does not take the candles' room or swell with the zoom. The cone keeps the bars' own scale.
     XP(i) {
-      const last = p.bars.length - 1;
+      const last = p.read - 1;                       // drawn for the last bar read; it stands beside the last bar there is
       if (i <= last) return this.X(i);
-      const x = this.X(last);
+      const x = this.X(p.bars.length - 1);
       return x === null ? null : x + (i - last) * Math.min(VP_PX(), this.c.timeScale().options().barSpacing);
     }
     Y(v) { return this.s.priceToCoordinate(v); }
@@ -288,7 +297,7 @@
       }
     }
   }
-  onMain((s) => ['bottom', 'normal', 'top'].forEach(z => s.attachPrimitive(new Drawing({ profile: p.profile, cone: p.cone }, z))));
+  onMain((s) => ['bottom', 'normal', 'top'].forEach(z => s.attachPrimitive(new Drawing({ get profile() { return p.profile; }, get cone() { return p.cone; } }, z))));
   buildMain(chartType);
 
   // ── pane 1: Anumaan ───────────────────────────────────────────────────
@@ -297,25 +306,24 @@
   if (p.pane === 'Surprise') {
     if (p.tapes) {
       [['tT', 'tT'], ['tL', 'tL'], ['tR', 'tR'], ['tM', 'tM']].forEach(([k]) => {
-        const sr = chart.addSeries(LW.HistogramSeries, Object.assign({ base: p.tapeBase[k] }, quiet, { priceFormat: { type: 'price', precision: 2, minMove: 0.01 } }), P1);
-        feed(sr, p[k]);
+        const sr = chart.addSeries(LW.HistogramSeries, Object.assign({ base: p.tapeBase[k] }, quiet, { priceFormat: paneFmt }), P1);
+        feed(sr, () => p[k]);
       });
     }
-    pane1Series = chart.addSeries(LW.HistogramSeries, Object.assign({ base: 0 }, quiet, { priceFormat: { type: 'price', precision: 2, minMove: 0.01 } }), P1);
-    feed(pane1Series, p.cols);
-    addLine(p.bandU, p.bandColor, { pane: P1 });
-    addLine(p.bandD, p.bandColor, { pane: P1 });
+    pane1Series = chart.addSeries(LW.HistogramSeries, Object.assign({ base: 0 }, quiet, { priceFormat: paneFmt }), P1);
+    feed(pane1Series, () => p.cols);
+    addLine(() => p.bandU, p.bandColor, { pane: P1 });
+    addLine(() => p.bandD, p.bandColor, { pane: P1 });
     pane1Series.createPriceLine({ price: 0, color: p.zeroColor, lineWidth: 1, lineStyle: LW.LineStyle.Dotted, axisLabelVisible: false, title: '' });
     class TapeTags {
-      constructor(tags) { this.tags = tags; }
       attached({ chart: c, series }) { this.c = c; this.s = series; }
       updateAllViews() {}
       paneViews() {
         const self = this;
         return [{ zOrder: () => 'top', renderer: () => ({ draw: (t) => t.useMediaCoordinateSpace(({ context: ctx, mediaSize: size }) => {
           if (cut !== null) return;                 // the tapes' words are the last bar's
-          self.tags.forEach(g => {
-            const x = self.c.timeScale().logicalToCoordinate(g.x), at = self.s.priceToCoordinate(g.y);
+          p.tapeTags.forEach(g => {
+            const x = self.c.timeScale().logicalToCoordinate(g.x + p.bars.length - p.read), at = self.s.priceToCoordinate(g.y);
             if (x === null || at === null) return;
             const y = Math.max(at, 41);              // on a phone's short pane the first word ran into the pane's own title
             ctx.save(); ctx.font = `12px ${K.monoFont}`; ctx.fillStyle = g.color; ctx.textBaseline = 'middle';
@@ -326,10 +334,10 @@
         }) }) }];
       }
     }
-    pane1Series.attachPrimitive(new TapeTags(p.tapeTags));
+    pane1Series.attachPrimitive(new TapeTags());
   } else {
-    pane1Series = addLine(p.proofF, p.proofFColor, { pane: P1, lineWidth: 2 });
-    addLine(p.proofH, p.proofHColor, { pane: P1 });
+    pane1Series = addLine(() => p.proofF, p.proofFColor, { pane: P1, lineWidth: 2 });
+    addLine(() => p.proofH, p.proofHColor, { pane: P1 });
   }
   const panes = chart.panes();
   // The Anumaan pane takes a third of the chart; each indicator pane (studies.js) takes a seventh, and the Anumaan pane
@@ -364,9 +372,9 @@
   const leg0 = mk('legend', wrapEl);
   const row1 = mk('lrow', leg0), row2 = mk('lrow', leg0);
   const leg1 = mk('legend pane', wrapEl);
-  const lastBar = p.bars[p.bars.length - 1];
   const prevClose = (i) => (i > 0 ? p.bars[i - 1].close : p.bars[i].open);
-  const byTime = new Map(p.bars.map((b, i) => [b.time, i]));
+  let byTime = new Map(p.bars.map((b, i) => [b.time, i]));
+  let isLive = () => false;                          // on Kite's prices, with the line up (below)
   function paintLegend(i) {
     if (i === undefined || i === null || i < 0) i = cut === null ? p.bars.length - 1 : cut;
     if (cut !== null && i > cut) i = cut;           // in replay nothing after the replay bar is shown
@@ -376,11 +384,11 @@
     const col = b.close >= b.open ? K.textUp : K.textDown;   // a rise or a fall, in the theme's own green or red
     const v = (k, x) => `<span class="q q${k}"><span class="k">${k}</span><span class="v" style="color:${col}">${fmtPx(x)}</span></span>`;
     row1.innerHTML = `<span class="sym">${esc(title.name)}</span><span class="dot">·</span><span class="tf">${title.tf}</span>` +
-      `<span class="dot">·</span><span class="ex">${esc(title.exchange)}</span>` +
+      `<span class="dot">·</span><span class="ex">${esc(title.exchange)}</span>` + (isLive() ? `<span class="live" style="color:${K.textUp}" title="Each trade is drawn as Kite reports it">Live</span>` : '') +
       `<span class="ohlc">${v('O', b.open)}${v('H', b.high)}${v('L', b.low)}${v('C', b.close)}` +
       `<span class="v" style="color:${col}">${signed(ch, fmtPx)} (${signed(pc, x => x.toFixed(2))}%)</span></span>`;
     row2.innerHTML = p.showVolume && traded ? `<span class="ind">Vol</span><span class="v" style="color:${col}">${fmtVol(p.vols[i].value)}</span>` : '';
-    const c = p.cols[i];
+    const c = p.cols[Math.min(i, p.read - 1)];      // a bar just opened shows the last reading until the script has read it
     const val = p.pane === 'Surprise' ? (c && c.value !== undefined ? c.value : null) : null;
     const raw = p.pane === 'Surprise' ? p.uRaw[i] : val;
     leg1.innerHTML = `<span class="ind">Anumaan</span>` + (p.pane === 'Surprise'
@@ -416,17 +424,20 @@
   // ── the table (off by default) ─────────────────────────────────────────
   let tableEl = null;
   if (p.tableOn && p.table.length) {
-    const tb = tableEl = mk('ptable ' + p.tablePos.toLowerCase().replace(' ', '-'), wrapEl);
-    tb.innerHTML = p.table.map(r => `<div class="tr" title="${esc(r.tip)}"><span class="tk">${esc(r.key)}</span>` +
+    tableEl = mk('ptable ' + p.tablePos.toLowerCase().replace(' ', '-'), wrapEl);
+    paintTable();
+  }
+  function paintTable() {
+    if (tableEl) tableEl.innerHTML = p.table.map(r => `<div class="tr" title="${esc(r.tip)}"><span class="tk">${esc(r.key)}</span>` +
       `<span class="tv" style="color:${r.color}">${esc(r.value)}</span></div>`).join('');
   }
 
   // first view: the last ~150 bars and the profile beside them
-  const n = p.bars.length;
+  let n = p.bars.length;
   // The room kept at the right of the last bar, in pixels: the profile and its price tags, or the tapes' words.
   const roomPx = () => {
     const tx = p.profile.tag_x, tags = (p.profile.tags || []).length;
-    const vp = tx ? (tx - n + 1) * VP_PX() + (tags ? 13 + 7.3 * Math.max(...p.profile.tags.map(t => t.text.length)) : 0) : 0;
+    const vp = tx ? (tx - p.read + 1) * VP_PX() + (tags ? 13 + 7.3 * Math.max(...p.profile.tags.map(t => t.text.length)) : 0) : 0;
     const words = p.pane === 'Surprise' && p.tapes ? 8 + 7.3 * Math.max(0, ...(p.tapeTags || []).flatMap(g => g.text.split('\n')).map(s => s.length)) : 0;
     return Math.max(24, vp, words) + 6;
   };
@@ -593,12 +604,12 @@
     if (!b || cut !== null || !(px > 0) || px === b.close || Math.abs(px / b.close - 1) > 0.2) return;
     b.close = px; b.high = Math.max(b.high, px); b.low = Math.min(b.low, px);
     p.c[p.c.length - 1] = px; p.h[p.h.length - 1] = b.high; p.l[p.l.length - 1] = b.low;
-    feed(candles, mainData(chartType));
+    feed(candles, () => mainData(chartType));
     lastListeners.forEach(f => f());
     if (!el.matches(':hover')) paintLegend();
   }
   if (lv) {
-    try { new BroadcastChannel('anumaan.live').onmessage = (ev) => { const d = ev.data || {}; if (d.sess === lv.sess && d.q && inSession() && lastIsOpen()) setLast(d.q[title.ticker]); }; } catch (e) { /* no channel */ }
+    try { new BroadcastChannel('anumaan.live').onmessage = (ev) => { const d = ev.data || {}; if (d.sess === lv.sess && d.q && !title.kite && inSession() && lastIsOpen()) setLast(d.q[title.ticker]); }; } catch (e) { /* no channel */ }
     const ASK = 'anumaan.asked', born = Date.now();
     const ask = (gap) => {
       try {
@@ -611,7 +622,7 @@
       } catch (e) { /* a page that is not ours */ }
     };
     setInterval(() => {
-      if (!title.active) return;
+      if (!title.active || title.kite) return;
       if (inSession() && !lastIsOpen() && secs() > lv.t + lv.sec + 20) ask(Math.max(60, Math.min(300, lv.sec)));
       else if (lv.s && secs() > lv.s[1] + 8 * 3600 && Date.now() - born > 1800e3) ask(1800);      // left open overnight: the next session's times
     }, 10000);
@@ -622,11 +633,153 @@
   function setCut(k) {
     cut = k === null || k === undefined ? null : Math.max(0, Math.min(p.bars.length - 1, Math.round(k)));
     coneCache = [null, null];
-    fed.forEach((data, sr) => { try { sr.setData(clip(data)); } catch (e) { fed.delete(sr); } });
+    fed.forEach((data, sr) => { try { sr.setData(clip(dataOf(data))); } catch (e) { fed.delete(sr); } });
     if (markersApi) markersApi.setMarkers(markersNow());
     if (tableEl) tableEl.style.display = cut === null ? '' : 'none';
     paintLegend();
     cutListeners.forEach(f => { try { f(cut); } catch (e) { /* a listener's own trouble */ } });
+  }
+
+  // ── live: the chart on Kite's prices grows by itself (title.kite: the session's hours, and the name of this chart's reading) ──
+  // Each trade comes with the exchange's own time (bridge/live.js), and goes into the bar that time belongs to: the bar's close,
+  // high, low and volume move with it, and the first trade after a bar's end opens the next. What the script draws belongs to
+  // the bars it has read (p.read); every half minute, and just after each bar closes, the terminal reads it again on the
+  // newest bars, and the answer is laid into the same chart: the view, the drawings and an open menu stay.
+  const growers = [], others = [];
+  function refeed(was) {
+    const ts = chart.timeScale(), r = ts.getVisibleLogicalRange(), d = p.bars.length - was;
+    n = p.bars.length; byTime = new Map(p.times.map((t, i) => [t, i])); coneCache = [null, null];
+    growers.forEach(f => f());
+    fed.forEach((data, sr) => { try { sr.setData(clip(dataOf(data))); } catch (e) { fed.delete(sr); } });
+    if (markersApi) markersApi.setMarkers(markersNow());
+    if (r) { const k = r.to >= was - 1 ? d : 0; ts.setVisibleLogicalRange({ from: r.from + k, to: r.to + k }); }     // the last bar in view stays where it was
+    paintTable(); paintLegend(hovered);
+  }
+  let hovered;
+  chart.subscribeCrosshairMove((q) => { hovered = q && q.time !== undefined ? byTime.get(q.time) : undefined; });
+  const volOf = (b, v) => ({ time: b.time, value: v, color: b.close >= b.open ? K.vol_up : K.vol_down });
+  function put(i, b, v) {                             // bar i, new or changed: [open, high, low, close]
+    p.times[i] = b.time; p.bars[i] = b; p.o[i] = b.open; p.h[i] = b.high; p.l[i] = b.low; p.c[i] = b.close;
+    p.vols[i] = volOf(b, v);
+    if (i >= p.cols.length) {
+      PER_BAR.forEach(k => { if (k !== 'vols') p[k][i] = { time: b.time }; });
+      Object.values(p.trails).forEach(a => { a[i] = { time: b.time }; });
+      (p.compare || []).forEach(c => { c.c[i] = c.c[i - 1]; });
+      const step = p.future.length > 1 ? p.future[1] - p.future[0] : 86400;
+      p.future = p.future.map((_, k) => b.time + step * (k + 1));
+    }
+  }
+  if (title.kite && lv) {
+    const kt = title.kite, sec = lv.sec, me = title.ticker, DAY = 86400;
+    const chan = (() => { try { return new BroadcastChannel('anumaan.live'); } catch (e) { return null; } })();
+    let up = false, base = null, lastV = null, lastQ = null, heardAt = 0, seq = 0, waits = {}, readAt = 0, dueAt = Infinity, traded = false, raf = 0, held = false, pageAt = Date.now();
+    const post = (m) => chan && chan.postMessage(Object.assign({ sess: lv.sess }, m));
+    const ask = (m, f) => { const id = (title.pane ?? '') + me + ++seq + ':' + Date.now(); waits[id] = f; setTimeout(() => { delete waits[id]; }, 25000); post({ ask: Object.assign({ id }, m) }); };
+    const startOf = (w) => {
+      const sod = w % DAY, day = w - sod;
+      if (p.intraday) return sec > 3600 ? day + Math.floor(sod / sec) * sec : day + kt.a + Math.floor((sod - kt.a) / sec) * sec;
+      if (title.tf === 'W') return day - (day / DAY + 3) % 7 * DAY;
+      if (title.tf === 'M') { const d = new Date(day * 1000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000; }
+      return day;
+    };
+    isLive = () => up && lastQ !== null && (Date.now() - heardAt < 120000 || inSession());
+    const drawLast = () => {
+      raf = 0;
+      if (cut !== null) return;
+      const i = p.bars.length - 1;
+      try { candles.update(mainData(chartType)[i], true); if (vol) vol.update(p.vols[i], true); } catch (e) { refeed(p.bars.length); }
+      lastListeners.forEach(f => f());
+      if (hovered === undefined || hovered === i) paintLegend(hovered);
+    };
+    function trade(q) {
+      let [, px, w, v, o, h, l] = q;
+      lastQ = q;
+      if (cut !== null || !(px > 0)) return;          // in replay the chart waits; it catches up when the replay ends
+      const sod = w % DAY;
+      if (p.intraday) { if (sod < kt.a) return; if (sod >= kt.z) { if (sod > kt.z + 60) return; w = w - sod + kt.z - 1; } }
+      const at = startOf(w), i0 = p.bars.length - 1, t0 = p.times[i0], tick = p.mintick;
+      if (at < t0 || (at > t0 && sod < kt.a)) return;
+      const day = (x) => Math.floor(x / DAY);
+      if (at > t0) {
+        base = p.intraday ? (lastV !== null && day(at) === day(t0) ? lastV : v ? 0 : null) : 0;
+        put(i0 + 1, p.intraday || !o ? { time: at, open: px, high: px, low: px, close: px } : { time: at, open: o, high: Math.max(h, px), low: Math.min(l, px), close: px }, 0);
+        lv.t += at - t0; dueAt = Date.now() + 2000;
+        refeed(i0 + 1);
+      }
+      const i = p.bars.length - 1, b = p.bars[i], had = p.vols[i].value || 0;
+      if (base === null && v) base = v - had;
+      if (title.tf === 'D' && o) { b.open = o; b.high = Math.max(h, px); b.low = Math.min(l, px); }
+      else { const inDay = !p.intraday && o; b.high = Math.max(b.high, px, inDay ? h : px); b.low = Math.min(b.low, px, inDay ? l : px); }
+      b.close = px;
+      put(i, b, title.tf === 'D' ? (v || had) : v && base !== null ? Math.max(had, v - base) : had);
+      if (v) lastV = v;
+      traded = true;
+      if (!raf) raf = requestAnimationFrame(drawLast);
+    }
+    const again = () => { if (lastQ) trade(lastQ); };
+    const settle = (v) => { base = v ? v - (p.vols[p.bars.length - 1].value || 0) : null; if (v) lastV = Math.max(lastV || 0, v); if (title.tf === 'D') base = 0; again(); };
+    // the bars since the last one here: on opening, after the line was down, after a replay
+    const catchUp = () => {
+      const was = p.bars.length, since = p.times[Math.max(0, was - 2)];
+      ask({ tail: me, tf: title.tf, since }, (a) => {
+        if (!a.b || cut !== null) return;
+        const at = p.bars.length;
+        a.b.forEach(([t, o, h, l, c, v]) => {
+          let i = byTime.has(t) ? byTime.get(t) : t > p.times[p.times.length - 1] ? p.times.length : -1;
+          if (i >= 0) put(i, { time: t, open: o, high: h, low: l, close: c }, v || (p.vols[i] || {}).value || 0);
+        });
+        lv.t += p.times[p.times.length - 1] - p.times[at - 1];
+        refeed(at); settle(a.v);
+        if (p.bars.length > at || Date.now() / 1000 - lv.made > 20) dueAt = Date.now();
+      });
+    };
+    // the script on the newest bars, laid into this chart
+    const readAgain = () => {
+      dueAt = Infinity; readAt = Date.now(); traded = false;
+      ask({ read: kt.read }, async (a) => {
+        if (!a.p) return;
+        try {
+          const raw = Uint8Array.from(atob(a.p), c => c.charCodeAt(0));
+          const q = unpack(JSON.parse(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).text()));
+          if (cut !== null || q.times[q.times.length - 1] < p.times[p.times.length - 1] - (p.intraday ? sec : 0)) return;
+          const was = p.bars.length, t0 = p.times[was - 1];
+          // the reading keeps the newest 5,000 bars: a first bar that has left moves every index by one
+          const gone = Math.max(0, p.times.indexOf(q.times[0])), cmp_ = p.compare;
+          (cmp_ || []).forEach(c => { c.c.splice(0, gone); while (c.c.length < q.bars.length) c.c.push(c.c[c.c.length - 1]); c.c.length = q.bars.length; });
+          Object.assign(p, q, { compare: cmp_ });
+          lv.t += p.times[p.times.length - 1] - t0;
+          refeed(was - gone); settle(a.v);
+        } catch (e) { console.error(e); }
+      });
+    };
+    if (chan) chan.onmessage = (ev) => {
+      const d = ev.data || {};
+      if (d.sess !== lv.sess) return;
+      if (d.up !== undefined && d.up !== up) { up = d.up; if (up) catchUp(); paintLegend(hovered); }
+      if (d.k) { d.k.forEach(q => { if (q[0] === me) { if (q[2] !== (lastQ || [])[2]) heardAt = Date.now(); trade(q); } }); others.forEach(f => f(d.k)); }
+      if (d.a && waits[d.a.id]) { const f = waits[d.a.id]; delete waits[d.a.id]; f(d.a); }
+    };
+    cutListeners.push((k) => { if (k === null && up) catchUp(); });
+    window.addEventListener('pointerdown', () => { held = true; }, true);
+    ['pointerup', 'pointercancel', 'blur'].forEach(e => window.addEventListener(e, () => { held = false; }, true));
+    const seen = () => { try { return !window.parent.document.hidden; } catch (e) { return !document.hidden; } };
+    // the time left in the bar, under the last price on the scale, as on TradingView
+    let left = '';
+    const clock = { attached: ({ series, requestUpdate }) => { clock.s = series; clock.req = requestUpdate; }, detached: () => { clock.s = null; }, updateAllViews() {},
+      priceAxisViews: () => [{ coordinate: () => (clock.s ? clock.s.priceToCoordinate(p.bars[p.bars.length - 1].close) ?? -99 : -99) + 18, text: () => left, visible: () => !!left && cut === null, tickVisible: () => false,
+        textColor: () => '#FFFFFF', backColor: () => { const b = p.bars[p.bars.length - 1]; return b.close >= b.open ? K.candleUp : K.candleDown; } }] };
+    onMain(s => s.attachPrimitive(clock));
+    setInterval(() => {
+      const now = Date.now(), w = now / 1000 + 19800, end = p.times[p.times.length - 1] + sec, go = p.intraday && isLive() ? Math.ceil(end - w) : -1;
+      const two = (x) => String(x).padStart(2, '0'), txt = go > 0 && go <= sec ? (go >= 3600 ? Math.floor(go / 3600) + ':' + two(Math.floor(go % 3600 / 60)) : two(Math.floor(go / 60))) + ':' + two(go % 60) : '';
+      if (txt !== left) { left = txt; if (clock.req) clock.req(); }
+      if (!up || cut !== null || held || !seen() || (window.AN && window.AN.drawing && window.AN.drawing())) return;
+      if (now >= dueAt || (traded && now - readAt > 30000)) readAgain();
+      // the desk's tabs are the page's: drawn again every five minutes of trading, while nobody is at work on the chart
+      if (title.active && traded && now - pageAt > 300000 && !busyNow()) { pageAt = now; const c = new BroadcastChannel('anumaan.bridge'); c.postMessage({ cmd: 'refresh', sess: lv.sess }); c.close(); }
+    }, 1000);
+    readAt = Date.now();
+    setTimeout(() => post({ hello: 1 }), 0);           // once the strip and the tools have loaded
   }
 
   // ── the page and its other charts ──────────────────────────────────────
@@ -649,8 +802,8 @@
     let ch = null;
     if (multi && (sy.cross || sy.range)) { try { ch = new BroadcastChannel('anumaan.sync'); } catch (e) { ch = null; } }
     if (ch) {
-      const T = p.times;
       const at = (t) => {               // the last bar at or before t
+        const T = p.times;
         if (!T.length || t < T[0]) return -1;
         let lo = 0, hi = T.length - 1;
         while (lo < hi) { const m = (lo + hi + 1) >> 1; if (T[m] <= t) lo = m; else hi = m - 1; }
@@ -690,11 +843,11 @@
           const k = at(hear(d.t, true));
           if (k < 0 || (cut !== null && k > cut)) { chart.clearCrosshairPosition(); return; }
           echo = Date.now() + 30;
-          chart.setCrosshairPosition(p.bars[k].close, T[k], candles);
+          chart.setCrosshairPosition(p.bars[k].close, p.times[k], candles);
           paintLegend(k);
         } else if (d.kind === 'range' && sy.range) {
           const a = hear(d.from_), b = hear(d.to, true);
-          if (!T.length || b <= T[0]) return;             // before this chart's first bar: it stays where it is
+          if (!p.times.length || b <= p.times[0]) return;             // before this chart's first bar: it stays where it is
           echo = Date.now() + 120;
           try { chart.timeScale().setVisibleRange({ from: a, to: b }); } catch (e) { /* outside this chart's bars */ }
         }
@@ -709,7 +862,7 @@
   window.AN = { signed,
     esc,
     pageKeys, LW, LS, chart, K, p, title, el, wrapEl, mk, fmtPx, fmtVol, legend: leg0, paneLegend: leg1, home, later,
-    getMain: () => candles, onMain, toggleLog: () => setLog(!isLog()), alert: title.alerts ? (px) => link.alert(px) : null, onLast: (f) => lastListeners.push(f),
+    getMain: () => candles, onMain, toggleLog: () => setLog(!isLog()), alert: title.alerts ? (px) => link.alert(px) : null, onLast: (f) => lastListeners.push(f), onGrow: (f) => growers.push(f), onOthers: (f) => others.push(f), priceFmt, paneFmt,
     feed, unfeed: (sr) => fed.delete(sr), setCut, cut: () => cut, onCut: (f) => cutListeners.push(f),
     roomBars, lastIndex: () => (cut === null ? p.bars.length - 1 : cut), coneAt, coneNow: () => (cut === null ? p.cone : coneAt(cut)),
     setExtraMarkers: (m) => { extraMarkers = m || []; if (markersApi) markersApi.setMarkers(markersNow()); },

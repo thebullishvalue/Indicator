@@ -191,9 +191,10 @@ _BRIDGE = _components.declare_component("anumaan_bridge", path=str(_Path(__file_
 
 
 def bridge(*, use: str | None, apply: dict | None, apply_seq: int, ack, sess: str = "", nav: dict | None = None,
-           notes: list | None = None, key: str = "bridge"):
+           notes: list | None = None, live: dict | None = None, key: str = "bridge"):
     """A component with no face (ui/static/bridge). use: a workspace key to switch this browser to; apply: the
     workspace's copies to write into this browser; ack: the nonce of the last message the page handled; sess: this
-    server session's name (a new one, after a reconnect, has the bridge say hello again); notes: alerts that fired, [{id, text, ms}], for the browser's notifications.
+    server session's name (a new one, after a reconnect, has the bridge say hello again); notes: alerts that fired, [{id, text, ms}], for the browser's notifications;
+    live: where this page hears Kite's trades (ui/live.py, offer), or None.
     Returns the last message: {kind: hello | push | cmd, id, docs | cmd fields, nonce}, or None."""
-    return _BRIDGE(use=use, apply=apply, apply_seq=apply_seq, ack=ack, sess=sess, nav=nav, notes=notes or [], key=key, default=None)
+    return _BRIDGE(use=use, apply=apply, apply_seq=apply_seq, ack=ack, sess=sess, nav=nav, notes=notes or [], live=live, key=key, default=None)

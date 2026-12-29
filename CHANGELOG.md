@@ -12,6 +12,21 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.29.0] — 2026-12-29
+### Added
+- **Live prices from Zerodha's Kite, trade by trade.** Where the terminal runs on your own computer beside a signed-in
+  [Kite CLI](https://github.com/zerodha/kite-cli), NSE and BSE shares and indices come from Kite. The open candle moves with every trade, the
+  next one opens by itself, and the volume, the indicators, compared symbols, the watchlist, the command bar and the browser tab move with it.
+  The time left in the bar stands under the price. The script reads the new bars two seconds after each bar opens and every half minute, in the same chart.
+- **MCX and NSE futures.** GOLD1!, SILVER1!, CRUDEOIL1!, NATURALGAS1!, COPPER1!, NIFTY1!, BANKNIFTY1! and the rest: the nearest contract, with the
+  expired ones joined behind it on daily bars. Single contracts and options open by name (`MCX:GOLD27FEBFUT`). The watchlist has a Futures section while Kite is connected.
+- **An alert is checked on the trade that reaches it,** not at the next minute.
+- `scripts/kite_check.py` says whether Kite works on this computer.
+### Changed
+- **The panes under the chart have their own figures.** They used the price's decimals, so a pane read "−0" under a price in whole rupees.
+### Unchanged
+- Without Kite CLI, as on Streamlit Cloud, prices are Yahoo's as before. Kite's prices stay on the computer: they are never written to the store.
+
 ## [Terminal 1.28.0] — 2026-12-29
 ### Changed
 - **Nothing is washed out while it works.** A slow press faded the page to a third and back. It stays as it is; work past half a second

@@ -8,7 +8,8 @@
   const A = window.AN;
   if (!A || !A.setCut) return;
   const { chart, p, el, wrapEl, mk, K } = A;
-  const N = p.bars.length, T = p.times, C = p.c;
+  let N = p.bars.length, T = p.times, C = p.c;
+  A.onGrow(() => { N = p.bars.length; T = p.times; C = p.c; });          // a live chart grows
   if (N < 3) return;
 
   let state = 'off';                 // off | pick | on

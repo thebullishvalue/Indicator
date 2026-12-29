@@ -14,8 +14,9 @@
   const HIT = touch ? 14 : 6;
 
   // ── time <-> logical index: drawings are kept in time, drawn in bar indices ──
-  const allT = p.times.concat(p.future);
-  const nT = allT.length;
+  let allT, nT;
+  const load = () => { allT = p.times.concat(p.future); nT = allT.length; };
+  load(); A.onGrow(load);                   // a live chart grows
   const stepAt = (k) => (allT[Math.min(k + 1, nT - 1)] - allT[Math.max(0, Math.min(k, nT - 2))]) || 86400;
   function toL(t) {
     if (!nT) return 0;

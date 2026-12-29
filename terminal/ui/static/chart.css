@@ -14,6 +14,8 @@ html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; h
 .legend .sym { font: 600 14px/1.4 var(--sans, Inter, system-ui, sans-serif); color: var(--ink, #E1E7F0); }
 .legend .tf, .legend .ex { font: 500 14px/1.4 var(--sans, Inter, system-ui, sans-serif); color: var(--ink, #E1E7F0); }
 .legend .dot { color: var(--axis); }
+.legend .live { font: 500 12px/1.4 var(--sans, Inter, system-ui, sans-serif); margin-left: 8px; }
+.legend .live::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 5px; vertical-align: 1px; }
 .legend .ohlc { display: inline-flex; gap: 6px; margin-left: 2px; }
 .legend .q { display: inline-flex; gap: 1px; }
 .legend .k { color: var(--axis, #8b95a3); margin-right: 1px; }

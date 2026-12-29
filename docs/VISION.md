@@ -45,7 +45,7 @@ except crypto). One run each, over Yahoo's network, so read differences under 0.
 - **Tabs drawn only when opened.** It would end each run about half a second sooner, but a tab now opens in under 0.1 s because
   it is already drawn, and the chart is on the screen before the tabs are. Opening one would then take a round trip.
 - **Tick-by-tick prices, depth, order entry.** Yahoo's quotes are delayed and carry no depth. They need a paid, authorised feed
-  (Kite Connect's data plan, for one), which is a separate decision.
+  (Kite Connect's data plan, for one), which is a separate decision. Tick-by-tick prices came in the seventh round, on your own computer.
 - **Moving off Streamlit.** The chart, the search and the watchlist already run in the browser; what remains on the server is
   the script's calculation, about 0.3 s a chart.
 
@@ -209,6 +209,26 @@ the contrast of everything new.
 
 Not done: the first page on a slow line is still 11.5 s, most of it Streamlit's and Plotly's own files, sent once and then kept by the browser.
 
+## Seventh round (terminal 1.29): the market itself
+
+On 29 Dec 2026. Every price so far was Yahoo's, delayed, and India's futures were missing. Zerodha's Kite CLI [21] gives an account holder's own
+computer live prices without a paid plan.
+
+**In one line:** where Kite is signed in, the chart moves with the market, trade by trade; where it is not, nothing is different.
+
+| | Principle | Source | 1.28.0 | Target | 1.29.0, measured |
+|---|---|---|---|---|---|
+| 36 | **A trade moves the candle** | Kite's stream [22]; `update()` for the last bar [7] | A quote a minute | On the screen within 0.1 s, each at its own price | **Met.** 30 ms from the page hearing a trade to the drawn candle (95 in 100 within 42 ms), 134 of 134 at the exchange's price; closed bars the same as the exchange's to the last digit |
+| 37 | **The chart is never loaded again** | Principle 6 | A new page every few minutes | Grows in place; the view, replay and drawings stay | **Met.** The same chart through new bars, a page run, a change of tab and a broken line. The script has read a new bar 1.8 s after it opens |
+| 38 | **All of India's market** | Kite's instruments | No MCX, no index futures | Found by the names TradingView uses | **Met.** GOLD1!, NIFTY1!, single contracts, options |
+| 39 | **Say whose prices these are** | Visibility of system status [4] | "Yahoo" throughout | Source and state on the page; no chart lost when Kite is | **Met.** Signed out in mid-session: Yahoo's prices in 13 s, an MCX chart stands at its last trade, live again 47 s after signing in |
+| 40 | **Without Kite, nothing changes** | | | No new request, port or word | **Met.** |
+
+At about 300 trades a second over 13 symbols the page kept 50 frames a second.
+
+Measured with the real Kite CLI 0.3.2 against a stand-in for Zerodha's servers that speaks their formats, on one machine. **Not measured:** a real Zerodha
+account, for which `scripts/kite_check.py` was written. Not done: market depth, which the stream carries and no part of the terminal shows.
+
 [1]: https://www.tradingview.com/charting-library-docs/v29/getting_started/Shortcuts
 [2]: https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv
 [3]: https://www.bloomberg.com/company/stories/how-bloomberg-terminal-ux-designers-conceal-complexity
@@ -229,10 +249,12 @@ Not done: the first page on a slow line is still 11.5 s, most of it Streamlit's 
 [18]: https://web.dev/articles/offline-ux-design-guidelines
 [19]: https://m1.material.io/components/bottom-navigation.html
 [20]: https://developer.mozilla.org/en-US/docs/Web/API/DecompressionStream
+[21]: https://github.com/zerodha/kite-cli
+[22]: https://kite.trade/docs/connect/v3/websocket/
 
 Sources: TradingView's shortcuts [1], NSE's securities list [2], Bloomberg on its Terminal [3] and on consistency [4], Nielsen Norman
 Group on response times [5], Streamlit's fragments [6], Lightweight Charts [7], Baymard on the Back button [8], TradingView's
 watchlist table [9], WCAG on contrast [10], web.dev on layout shift [11], Nielsen Norman Group on
 progressive disclosure [12], Lightweight Charts' scrolling [13], Streamlit Community Cloud's limits [14], Yahoo's exchanges [15], WCAG on
 keyboard traps [16], Lighthouse's slow line [17], web.dev on being offline [18], Material on a bar of destinations [19], MDN on
-decompression in the browser [20].
+decompression in the browser [20], Zerodha's Kite CLI [21] and its stream of prices [22].

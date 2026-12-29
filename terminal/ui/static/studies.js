@@ -10,9 +10,18 @@
   const store = { get: (k, d) => A.LS.json(k, d), set: (k, v) => A.LS.set(k, JSON.stringify(v)) };
   const quiet = { lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
   const fmt = (x, d = 2) => (x === null || x === undefined || Number.isNaN(x)) ? '∅' : Number(x).toFixed(d).replace('-', '−');
-  const N = p.bars.length;
-  const O = p.bars.map(b => b.open), H = p.bars.map(b => b.high), Lo = p.bars.map(b => b.low), C = p.bars.map(b => b.close);
-  const V = p.vols.map(v => v.value || 0);
+  // the bars as the studies read them; read again when a live chart has grown (A.onGrow, below)
+  let N, O, H, Lo, C, V, T, tr, byTime;
+  const SRC = {};
+  function load() {
+    N = p.bars.length; T = p.times;
+    O = p.bars.map(b => b.open); H = p.bars.map(b => b.high); Lo = p.bars.map(b => b.low); C = p.bars.map(b => b.close);
+    V = p.vols.map(v => v.value || 0);
+    tr = H.map((h, i) => i ? Math.max(h - Lo[i], Math.abs(h - C[i - 1]), Math.abs(Lo[i] - C[i - 1])) : h - Lo[i]);
+    Object.assign(SRC, { close: C, open: O, high: H, low: Lo, hl2: H.map((h, i) => (h + Lo[i]) / 2), hlc3: H.map((h, i) => (h + Lo[i] + C[i]) / 3), ohlc4: H.map((h, i) => (O[i] + h + Lo[i] + C[i]) / 4) });
+    byTime = new Map(T.map((t, k) => [t, k]));
+  }
+  load();
 
   // ── math, with Pine's seeds (ta.sma, ta.ema seeded on an SMA, ta.rma) ────
   const na = () => new Array(N).fill(null);
@@ -24,8 +33,6 @@
   function stdev(x, n) { const m = sma(x, n), o = na(); for (let i = n - 1; i < N; i++) { if (m[i] === null) continue; let s = 0; for (let j = 0; j < n; j++) s += (x[i - j] - m[i]) ** 2; o[i] = Math.sqrt(s / n); } return o; }
   const highest = (x, n) => x.map((_, i) => i < n - 1 ? null : Math.max(...x.slice(i - n + 1, i + 1)));
   const lowest = (x, n) => x.map((_, i) => i < n - 1 ? null : Math.min(...x.slice(i - n + 1, i + 1)));
-  const tr = H.map((h, i) => i ? Math.max(h - Lo[i], Math.abs(h - C[i - 1]), Math.abs(Lo[i] - C[i - 1])) : h - Lo[i]);
-  const SRC = { close: C, open: O, high: H, low: Lo, hl2: H.map((h, i) => (h + Lo[i]) / 2), hlc3: H.map((h, i) => (h + Lo[i] + C[i]) / 3), ohlc4: H.map((h, i) => (O[i] + h + Lo[i] + C[i]) / 4) };
   const MA = { SMA: sma, EMA: ema, WMA: wma, RMA: rma };
 
   // ── the studies ─────────────────────────────────────────────────────────
@@ -115,13 +122,12 @@
     const inp = {}, got = s.inputs || {};
     DEF[s.kind].inputs.forEach(([k, , dv, opt]) => { const v = got[k]; inp[k] = typeof dv === 'number' ? (v === undefined || v === null || !Number.isFinite(+v) ? dv : +v) : (Array.isArray(opt) && opt.includes(v) ? v : dv); });
     // a stored study can come from a shared workspace: only what is known is kept, in the form it is written in
-    return { id: /^[a-z0-9]{1,16}$/i.test(s.id) ? s.id : Math.random().toString(36).slice(2, 9), kind: s.kind, inputs: inp,
+    return { id: s.id && /^[a-z0-9]{1,16}$/i.test(s.id) ? s.id : Math.random().toString(36).slice(2, 9), kind: s.kind, inputs: inp,
       color: /^#[0-9a-f]{3,8}$/i.test(s.color) ? s.color : PAL[0], hidden: !!s.hidden };
   });
   const saveList = () => store.set(SKEY, list.map(({ _s, _v, _legend, _pane, ...s }) => s));
 
   // ── drawing them ────────────────────────────────────────────────────────
-  const T = p.times;
   const lineData = (arr) => T.map((t, k) => arr[k] === null || arr[k] === undefined || !Number.isFinite(arr[k]) ? { time: t } : { time: t, value: arr[k] });
   const plotData = (s, pl) => { const a = s._v[pl.k]; return !pl.hist ? lineData(a) :
     T.map((t, k2) => a[k2] === null ? { time: t } : { time: t, value: a[k2], color: a[k2] >= 0 ? (k2 && a[k2] < a[k2 - 1] ? 'rgba(8,153,129,0.45)' : '#089981') : (k2 && a[k2] > a[k2 - 1] ? 'rgba(242,54,69,0.45)' : '#F23645') }); };
@@ -137,7 +143,7 @@
     const d = DEF[s.kind];
     s._v = d.calc(s.inputs);
     const pane = d.over ? 0 : paneOf(s);
-    const fmtOpt = d.over ? { priceFormat: { type: 'price', precision: p.decimals, minMove: p.mintick } } : (d.vol ? { priceFormat: { type: 'volume' } } : { priceFormat: { type: 'price', precision: 2, minMove: 0.01 } });
+    const fmtOpt = d.over ? { priceFormat: A.priceFmt } : (d.vol ? { priceFormat: { type: 'volume' } } : { priceFormat: A.paneFmt });
     d.plots(s.color).forEach((pl, k) => {
       let sr;
       if (pl.hist) {
@@ -221,7 +227,6 @@
     });
     cmpValues(i);
   }
-  const byTime = new Map(T.map((t, k) => [t, k]));
   chart.subscribeCrosshairMove((pr) => paintValues(pr && pr.time !== undefined ? byTime.get(pr.time) : undefined));
   wrapEl.addEventListener('click', (ev) => {
     const b = ev.target.closest('.srow button'); if (!b) return;
@@ -385,7 +390,7 @@
   }
 
   // ── compare: other symbols from the page, rebased to this one at the left edge of the view ──
-  const cmp = (p.compare || []).map(c => ({ ...c, sr: chart.addSeries(LW.LineSeries, Object.assign({ color: c.color, lineWidth: 1.5 }, quiet, { priceFormat: { type: 'price', precision: p.decimals, minMove: p.mintick } }), 0) }));
+  const cmp = (p.compare || []).map(c => ({ ...c, sr: chart.addSeries(LW.LineSeries, Object.assign({ color: c.color, lineWidth: 1.5 }, quiet, { priceFormat: A.priceFmt }), 0) }));
   let base = null;
   function rebase() {
     if (!cmp.length) return;
@@ -475,17 +480,31 @@
   A.pageKeys('StripKeys', onKey);
 
   A.onCut(() => paintValues(crossI));
+  const recalc = () => list.forEach(s => { if (!s.hidden && s._s) { s._v = DEF[s.kind].calc(s.inputs); DEF[s.kind].plots(s.color).forEach((pl, j) => A.feed(s._s[j], plotData(s, pl))); } });
   // the last price moved: the indicators follow it, at most once a second
   let liveT = null;
   A.onLast(() => { if (liveT) return; liveT = setTimeout(() => {
     liveT = null;
     const k = N - 1, b = p.bars[k];
-    H[k] = b.high; Lo[k] = b.low; C[k] = b.close;
+    O[k] = b.open; H[k] = b.high; Lo[k] = b.low; C[k] = b.close; V[k] = p.vols[k].value || 0;
     SRC.hl2[k] = (H[k] + Lo[k]) / 2; SRC.hlc3[k] = (H[k] + Lo[k] + C[k]) / 3; SRC.ohlc4[k] = (O[k] + H[k] + Lo[k] + C[k]) / 4;
     tr[k] = k ? Math.max(H[k] - Lo[k], Math.abs(H[k] - C[k - 1]), Math.abs(Lo[k] - C[k - 1])) : H[k] - Lo[k];
-    list.forEach(s => { if (!s.hidden && s._s) { s._v = DEF[s.kind].calc(s.inputs); DEF[s.kind].plots(s.color).forEach((pl, j) => A.feed(s._s[j], plotData(s, pl))); } });
+    recalc();
     paintValues(crossI);
-  }, 1000); });
+  }, A.title.kite ? 300 : 1000); });
+  // a live chart has grown, or the script has read it again: the studies and the compared lines are worked out anew
+  A.onGrow(() => {
+    load();
+    recalc();
+    base = null; rebase(); paintValues(crossI);
+  });
+  // a compared symbol's own trades move the end of its line
+  A.onOthers((k) => cmp.forEach(c => {
+    const q = k.filter(x => x[0] === c.t).pop(); if (!q || A.cut() !== null) return;
+    c.c[N - 1] = q[1];
+    if (c.f) { try { c.sr.update({ time: T[N - 1], value: q[1] * c.f }, true); } catch (e) { /* fed again with the next bar */ } }
+    cmpValues(crossI);
+  }));
   A.setRangeSpec = (k) => { const r = RANGES.find(x => x[0] === k); if (r) setRange(r[1]); };
   syncStrip();
   redrawAll();
