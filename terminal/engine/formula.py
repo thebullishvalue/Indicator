@@ -1,6 +1,6 @@
 """Arithmetic of symbols: GOLDM + SILVERM - CRUDEOILM, NIFTY / BANKNIFTY, GOLD * USDINR / 31.1035 * 10.
 
-A formula has + - * / and brackets, numbers, and up to ten symbols (TradingView's limit). Inside the terminal it is one ticker,
+A formula has + - * / and brackets, numbers, and up to thirty symbols (TradingView stops at ten). Inside the terminal it is one ticker,
 written "=(MCX:GOLDM1! + MCX:SILVERM1! - MCX:CRUDEOILM1!)", so that everything that takes a ticker takes a formula.
 
 A hyphen or a slash can belong to a symbol (BAJAJ-AUTO, BTC-USD, USD/INR). With a space on either side it is an operator. Without one it is
@@ -13,7 +13,7 @@ import re
 
 import numpy as np
 
-MOST = 10
+MOST = 30
 SIGNS = str.maketrans({"\u2212": "-", "\u2013": "-", "\u2014": "-", "\u00d7": "*", "\u00f7": "/"})
 NUMBER = re.compile(r"\d+(\.\d+)?|\.\d+")
 CURRENCY = {"USD", "INR", "EUR", "GBP", "JPY", "CHF", "AUD", "CAD", "NZD", "CNY", "SGD", "HKD", "AED"}
@@ -48,7 +48,7 @@ def known(w: str) -> bool:
     ex, _, s = w.rpartition(":")
     if ex:
         return bool(s) and "/" not in s and (s in D.nse_names() if ex in ("NSE", "BSE") and not s.endswith("!") else "-" not in s)
-    return w in D.nse_names() or bool(re.fullmatch(r"[^-/]+(!|=[FX])|\^[^-/]+|[^/]+\.[A-Z]{1,3}|[A-Z0-9]{2,6}-USD|[A-Z]{1,4}-[AB]", w))
+    return w in D.nse_names() or bool(re.fullmatch(r"[^-/]+(!|=[FX])|\^[^-/]+|[^-/]+\d\d[A-Z]{3}FUT|[^/]+\.[A-Z]{1,3}|[A-Z0-9]{2,6}-USD|[A-Z]{1,4}-[AB]", w))
 
 
 def _word(w: str, loose: bool) -> list[str]:

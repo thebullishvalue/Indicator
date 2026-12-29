@@ -174,6 +174,8 @@ _NSE_FRONT = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50"}
 def _future(ex: str, tk: str) -> str | None:
     """The ticker of an Indian future or option as the terminal keeps it (MCX:GOLD1!, NFO:NIFTY1!), or None when it is not one."""
     front = re.fullmatch(r"(.+?)([12])!", tk)
+    if not ex and (m := re.fullmatch(rf"(.+?)\d\d(?:{'|'.join(KT.MONTHS)})FUT", tk)):         # CRUDEOILM27FEBFUT: its name says whose it is
+        return f"{'MCX' if m[1] in KT.COMMODITY else 'BFO' if m[1] in ('SENSEX', 'BANKEX') else 'NFO'}:{tk}"
     if ex in KT.ONLY:
         return f"{ex}:{tk}" if front or re.search(r"\d\w*FUT$|\d(CE|PE)$", tk) else f"{ex}:{tk}1!"
     if not front:
@@ -198,7 +200,7 @@ def hint(symbol: str) -> str:
     return UNAVAILABLE.get(s, "Try the company's name, or a Yahoo ticker (AAPL, GC=F).")
 
 
-SYMBOL_MAX = 200         # a formula of ten symbols
+SYMBOL_MAX = 1200        # a formula of thirty symbols
 
 
 def clean_symbol(symbol) -> str:
@@ -278,6 +280,8 @@ def formula_name(ticker: str) -> str:
         if (w := next((w for w in WATCHLIST if w[1] == t), None)):
             return w[3].split(" · ")[0].removesuffix(" Index")
         if KT.only(t):
+            if c := re.fullmatch(rf"(.+?)(\d\d)({'|'.join(KT.MONTHS)})FUT", t.partition(":")[2]):
+                return f"{KT.COMMODITY.get(c[1], c[1])} {c[3].title()} 20{c[2]}"
             m = re.fullmatch(r"(.+?)([12])!", t.partition(":")[2])
             return (KT.COMMODITY.get(m[1], m[1]) + (" future" if t[:3] != "MCX" else "") + (", next month" if m[2] == "2" else "")) if m else t.partition(":")[2]
         return re.sub(r"\s+(Limited|Ltd\.?)$", "", name_of(t)[1])
@@ -289,6 +293,7 @@ def formula_name(ticker: str) -> str:
 # keeps years of them, so many bars of an hour come from 15-minute ones, which two requests bring. Yahoo keeps a week of 1-minute bars.
 FORMULA_FROM = {"1m": "1m", "5m": "1m", "15m": "5m", "30m": "5m", "1h": "15m", "4h": "15m"}
 FORMULA_FROM_YAHOO = {"1m": "1m", "5m": "5m", "15m": "5m", "30m": "5m", "1h": "15m", "4h": "15m"}
+FORMULA_ASKS = 30                        # requests to Kite for one formula, about
 QUIET = pd.Timedelta(minutes=30)         # a symbol of Yahoo's without a bar for longer than this is not trading
 
 
@@ -385,7 +390,12 @@ def _formula_meta(ticker: str, metas: dict) -> dict:
 def formula_kite(ticker: str, tfk: str, fresh: float = 20.0, days: int | None = None, ahead: bool = False) -> tuple[pd.DataFrame, dict]:
     """A formula's bars where every symbol in it is Kite's."""
     legs = F.legs(ticker)
+    # Kite answers three requests a second. A long formula makes fewer of them for each symbol:
+    # one each for thirty, which is ten seconds.
+    reach = lambda k: max(1, FORMULA_ASKS // len(legs)) * KT.CANDLES[k][2]      # noqa: E731
+    fresh = max(fresh, 2.0 * len(legs))                    # with twenty seconds the first of thirty were old when the last had come, and all were asked for again
     if tfk in ("D", "W", "M"):
+        days = min(days or KT.CANDLES["D"][3], reach("D"))
         got = dict(zip(legs, _side_by_side(lambda t: KT.bars(t, "D", fresh, days, ahead), legs)))
         return _formula_of(ticker, tfk, {t: g[0] for t, g in got.items()}), _formula_meta(ticker, {t: g[1] for t, g in got.items()})
     base, sec = FORMULA_FROM[tfk], TIMEFRAMES[tfk].sec
@@ -393,7 +403,7 @@ def formula_kite(ticker: str, tfk: str, fresh: float = 20.0, days: int | None = 
     if None in xs.values():
         raise LookupError(f"Kite does not list {next(t for t, x in xs.items() if x is None)}")
     span = {t: min(400, days or KT.days_for(x, 5000, sec)) for t, x in xs.items()}
-    got = dict(zip(legs, _side_by_side(lambda t: KT.candles(xs[t], base, fresh, min(span.values()), ahead), legs)))
+    got = dict(zip(legs, _side_by_side(lambda t: KT.candles(xs[t], base, fresh, min(reach(base), *span.values()), ahead), legs)))
     if short := [t for t, d in got.items() if not len(d)]:
         raise LookupError(f"Kite has no {base} bars for {name_of(short[0])[0]}")
     hrs = [KT.hours(x, pd.Timestamp.now(tz=KT.TZ)) for x in xs.values()]
@@ -1128,6 +1138,14 @@ def typed(text: str, quote_of=None, search_of=None) -> str | None:
     names = nse_names()
     if up in names:
         return f"NSE:{up}"
+    try:
+        if c := KT.contract(s):                            # crude oil mini feb
+            return c
+    except ValueError as e:
+        raise F.FormulaError(str(e)) from None
+    said = re.fullmatch(rf"(?:MCX:)?(.+?) (?:{'|'.join(KT.MONTHS)})[A-Z]*(?: \d+)?", up)
+    if said and KT.LINK.state != "on" and said[1] in {*KT.COMMODITY, *(n.upper() for n in KT.COMMODITY.values())}:
+        raise F.FormulaError(f"one contract of {KT.COMMODITY.get(said[1], said[1].title())} {_KITE}")
     if up in KT.COMMODITY:                                 # GOLDM is MCX's Gold Mini: nobody else has it
         return f"MCX:{up}1!"
     if " " not in s and len(up) <= 6 and quote_of(up):

@@ -5,7 +5,8 @@
 (function () {
   let P, D;
   try { P = window.parent; D = P.document; } catch (e) { return; }        // a page that is not ours
-  let names = [], nav = { watch: [], tf: 'D' }, box = null, input, list, items = [], at = 0, back = null;
+  let names = [], nav = { watch: [], tf: 'D' }, box = null, input, list, sumEl, items = [], at = 0, back = null;
+  let placed = '', moved = false, brought = false, draft = '', opened = false;      // the symbol last put into a formula; a row chosen by hand; the box holds this chart's own formula, untouched; a formula left unfinished
   fetch('symbols.json').then(r => r.json()).then(j => { names = j; }).catch(() => {});
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (q) => D.querySelector(q);
@@ -66,6 +67,18 @@
     let i = 0; while (i < la && i < lb && a[i] === b[i]) i++;
     return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
   }
+  const MON = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+  // the month (and year) said in what was typed, and the name before it; null where there is none
+  function month(q, futs) {
+    let w = q.split(/\s+/).filter(x => !/^(FUT|FUTURES?|CONTRACT)$/.test(x));
+    const one = w.length === 1 && /^(.+?)(\d\d)?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)$/.exec(w[0]);
+    if (one && futs.some(f => f[1] === one[1] + '1!')) w = [one[1], one[3], ...(one[2] ? [one[2]] : [])];
+    for (let i = w.length - 1; i > 0; i--) if (w[i].length > 2) {
+      const m = MON.find(x => x.startsWith(w[i])), y = w[i + 1];
+      if (m && w.length <= i + 2 && (!y || /^(20)?\d\d?$/.test(y))) return { name: w.slice(0, i).join(' '), mon: m.slice(0, 3), year: y && /\d\d$/.test(y) ? y.slice(-2) : '' };
+    }
+    return null;
+  }
   // best first: the symbol itself, a symbol that begins so, a name whose words begin so, then anywhere in it
   function score(q, sym, desc) {
     const s = sym.toUpperCase(), d = desc.toUpperCase();
@@ -89,17 +102,36 @@
   // Arithmetic of symbols (engine/formula.py reads it): GOLDM + SILVERM - CRUDEOILM. What stands before the last symbol, and that symbol.
   // A hyphen or a slash is a sign beside a space; without one it can belong to the symbol (BAJAJ-AUTO), and the terminal decides.
   const SIGN = /[+*()\u00D7\u00F7]|[-\u2212\u2013/](?=\s|$)|(?:(?<=\s)|^)[-\u2212\u2013/]/g;
-  function sums(text) {
-    let end = -1, m; SIGN.lastIndex = 0;
-    while ((m = SIGN.exec(text))) if (/[^\s()]/.test(text.slice(0, m.index)) || m[0] === '(') end = m.index + 1;
-    return end < 0 || !/[A-Za-z0-9]/.test(text) && !/[(]/.test(text) ? null : { head: text.slice(0, end).trimEnd() + ' ', tail: text.slice(end).trim(), done: /\)\s*$/.test(text) };
+  // The formula in the box as terms and signs, and the term the caret is in: {ops, terms, s, e, head, tail, rest, done}.
+  function sums(text, caret) {
+    const ops = []; let m; SIGN.lastIndex = 0;
+    while ((m = SIGN.exec(text))) if (/[^\s()]/.test(text.slice(0, m.index)) || m[0] === '(' || m[0] === ')') ops.push(m.index);
+    if (!ops.length && !(placed && text.startsWith(placed + ' '))) return null;
+    if (caret === undefined || caret === null) caret = text.length;
+    const before = ops.filter(o => o < caret), s = before.length ? before[before.length - 1] + 1 : 0, next = ops.find(o => o >= caret), e = next === undefined ? text.length : next;
+    const terms = [], cuts = [-1, ...ops, text.length];
+    for (let k = 1; k < cuts.length; k++) {
+      const a = cuts[k - 1] + 1, raw = text.slice(a, cuts[k]), t = raw.trim();
+      if (t && t !== '=') terms.push({ t, s: a + raw.indexOf(t), e: a + raw.indexOf(t) + t.length });
+      if (cuts[k] < text.length) terms.push({ op: text[cuts[k]] });
+    }
+    return { ops, terms, s, e, head: text.slice(0, s), tail: text.slice(s, e).trim(), rest: text.slice(e), done: s > 0 && text[s - 1] === ')' };
   }
-  function find(text) {
-    const f = sums(text);
+  const isNum = (t) => /^[\d.]+$/.test(t);
+  // a symbol put there from the list, with the caret after it: what comes now is a sign
+  const waits = (f, text, caret) => !!f && (f.done && !f.tail || (f.tail === placed || isNum(f.tail)) && /\s$/.test(text.slice(f.s, caret)));
+  function find(text, caret) {
+    if (text && whole()) return [{ k: 'none', sym: 'This chart', desc: 'Click into it to change it', tag: 'Formula' }].concat(find('').filter(r => r.open !== nav.now));
+    const f = sums(text, caret);
     if (f) {
-      const out = [], part = f.tail && !/^[\d.]+$/.test(f.tail) ? find(f.tail).filter(r => r.k === 'sym') : f.tail || f.done ? [] : find('').filter(r => r.k === 'sym');
-      if (f.tail || f.done) out.push({ k: 'find', sym: text.trim(), desc: 'Open this formula as a chart', tag: 'Formula' });
-      part.slice(0, 12).forEach(r => out.push(Object.assign({}, r, { k: 'part', put: f.head + r.open + ' ' })));
+      const out = [], n = new Set(f.terms.filter(t => t.t && !isNum(t.t)).map(t => t.t.toUpperCase())).size, most = nav.most || 30;
+      const over = n > most;
+      if (over) out.push({ k: 'none', sym: `${n} symbols`, desc: `${most} is the most`, tag: 'Formula' });
+      else if (f.terms.length && !(f.terms[f.terms.length - 1].op && f.terms[f.terms.length - 1].op !== ')')) out.push({ k: 'find', sym: n > 4 ? 'This formula' : text.trim(), q: text.trim(), plain: 1, desc: f.ops.length ? `Open · ${n} symbol${n === 1 ? '' : 's'}` : `Open ${text.trim()}`, tag: P.matchMedia('(pointer: coarse)').matches ? 'Open' : 'Enter' });
+      if (waits(f, text, caret === undefined ? text.length : caret)) { out.push({ k: 'none', sym: '+  \u2212  \u00D7  \u00F7', desc: 'Now a sign', tag: '' }); return out; }
+      // typed on after a symbol, with no sign between: the next one is added to it
+      const run = placed && f.tail.startsWith(placed + ' '), word = run ? f.tail.slice(placed.length + 1).trim() : f.tail;
+      if (!isNum(word)) find(word).filter(r => r.k === 'sym').slice(0, 14).forEach(r => out.push(Object.assign({}, r, { k: 'part', after: run })));
       if (!out.length) out.push({ k: 'none', sym: text.trim(), desc: 'Add a symbol or a number', tag: 'Formula' });
       return out;
     }
@@ -107,7 +139,8 @@
     const said = ALIAS[q], out = [], seen = new Set();
     const add = (r) => { const k = r.k + (r.open || r.sym); if (!seen.has(k)) { seen.add(k); out.push(r); } };
     if (!q) {
-      nav.watch.filter(w => w[3] === 'My list' || w[3] === 'Recent' || w[3] === 'India').slice(0, 14).forEach(w => add({ k: 'sym', sym: w[1], desc: w[2], tag: w[3], open: w[0] }));
+      if (draft && !text && !input.value) add({ k: 'draft', sym: draft, desc: 'Go on with this formula', tag: 'Unfinished', plain: 1 });
+      nav.watch.filter(w => w[3] === 'My list' || w[3] === 'Recent' || w[3] === 'India').slice(0, 14).forEach(w => add({ k: 'sym', sym: w[1], desc: w[2] === w[1] ? 'Formula' : w[2], tag: w[3], open: w[0] }));
       return out;
     }
     if (said) q = said;
@@ -115,8 +148,22 @@
     // India's futures, as Kite lists them: [symbol, short, description, exchange]; a share's own name comes before its future's
     const at_ = /^(MCX|NFO|BFO|CDS|BCD|NCO):\s*(.*)$/.exec(q), futs = window.AnumaanLive ? window.AnumaanLive.futures() : [];
     if (at_) q = at_[2];
-    futs.forEach(f => { if (at_ ? !f[0].startsWith(at_[1]) : known.has(f[1])) return; const s = q ? score(q, f[1], f[2]) : 1; if (s < 99) rows.push([at_ ? s - 5 : f[3] === 'MCX' ? s : s + 1.7, { k: 'sym', sym: f[1], desc: f[2], tag: f[3], open: f[0] }]); });
-    nav.watch.forEach(w => { if (at_ && futs.some(f => f[1] === w[1])) return; const s = score(q, w[1], w[2]); if (s < 99) rows.push([s, { k: 'sym', sym: w[1], desc: w[2], tag: w[3], open: w[0] }]); });
+    // A contract by its month: "crude oil mini feb", "goldm apr 27", CRUDEOILMFEB. Without a month, a future's own contracts follow it.
+    const when = month(q, futs);
+    futs.forEach(f => {
+      const mine = at_ ? f[0].startsWith(at_[1]) : true; if (!mine) return;
+      const base = when ? when.name : q, sc = base ? score(base, f[1].replace(/1!$/, ''), f[2].replace(/ \u00B7 [A-Z][a-z]{2} \d{4}$/, '')) : when ? 99 : 1, home_ = at_ ? -5 : f[3] === 'MCX' ? 0 : 1.7;
+      if (sc >= 99) return;
+      let each = (f[4] || []).filter(c => !when || c[1].slice(0, 3).toUpperCase() === when.mon && (!when.year || c[1].endsWith(when.year)));
+      const none = when && !each.length; if (none) each = f[4] || [];          // no such month: the ones there are
+      const exact = sc === 0 || f[2].toUpperCase().startsWith(base + ' FUTURES');
+      each.slice(0, when ? 6 : sc < 2.2 ? 6 : 0).forEach((c, i) => rows.push([(when ? sc - (none ? 5 : 6) : sc === 0 ? 1.15 : sc + (exact ? 0.07 : 0.6)) + home_ + i / 1000,
+        { k: 'sym', sym: f[1].replace(/1!$/, ' ') + c[1], desc: f[2].replace(/ \u00B7 .*$/, '') + ' \u00B7 this contract', tag: f[3], open: f[0].split(':')[0] + ':' + c[0], put: c[0], no: none }]));
+      if (known.has(f[1])) return;
+      const own = q ? score(q, f[1], f[2]) : 1;
+      if (own < 99 && !when) rows.push([own + home_, { k: 'sym', sym: f[1], desc: f[2], tag: f[3], open: f[0], put: f[3] === 'MCX' ? f[1] : f[0] }]);
+    });
+    nav.watch.forEach(w => { if ((at_ || when) && futs.some(f => f[1] === w[1])) return; const s = score(q, w[1], w[2]); if (s < 99) rows.push([s, { k: 'sym', sym: w[1], desc: w[2] === w[1] ? 'Formula' : w[2], tag: w[3], open: w[0] }]); });
     names.forEach(n => { if (known.has(n[0])) return; const s = score(q, n[0], n[1]); if (s < 99) rows.push([(s === 0 ? 0 : s < 3 ? 1 + n[3] * 0.6 + s / 100 : s + n[3] * 0.1), { k: 'sym', sym: n[0], desc: n[1], tag: n[2] === 'F' ? 'NSE · fund' : 'NSE', open: 'NSE:' + n[0] }]); });
     if (!rows.length && q.length > 4) {                    // nothing by that spelling: the nearest one
       const near = (sym, desc) => oneOff(q, sym.toUpperCase()) || desc.toUpperCase().split(/[^A-Z0-9&]+/).some(x => x.length > 4 && oneOff(q, x));
@@ -128,6 +175,8 @@
     COMMANDS.concat(q.length > 2 || q === 'MA' ? MORE : []).filter(c => c[0] !== 'Financials' || shown('Financials')).forEach(c => { const l = c[2].toUpperCase(), n = c[0].toUpperCase();
       const s = n === q ? (digit || q.length > 1 ? -1 : 0.5) : n.startsWith(q) ? (digit ? -0.5 : 1.02) : q.length > 2 && (' ' + l).includes(' ' + q) ? 2.5 : 99;
       if (s < 99) rows.push([s, cmdRow(c)]); });
+    // a month that is not listed is said, and Enter opens nothing: never another month in its place
+    if (rows.some(r => r[1].no) && !rows.some(r => r[1].k === 'sym' && !r[1].no)) add({ k: 'none', sym: `No ${when.mon[0] + when.mon.slice(1).toLowerCase()}${when.year ? ' 20' + when.year : ''} contract`, desc: 'These are listed', tag: '' });
     rows.sort((a, b) => a[0] - b[0]).slice(0, 30).forEach(r => add(r[1]));
     out.push({ k: 'find', sym: text.trim(), desc: (futs.length ? 'Find it: any' : 'Find it on Yahoo: any stock, fund, index, future, currency or coin'), tag: 'Search' });
     return out;
@@ -143,28 +192,49 @@
       '<input type="text" role="combobox" aria-expanded="true" aria-controls="an-pal-list" aria-autocomplete="list" aria-label="Symbol, company or command" ' +
       'placeholder="Symbol, company, interval or command" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">' +
       '<button type="button" class="an-pal-x" aria-label="Close"></button></div>' +
+      '<div class="an-pal-ops" role="group" aria-label="Make a formula">' + [['+', '+', 'Plus'], ['-', '\u2212', 'Minus'], ['*', '\u00D7', 'Times'], ['/', '\u00F7', 'Divided by'], ['()', '( )', 'Brackets around what is there']]
+        .map(o => `<button type="button" tabindex="-1" data-op="${o[0]}" title="${o[2]}" aria-label="${o[2]}">${o[1]}</button>`).join('') + '<span class="h"></span></div>' +
+      '<div class="an-pal-sum" hidden></div>' +
       '<div class="an-pal-list" id="an-pal-list" role="listbox"></div>' +
-      '<div class="an-pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> choose</span><span><kbd>Enter</kbd> open</span><span><kbd>?</kbd> all keys</span></div></div>';
+      '<div class="an-pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> choose</span><span><kbd>Enter</kbd> open</span><span><kbd>Tab</kbd> use in a formula</span><span><kbd>?</kbd> all keys</span></div></div>';
     D.body.appendChild(box);
-    input = box.querySelector('input'); list = box.querySelector('.an-pal-list');
-    input.addEventListener('input', () => { at = 0; draw(); });
+    input = box.querySelector('input'); list = box.querySelector('.an-pal-list'); sumEl = box.querySelector('.an-pal-sum');
+    input.addEventListener('input', () => { brought = false; at = 0; moved = false; draw(); });
+    // a sign typed: it finishes the name before it, or takes the place of the sign before it. Inside a name (BAJAJ-AUTO) a hyphen is a letter.
+    input.addEventListener('beforeinput', (ev) => {
+      const c = ({ '\u2212': '-', '\u00D7': '*', '\u00F7': '/' })[ev.data] || ev.data;
+      if (ev.data === ' ' && input.selectionStart === input.selectionEnd && /[-+*/(] $/.test(input.value.slice(0, input.selectionStart))) { ev.preventDefault(); return; }      // the sign brought its space
+      if (ev.isComposing || !c || c.length !== 1 || !'+-*/'.includes(c)) return;
+      const v = input.value, k = input.selectionStart, f = sums(v, k), loose = !v || whole() || /(\s|!|\dFUT|\d[A-Z]{3}FUT|\))$/i.test(v.slice(0, k)) || (f && !f.tail);
+      if ((c === '-' || c === '/') && !loose) return;
+      ev.preventDefault(); sign(c);
+    });
+    const caretMoved = () => { if (brought && !whole()) brought = false; at = 0; moved = false; draw(); };
+    input.addEventListener('click', caretMoved);
+    input.addEventListener('keyup', (ev) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) caretMoved(); });
+    box.addEventListener('mousedown', (ev) => { if (ev.target.closest('.an-pal-ops, .an-pal-sum, .an-pal-list button')) ev.preventDefault(); });      // the box keeps the caret
+    box.querySelector('.an-pal-ops').addEventListener('click', (ev) => { const b = ev.target.closest('[data-op]'); if (b) sign(b.dataset.op); });
+    sumEl.addEventListener('click', (ev) => { const b = ev.target.closest('[data-s]'); if (!b) return;
+      if (ev.target.closest('.x')) { drop(+b.dataset.s, +b.dataset.e); return; }
+      input.focus(); input.setSelectionRange(+b.dataset.s, +b.dataset.e); brought = false; placed = ''; at = 0; draw(); });
     box.addEventListener('mousedown', (ev) => { if (ev.target === box) { ev.preventDefault(); close(); } });
     box.querySelector('.an-pal-x').addEventListener('click', close);
-    list.addEventListener('mousemove', (ev) => { const r = ev.target.closest('[data-i]'); if (r && +r.dataset.i !== at) { at = +r.dataset.i; mark(); } });
-    list.addEventListener('click', (ev) => { const r = ev.target.closest('[data-i]'); if (r) go(+r.dataset.i); });
+    list.addEventListener('mousemove', (ev) => { const r = ev.target.closest('[data-i]'); if (r && +r.dataset.i !== at) { at = +r.dataset.i; moved = true; mark(); } });
+    list.addEventListener('click', (ev) => { const r = ev.target.closest('[data-i]'); if (!r) return; if (ev.target.closest('.a')) use(items[+r.dataset.i]); else go(+r.dataset.i); });
     box.addEventListener('keydown', (ev) => {
       ev.stopPropagation();
       if (ev.isComposing) return;
       if (ev.key === 'Escape') { ev.preventDefault(); close(); }
-      else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); const n = items.length; if (n) { at = (at + (ev.key === 'ArrowDown' ? 1 : n - 1)) % n; mark(true); } }
+      else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); const n = items.length; if (n) { at = (at + (ev.key === 'ArrowDown' ? 1 : n - 1)) % n; moved = true; mark(true); } }
       else if (ev.key === 'Enter') { ev.preventDefault(); go(at); }
-      else if (ev.key === 'Tab') { ev.preventDefault(); input.focus(); }
+      else if (ev.key === 'Tab') { ev.preventDefault(); input.focus(); const r = pick(); if (r && (moved || !r.no)) use(r); }
       else if (ev.key === '?' && !input.value) { ev.preventDefault(); help(); }
     });
   }
   function draw() {
-    items = find(input.value);
-    list.innerHTML = items.map((r, i) => `<div class="an-pal-row" role="option" id="an-pal-${i}" data-i="${i}"><span class="s">${r.k === 'find' ? '“' + esc(r.sym) + '”' : esc(r.sym)}</span><span class="d">${esc(r.desc)}</span><span class="t">${esc(r.tag)}</span></div>`).join('');
+    items = find(input.value, input.selectionEnd);
+    terms();
+    list.innerHTML = items.map((r, i) => `<div class="an-pal-row${r.plain ? ' f' : ''}" role="option" id="an-pal-${i}" data-i="${i}"><span class="s">${r.k === 'find' && !r.plain ? '“' + esc(r.sym) + '”' : esc(r.sym)}</span><span class="d">${esc(r.desc)}</span><span class="t">${esc(r.tag)}</span>${r.k === 'sym' || r.k === 'part' ? '<button type="button" class="a" tabindex="-1" title="Use it in a formula (Tab)" aria-label="Use ' + esc(r.sym) + ' in a formula">+</button>' : ''}</div>`).join('');
     list.scrollTop = 0;
     mark();
   }
@@ -173,26 +243,84 @@
     const on = list.children[at];
     if (on) { input.setAttribute('aria-activedescendant', on.id); if (scroll) on.scrollIntoView({ block: 'nearest' }); }
   }
+  // ── a formula, made from the list and the signs ──
+  const whole = () => brought && !!input && input.value === nav.now && input.selectionStart === 0 && input.selectionEnd === input.value.length;
+  const set = (v, caret) => { input.value = v; brought = false; at = 0; moved = false; input.focus(); input.setSelectionRange(caret, caret); draw(); input.scrollLeft = caret >= v.length ? 1e6 : input.scrollLeft; };
+  const pick = () => { const r = items[at]; return r && (r.k === 'sym' || r.k === 'part') ? r : first(); };
+  const first = () => items.find(x => (x.k === 'sym' || x.k === 'part') && !x.no);
+  // a formula used in another one stands in brackets
+  const inside = (t) => t.startsWith('=(') ? t.slice(1) : /\s[-+*/]\s/.test(t) ? '(' + t + ')' : t;
+  function use(r) {                                  // this symbol, where the caret is
+    if (!r) return;
+    const v = whole() ? '' : input.value, k = input.selectionEnd, f = v ? sums(v, k) : null, name = inside(r.put || r.open);
+    let head = '', rest = '';
+    if (f) { const add = r.after || waits(f, v, k); head = add ? v.slice(0, f.e).trimEnd() + ' + ' : f.head.trimEnd() + (!f.head || /\($/.test(f.head.trimEnd()) ? '' : ' '); rest = f.rest.trimStart(); }
+    placed = name;
+    set(head + name + ' ' + rest, (head + name + ' ').length);
+  }
+  function sign(c) {
+    if (whole()) { placed = ''; input.setSelectionRange(input.value.length, input.value.length); brought = false; }
+    if (!input.value.trim()) { if (c === '()') { set('(', 1); return; } if (!nav.now) return; placed = nav.now; set(nav.now + ' ', nav.now.length + 1); }      // from the chart that is open
+    let v = input.value, k = input.selectionEnd, f = sums(v, k);
+    // a name begun, or said in words: the symbol it stands for takes its place
+    const word = f ? f.tail : v.trim();
+    if (word && !isNum(word) && word !== placed && !waits(f, v, k)) {
+      const r = moved ? pick() : first(), q = word.toUpperCase();
+      if (r && (moved || /\s/.test(word) || r.sym.toUpperCase() === q || (q.length > 3 && score(q, r.sym, r.desc) < 3))) { use(r); v = input.value; k = input.selectionEnd; }
+    }
+    if (c === '()') { const t = v.trim(); if (/[-+*/(]$/.test(t)) set(v.trimEnd() + ' (', v.trimEnd().length + 2); else set('(' + t + ') ', t.length + 3); return; }
+    let left = v.slice(0, k).trimEnd(); const right = v.slice(k).trimStart();
+    if (/(^|[\s)])[-+*/]$/.test(left)) left = left.slice(0, -1).trimEnd();
+    set(left + ' ' + c + ' ' + (/^[-+*/)]/.test(right) && !/^\)/.test(right) ? right.replace(/^[-+*/]\s*/, '') : right), left.length + 3);
+  }
+  function drop(s, e) {                              // a term, and the sign before it (the first one: the sign after it)
+    const v = input.value, a = v.slice(0, s).replace(/[-+*/\u2212\u00D7\u00F7]\s*$/, ''), first = a === v.slice(0, s);
+    const n = (a.trimEnd() + ' ' + (first ? v.slice(e).replace(/^\s*[-+*/\u2212\u00D7\u00F7]\s*/, '') : v.slice(e).trimStart())).trim().replace(/^\( /, '(');
+    placed = ''; set(n + (n ? ' ' : ''), n ? n.length + 1 : 0);
+  }
+  function terms() {
+    const f = whole() ? null : sums(input.value, input.selectionEnd), show = !!f && f.ops.length > 0;
+    sumEl.hidden = !show;
+    box.querySelector('.an-pal-ops .h').textContent = show || (f && placed) ? '' : 'Make a formula: a symbol, a sign, a symbol';
+    if (!show) return;
+    sumEl.innerHTML = f.terms.map(t => t.op ? `<i>${({ '-': '\u2212', '*': '\u00D7', '/': '\u00F7' })[t.op] || esc(t.op)}</i>` : `<span class="c${t.s >= f.s && t.e <= f.e ? ' on' : ''}" data-s="${t.s}" data-e="${t.e}" title="${esc(t.t)}: change it">${esc(t.t.replace(/^(MCX|NSE|NFO):/i, ''))}<button type="button" class="x" tabindex="-1" aria-label="Remove ${esc(t.t)}">\u00D7</button></span>`).join('');
+    const on = sumEl.querySelector('.on') || sumEl.lastElementChild; if (on) sumEl.scrollTop = on.offsetTop - sumEl.offsetTop - 40;
+  }
   function go(i) {
     const r = items[i];
     if (!r || r.k === 'none') return;
-    if (r.k === 'part') { input.value = r.put; at = 0; draw(); input.focus(); return; }      // the symbol goes into the formula, which waits for its next sign
+    if (r.k === 'draft') { set(r.sym + ' ', r.sym.length + 1); return; }
+    if (r.k === 'part') { use(r); return; }          // the symbol goes into the formula, which waits for its next sign
+    opened = r.k !== 'cmd';
     const again = r.run && r.sym === 'Keyboard shortcuts';
     close();
     if (r.k === 'cmd') r.run();
-    else { busy(); window.AnumaanBridge.ask(r.k === 'find' ? { cmd: 'find', q: r.sym } : { cmd: 'open', symbol: r.open }); }
+    else { busy(); window.AnumaanBridge.ask(r.k === 'find' ? { cmd: 'find', q: r.q || r.sym } : { cmd: 'open', symbol: r.open }); }
     if (again) return;
+  }
+  // "+" in the Symbol search window: its symbol goes on in here, after a formula left unfinished
+  function seeded([id, sym]) {
+    if (P.__anumaanSeed === id) return;
+    P.__anumaanSeed = id;
+    const kept = draft, t0 = Date.now(), t = setInterval(() => {
+      if (D.querySelector('[data-testid="stDialog"]') && Date.now() - t0 < 5000) return;
+      clearInterval(t); open(kept || ' '); if (kept && !/[-+*/(]$/.test(kept)) sign('+'); else set(kept ? kept + ' ' : '', kept ? kept.length + 1 : 0);
+      use({ open: sym });
+    }, 80);
   }
   function open(seed) {
     if (D.querySelector('[data-testid="stDialog"]')) return;
     build(); closeHelp();
     if (box.hidden) back = D.activeElement;
     box.hidden = false;
-    input.value = seed || ''; at = 0; draw();
+    // on a formula's chart the search holds that formula, selected: a letter starts a new search, a click changes a part of it
+    placed = ''; moved = false; brought = !seed && !!nav.sum;
+    input.value = seed || (brought ? nav.now : ''); at = 0;
     input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
+    input.setSelectionRange(brought ? 0 : input.value.length, input.value.length);
+    draw();
   }
-  function close() { if (!box || box.hidden) return; box.hidden = true; input.blur(); try { if (back && back.focus) back.focus({ preventScroll: true }); } catch (e) {} }
+  function close() { if (!box || box.hidden) return; box.hidden = true; if (!opened && input.value.trim()) draft = !whole() && (sums(input.value) || {}).ops ? input.value.trim() : ''; if (opened) draft = ''; opened = false; input.blur(); try { if (back && back.focus) back.focus({ preventScroll: true }); } catch (e) {} }
 
   // the page answers a click at once; the bar goes when the new page has been drawn
   function busy(quiet) {          // quiet: only the bar, the chart is not about to change
@@ -270,7 +398,7 @@
   }
 
   // ── every key, on one card ──
-  const KEYS = [['Find and go', [['A letter or a digit', 'Search symbols, intervals and commands'], ['/', 'Search'], ['Alt ↓ · Alt ↑', 'Next, previous in the watchlist'], ['A + B − C', 'A chart of a sum, a difference or a ratio: GOLDM + SILVERM − CRUDEOILM, GOLD / SILVER'], ['?', 'This card']]],
+  const KEYS = [['Find and go', [['A letter or a digit', 'Search symbols, intervals and commands'], ['/', 'Search'], ['Alt ↓ · Alt ↑', 'Next, previous in the watchlist'], ['Tab', 'In the search: use the symbol in a formula'], ['+ − * /', 'In the search: the next sign. First, from this chart'], ['?', 'This card']]],
     ['Chart', [['Alt L', 'Logarithmic scale'], ['Alt R', 'Reset the view'], ['Alt G', 'Go to a date'], ['Shift F', 'Full screen'], ['Shift → · ← · ↓', 'In a replay: forward, back, play']]],
     ['Draw', [['Alt T', 'Trend line'], ['Alt H · Alt J', 'Horizontal line, ray'], ['Alt V', 'Vertical line'], ['Alt F', 'Fibonacci'], ['Alt Shift R', 'Rectangle'], ['Shift drag', 'Measure'], ['Delete', 'Remove the selected drawing'], ['Ctrl Z · Ctrl Y', 'Undo, redo'], ['Esc', 'Back to the cursor']]]];
   let card = null;
@@ -399,5 +527,5 @@
     D.addEventListener('scroll', P.__anumaanDock, true); here(); setTimeout(here, 3000);
   }
   dock();
-  window.AnumaanPalette = { notes, nav: (n) => { if (n) nav = n; build(); label(); } };
+  window.AnumaanPalette = { notes, nav: (n) => { if (n) nav = n; build(); label(); if (nav.seed) seeded(nav.seed); } };
 })();

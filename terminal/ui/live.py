@@ -161,10 +161,10 @@ class Line:
                 try:
                     m = json.loads(text)
                     if isinstance(m.get("sub"), list) and self in line.pages:
-                        line.pages[self]["sub"] = tuple(str(t)[:400] for t in m["sub"][:400])
+                        line.pages[self]["sub"] = tuple(str(t)[:1400] for t in m["sub"][:400])
                         line.watch(self)
                     elif isinstance(m.get("warm"), list) and len(m["warm"]) == 2 and self in line.pages:
-                        line.pages[self]["warm"] = w = (str(m["warm"][0])[:400], str(m["warm"][1])[:4])
+                        line.pages[self]["warm"] = w = (str(m["warm"][0])[:1400], str(m["warm"][1])[:4])
                         line.ahead.submit(line.warm, self, w)
                     elif m.get("tail") or m.get("read"):
                         line.pool.submit(line.answer, self, m)

@@ -53,7 +53,7 @@ def command_bar(*, name: str, description: str, price: float | None, change_pct:
     # Two bands (theme.css): the head says what this is, its value and the market's state; the facts are a row of cells.
     st.markdown(
         f'<div class="command-bar"><div class="cb-in"><div class="cb-head">{brand}'
-        f'<div class="cb-instrument"><span class="eyebrow">{H.escape(description)}</span><span class="sym">{_phrases(name)}</span></div>'
+        f'<div class="cb-instrument"{f' title="{H.escape(name)}"' if len(name) > 60 else ""}><span class="eyebrow">{H.escape(description)}</span><span class="sym">{_phrases(name)}</span></div>'
         f'{quote}{state}</div>' + (f'<div class="cb-facts of{facts.count("cb-meta")}">{facts}</div>' if facts else "") + '</div></div>',
         unsafe_allow_html=True,
     )

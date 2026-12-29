@@ -273,6 +273,16 @@ What a tab costs is now paid when it is opened: a tab was there at once before. 
 A formula new to the server opened in 2.1 s and 4.5 s, one seen before in 1.1 s; each symbol in it is a request, and Kite allows three a second. The tenth in 48
 is this terminal's own choice: below it, 1% in one symbol moves the formula ten times as much. Not the same as TradingView's: from 15 minutes up, bars are made
 of 5- and 15-minute ones, so a high or a low can miss a moment inside those. TradingView's own can change on a reload for a like reason [25].
+
+## Building a formula (1.32.0)
+
+The owner could not build one by clicking: a click on a name opened its chart. And one contract of a future could not be found by what it is called.
+
+| | Principle | Source | Before | Target | 1.32.0, measured |
+|---|---|---|---|---|---|
+| 49 | **A choice says what it does**: opening a symbol and using it in a formula are two acts | TradingView has signs in its symbol search [26] | A click on a name always opened it | Build, change and open a formula with the mouse alone, or the keys alone | **Met**, on a laptop and a phone: **+** or `Tab` uses, a click or `Enter` opens |
+| 50 | **A contract is what a trader calls it** | Name and month, as it is said aloud | `crude oil mini feb` found nothing | Found by name and month, inside a formula too; never another month | **Met.** A month that is not listed is said, and nothing opens |
+| 51 | **A formula is as long as it needs to be** | TradingView stops at ten [25]; Kite answers three requests a second [21] | Ten; thirty took over 45 s | Thirty, in the time its requests need: 10 s | **Met.** 11 s the first time, against the stand-in for Kite |
 `tests/test_formula.py` holds 46 to 48.
 
 Measured with the real Kite CLI 0.3.2 against a stand-in for Zerodha's servers that speaks their formats, on one machine. **Not measured:** a real Zerodha
@@ -303,6 +313,7 @@ account, for which `scripts/kite_check.py` was written. Not done: market depth, 
 [23]: https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:has
 [24]: https://instant.page/
 [25]: https://www.tradingview.com/support/solutions/43000502298/
+[26]: https://www.tradingview.com/charting-library-docs/latest/customization/Featuresets/
 
 Sources: TradingView's shortcuts [1], NSE's securities list [2], Bloomberg on its Terminal [3] and on consistency [4], Nielsen Norman
 Group on response times [5], Streamlit's fragments [6], Lightweight Charts [7], Baymard on the Back button [8], TradingView's
@@ -310,4 +321,5 @@ watchlist table [9], WCAG on contrast [10], web.dev on layout shift [11], Nielse
 progressive disclosure [12], Lightweight Charts' scrolling [13], Streamlit Community Cloud's limits [14], Yahoo's exchanges [15], WCAG on
 keyboard traps [16], Lighthouse's slow line [17], web.dev on being offline [18], Material on a bar of destinations [19], MDN on
 decompression in the browser [20], Zerodha's Kite CLI [21] and its stream of prices [22], MDN on
-`:has()` [23], instant.page on hovering [24], TradingView on spread charts [25].
+`:has()` [23], instant.page on hovering [24], TradingView on spread charts [25] and
+on the signs in its symbol search [26].

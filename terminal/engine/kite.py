@@ -355,6 +355,50 @@ def front_rows() -> list[tuple]:
     return [(f"{s}1!", t, EXCHANGE[ex], describe(t), "Futures", 2) for ex, s in want if instrument(t := f"{ex}:{s}1!")]
 
 
+MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+_FULL = ("JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER")
+
+
+def listed(front: str) -> list[dict]:
+    """A future's contracts that have not expired, the nearest first."""
+    today = time.strftime("%Y-%m-%d", time.gmtime(time.time() + IST))
+    return [x for x in LINK.fronts.get(front, []) if x["expiry"] >= today]
+
+
+def contract(text: str) -> str | None:
+    """A contract said by its name and month: "crude oil mini feb", "CRUDEOILM FEB 27", "goldm april futures" -> MCX:CRUDEOILM27FEBFUT.
+    Its own name does too (CRUDEOILM27FEBFUT). Of two years the nearer; of two names that fit the words, the one spelt so, else the
+    shorter. None where it names no future; ValueError, with the months there are, where that future has no such contract."""
+    ex, _, rest = re.sub(r"\s+", " ", text.strip().upper()).rpartition(":")
+    if re.fullmatch(r"\S+FUT", rest):
+        return next((f"{e}:{rest}" for e in ONLY if ex in ("", e) and instrument(f"{e}:{rest}")), None)
+    words = [w for w in rest.split(" ") if w not in ("FUT", "FUTURE", "FUTURES", "CONTRACT")]
+    if len(words) == 1 and (m := re.fullmatch(rf"(.+?)(\d\d)?({'|'.join(MONTHS)})", words[0])) and any(f"{e}:{m[1]}" in LINK.fronts for e in ONLY):
+        words = [m[1], m[3], *([m[2]] if m[2] else [])]                    # CRUDEOILMFEB
+    month = next((i for i in range(len(words) - 1, 0, -1) if words[i] in MONTHS or words[i] in _FULL), None)
+    if month is None or any(not re.fullmatch(r"(20)?\d\d", w) for w in words[month + 1:]) or len(words) > month + 2:
+        return None
+    mon, year, name = words[month][:3], words[-1][-2:] if len(words) > month + 1 else "", " ".join(words[:month])
+    fits = []
+    for k in LINK.fronts:
+        e, _, nm = k.partition(":")
+        full = COMMODITY.get(nm, "").upper() if e == "MCX" else ""
+        if e not in ONLY or ex and e != ex:
+            continue
+        rank = 0 if name in (nm, full) or name.replace(" ", "") == nm else 1 if full and all(f" {full} {nm}".find(f" {w}") >= 0 for w in name.split(" ")) else None
+        if rank is not None:
+            fits.append((rank, ONLY.index(e), len(nm), k))
+    for *_, k in sorted(fits):
+        for x in listed(k):
+            if x["expiry"][5:7] == f"{MONTHS.index(mon) + 1:02d}" and x["expiry"][2:4] == (year or x["expiry"][2:4]):
+                return f"{x['ex']}:{x['sym']}"
+    if fits and (have := listed(min(fits)[3])):
+        _, _, nm = min(fits)[3].partition(":")
+        raise ValueError(f"{COMMODITY.get(nm, nm)} has no {f'{mon.title()} 20{year}' if year else _FULL[MONTHS.index(mon)].title()} contract. "
+                         f"It has {', '.join(pd.Timestamp(x['expiry']).strftime('%b %Y') for x in have)}")
+    return None
+
+
 def search(query: str, limit: int = 12) -> list[dict]:
     """Futures (and the shares and indices Yahoo's search would miss) whose symbol or name begins with, or holds, what was typed."""
     q = re.sub(r"\s+", " ", query.strip().upper())
@@ -368,6 +412,12 @@ def search(query: str, limit: int = 12) -> list[dict]:
         if symbol not in seen and len(out) < limit:
             seen.add(symbol)
             out.append(dict(symbol=symbol, ticker=symbol.partition(":")[2], name=name, exchange=exch, kind=kind))
+    try:
+        c = contract(query)
+    except ValueError:                                        # no such month: the ones there are
+        c, q = None, re.sub(rf"\s+({'|'.join(MONTHS)})[A-Z]*(\s+\d+)?$", "", q)
+    if c:
+        add(c, describe(c), EXCHANGE.get(c.partition(":")[0], ""), "Futures")
     names = [(k, COMMODITY.get(k.partition(":")[2], "").upper()) for k in LINK.fronts if not ex or k.startswith(ex + ":")]
     hits = [k for k, full in names if q and (k.partition(":")[2].startswith(q) or full.startswith(q))]
     hits.sort(key=lambda k: (k.partition(":")[2] != q, ONLY.index(k.partition(":")[0]) if k.partition(":")[0] in ONLY else 9, len(k)))
@@ -375,7 +425,7 @@ def search(query: str, limit: int = 12) -> list[dict]:
         if instrument(f"{k}1!"):
             add(f"{k}1!", describe(f"{k}1!"), EXCHANGE.get(k.partition(":")[0], ""), "Futures")
     for k in hits[:2]:
-        for x in LINK.fronts[k][1:3]:
+        for x in listed(k)[:6]:
             add(f"{x['ex']}:{x['sym']}", describe(f"{x['ex']}:{x['sym']}"), EXCHANGE.get(x["ex"], ""), "Futures")
     if ex in ONLY and re.search(r"\d\w*FUT$|\d(CE|PE)$", q) and instrument(f"{ex}:{q}"):
         add(f"{ex}:{q}", describe(f"{ex}:{q}"), EXCHANGE[ex], "Futures")
@@ -383,17 +433,14 @@ def search(query: str, limit: int = 12) -> list[dict]:
 
 
 def names() -> list[list[str]]:
-    """India's futures for the quick search: [symbol, short name, description, exchange], MCX's first, with its next two contracts."""
+    """India's futures for the quick search, MCX's first: [symbol, short name, description, exchange, its contracts as [name, month]]."""
     out = []
     for k in sorted(LINK.fronts, key=lambda k: (not k.startswith("MCX:"), k)):
         ex, _, nm = k.partition(":")
         if ex not in ONLY or not nm or instrument(f"{k}1!") is None:
             continue
         what = EXCHANGE[ex]
-        out.append([f"{k}1!", f"{nm}1!", describe(f"{k}1!"), what])
-        if ex == "MCX":
-            today = time.strftime("%Y-%m-%d", time.gmtime(time.time() + IST))
-            out += [[f"{ex}:{x['sym']}", x["sym"], describe(f"{ex}:{x['sym']}"), what] for x in LINK.fronts[k] if x["expiry"] >= today][1:3]
+        out.append([f"{k}1!", f"{nm}1!", describe(f"{k}1!"), what, [[x["sym"], pd.Timestamp(x["expiry"]).strftime("%b %Y")] for x in listed(k)]])
     return out
 
 

@@ -1,4 +1,5 @@
 """Arithmetic of symbols: how a formula is read, and what its bars, quotes, money and decimals are (engine/formula.py, engine/data.py)."""
+import re
 import numpy as np
 import pandas as pd
 import pytest
@@ -47,7 +48,7 @@ def test_times_come_before_plus_and_brackets_before_both():
 
 
 @pytest.mark.parametrize("text, why", [("GOLDM + * SILVERM", "missing before"), ("(GOLDM + SILVERM", "not closed"), ("GOLDM + SILVERM)", "not opened"), ("5 + 3", "no symbol"),
-                                       ("GOLDM / 0", "zero"), ("GOLDM / (2 - 2)", "zero"), (" + ".join("ABCDEFGHIJK"), "10 is the most"), ("GOLDM + ZZQXW", "nothing is found for ZZQXW")])
+                                       ("GOLDM / 0", "zero"), ("GOLDM / (2 - 2)", "zero"), (" + ".join(f"SYM{k}" for k in range(31)), "31 symbols, and 30 is the most"), ("GOLDM + ZZQXW", "nothing is found for ZZQXW")])
 def test_what_cannot_be_read_says_why(text, why):
     with pytest.raises(F.FormulaError, match=why):
         typed(text)
@@ -197,3 +198,19 @@ def test_drawings_on_a_future_and_on_a_formula_are_kept():
     from engine import store as SX
     assert SX.syncable("anumaan.draw.v1.MCX:GOLD1!") and SX.syncable("anumaan.draw.v1.=(MCX:GOLDM1! + MCX:SILVERM1! - 2 * (INFY.NS / TCS.NS))")
     assert not SX.syncable("anumaan.draw.v1.<b>") and not SX.syncable('anumaan.draw.v1."x"') and not SX.syncable("other.GOLD1!")
+
+
+def test_thirty_symbols_fit_everywhere():
+    """The longest names Kite has, thirty of them: the formula comes through whole, and so does what is kept about its chart."""
+    from engine import store
+    legs = [f"MCX:CRUDEOILM{y}{m}FUT" for y in (27, 28, 29) for m in KT.MONTHS[:10]]
+    t = F.ticker(F.parse(" + ".join(legs)))
+    assert len(F.legs(t)) == F.MOST == 30 and D.clean_symbol(t) == t and F.legs(D.resolve(t)[1]) == tuple(legs)
+    assert re.match(store.KEY_RE, f"anumaan.chart.{t}.5m")
+
+
+@pytest.mark.parametrize("text", ["crude oil mini feb", "GOLDM apr 27", "gold + crude oil mini feb"])
+def test_a_contract_without_kite_says_what_it_needs(text, monkeypatch):
+    monkeypatch.setattr(KT.LINK, "state", "off")
+    with pytest.raises(F.FormulaError, match="one contract of .* Kite"):
+        typed(text)

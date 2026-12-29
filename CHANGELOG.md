@@ -12,6 +12,20 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.32.0] — 2026-12-29
+Building a formula, and finding one contract of a future.
+### Added
+- **A formula can be built by clicking.** Each row of the search has a **+** (or `Tab`) that puts its symbol in the box and keeps the search open, and the signs
+  `+ − × ÷ ( )` stand under the box. Each symbol in the formula is a chip to change or take out. The Symbol search window has the **+** too.
+- On a formula's chart the search holds that formula, ready to be changed. A sign in an empty box starts from the open chart. `Esc` keeps an unfinished formula.
+- **A contract is found by its name and month**: `crude oil mini feb`, `GOLDM apr`, `nifty jan 27`, inside a formula too. The search lists a future's contracts.
+### Changed
+- **Up to thirty symbols in a formula**, from ten. Each then makes fewer requests to Kite: thirty open in about 11 s the first time. The 52-week range of more than six follows after the chart.
+- A formula of contracts is named in words, "Crude Oil Mini Feb 2027 − Crude Oil Mini Apr 2027", and a long name takes two lines, not the page.
+### Fixed
+- A contract's name without its exchange (`CRUDEOILM27FEBFUT`) found nothing.
+- The bars of a long formula were asked for twice, because the first were old by the time the last had come.
+
 ## [Terminal 1.31.0] — 2026-12-29
 Arithmetic of symbols, and a second look at 1.30.0.
 ### Added

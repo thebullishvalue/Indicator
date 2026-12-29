@@ -259,6 +259,29 @@ def load_year(ticker: str) -> pd.DataFrame:
     return got[0] if got is not None else load_bars(ticker, "D")[0]
 
 
+@st.cache_resource(show_spinner=False)
+def _years() -> dict:
+    """{a long formula: [when its year was asked for, the bars once they are in]}"""
+    return {}
+
+
+def year_or_later(ticker: str) -> pd.DataFrame | None:
+    """load_year, where a chart must not wait for it: a year of thirty symbols is ten more seconds of requests. None until it is in."""
+    if not (F.is_(ticker) and len(F.legs(ticker)) > 6):
+        return load_year(ticker)
+    kept = _years()
+    have = kept.setdefault(ticker, [0.0, None])
+    if time.monotonic() - have[0] > 300:
+        have[0] = time.monotonic()
+
+        def ask() -> None:
+            have[1] = load_year(ticker)
+        ahead_of(ask)
+        for k in list(kept)[:-20]:
+            kept.pop(k, None)
+    return have[1]
+
+
 def ahead_of(fn, *a) -> None:
     """fn(*a), a cached request, begun beside this one; whoever asks for it next finds it, or waits for the same answer."""
     from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
@@ -687,7 +710,10 @@ def search_dialog():
         return
     with st.container(key="srch_hits"):
         for k, h in enumerate(hits):
-            c1, c2 = st.columns([5, 1.25], vertical_alignment="center")
+            c1, c2, c3 = st.columns([5, 1.25, 0.45], vertical_alignment="center")
+            if c3.button("", icon=":material/add:", key=f"srch_use_{k}", help=f"Use {h['symbol']} in a formula"):
+                ss.pal_seed = [str(time.time_ns()), f"({D.formula_name(h['symbol'])})" if F.is_(h["symbol"]) else h["symbol"]]
+                st.rerun()
             if c1.button(f"**{h['ticker']}** · {h['name']}", key=f"srch_{k}", width="stretch", help=f"Open {h['symbol']}"):
                 _open(h["symbol"])
             c2.markdown(f'<div class="srch-meta">{H.escape(h["exchange"])} · {H.escape(h["kind"])}</div>', unsafe_allow_html=True)
@@ -1150,6 +1176,14 @@ def shown(i: int) -> tuple[str, str]:
     return ss.symbol if ss.sync["symbol"] else ss.panes[i]["s"], ss.tf if ss.sync["interval"] else ss.panes[i]["tf"]
 
 
+def _short_way(symbol: str) -> str:
+    """The chart's symbol as somebody would type it, for the search to start a formula from or to change one: without MCX: where the
+    name alone says it, and GOLD, not GC=F."""
+    t = D.resolve(symbol)[1]
+    said = lambda x, own: next((s for s in (next((w[0] for w in D.WATCHLIST if w[1] == x), ""), own.replace("MCX:", "")) if s and D.resolve(s)[1] == D.resolve(own)[1]), own)      # noqa: E731
+    return F.write(F.replace(F.tree(t), lambda x: said(x, x))) if F.is_(t) else said(t, symbol)
+
+
 @st.fragment
 def bridge_fragment() -> None:
     """The bridge's messages, handled before it is drawn again with the acknowledgement (a fragment: a push from the
@@ -1160,7 +1194,7 @@ def bridge_fragment() -> None:
         _on_bridge(msg)
     mine = [[m["s"], D.resolve(m["s"])[0], m.get("d") or m["s"], "My list"] for m in ss.mylist or []]
     known = {w[1] for w in D.watchlist()}
-    nav = {"tf": ss.tf, "watch": mine + [[r, *known_as(r), "Recent"] for r in ss.recent if r not in known]
+    nav = {"tf": ss.tf, "now": _short_way(ss.symbol), "sum": F.is_(D.resolve(ss.symbol)[1]), "most": F.MOST, "seed": ss.get("pal_seed"), "watch": mine + [[r, *known_as(r), "Recent"] for r in ss.recent if r not in known]
            + [[w[0], w[0], w[3], w[4]] for w in D.watchlist()]}
     seen_ = [D.resolve(shown(i)[0])[1] for i in range(n_panes())] + [D.resolve(x)[1] for p_ in ss.panes[:n_panes()] for x in p_.get("c") or []]
     watched = seen_ + [D.resolve(x)[1] for x in ss.compare] + [a["t"] for a in ss.alerts if not a.get("hit")] + [D.resolve(m["s"])[1] for m in ss.mylist or []] + list(known) + ss.recent
@@ -1911,8 +1945,10 @@ profile_txt = (f"the {ib_info.get('yf_ltf')} bars inside each one" if ib_info.ge
 def day_facts(price: float | None = None) -> list[tuple[str, str]]:
     """The day's range, the year's and the day's volume, from daily bars whatever the chart's interval, and stretched to
     the price beside them, which is newer than the bars."""
-    d = df if ss.tf == "D" else load_year(ticker)
-    if d is None or d.empty:
+    d = df if ss.tf == "D" else year_or_later(ticker)
+    if d is None:
+        return [("Day range", "—"), ("52-week range", "—")]
+    if d.empty:
         return []
     yr, day = d[d.index > d.index[-1] - pd.DateOffset(years=1)], d.iloc[-1]
     near = [price] if price and abs(price / float(day.close) - 1) < 0.25 else []
@@ -1922,7 +1958,7 @@ def day_facts(price: float | None = None) -> list[tuple[str, str]]:
         [("Volume", PN._big(vol))] if vol > 0 else [])
 
 
-@st.fragment(run_every=60)
+@st.fragment(run_every=12 if F.is_(ticker) and len(F.legs(ticker)) > 6 else 60)
 def header() -> None:
   """The command bar, on its own clock, with the watchlist's price (the market's own, whatever the last bar here closed at): the price and the market's state keep themselves current."""
   if KT.on(wait=0.0 if KITE else 3.0, again=True) != KITE:            # signed in or out meanwhile: the page is drawn again on the other prices

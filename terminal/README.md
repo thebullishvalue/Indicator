@@ -47,14 +47,28 @@ Type a sum, a difference, a product or a ratio wherever a symbol goes: the searc
 | `GOLD / SILVER` | The gold to silver ratio, on COMEX |
 | `NIFTY1! - NIFTY` | The basis (needs Kite) |
 | `GOLD * USDINR` | COMEX gold in rupees |
-| `(HDFCBANK + ICICIBANK) / BANKNIFTY` | Brackets, and numbers such as `2 * NIFTY`, up to ten symbols |
+| `(HDFCBANK + ICICIBANK) / BANKNIFTY` | Brackets, and numbers such as `2 * NIFTY`, up to thirty symbols |
+| `crude oil mini feb - crude oil mini apr` | Two contracts of one future (needs Kite) |
 
-While you type, the search offers symbols for the last place in the formula; picking one puts it there. A hyphen or a slash with a space beside it is always a
-sign. Without one it can be part of a name, and `BAJAJ-AUTO` stays a share.
+**To build one in the search:** the **+** at the end of a row, or `Tab`, puts that symbol in the box and keeps the search open. Then press a sign, on the keyboard or
+under the box, and choose the next symbol; once there is a sign, a click on a row adds it too. `Enter` opens the chart. Without a formula begun, a click on a row
+opens it as always.
+
+- Under the box, each symbol is a chip: click it to change it, or its × to take it out. `( )` puts brackets around what is there.
+- A sign in an empty box starts from the chart that is open. On a formula's chart the search holds that formula, ready to be changed.
+- `Esc` keeps an unfinished formula: the search offers it at the top the next time.
+- The Symbol search window (the magnifier) has the same **+**, for symbols from everywhere.
+
+**One contract of a future** is its name and month, in any case: `crude oil mini feb`, `GOLDM apr`, `nifty jan 27`. The search lists a future's contracts under it
+too. A month that is not listed is said, with the ones that are; another is never opened in its place.
+
+A hyphen or a slash with a space beside it is always a sign. Without one it can be part of a name, and `BAJAJ-AUTO` stays a share.
 
 - **The bars** are worked out from finer bars of each symbol, 1-minute ones up to 5 minutes, as
   [TradingView makes a spread's](https://www.tradingview.com/support/solutions/43000502298/). The high of a sum is not the sum of the highs.
 - **Live** where every symbol in it is: a trade in any of them moves the chart.
+- **Many symbols take time.** Kite answers three requests a second, so thirty of them take about ten seconds the first time. Beyond six, the 52-week range follows
+  after the chart, and a formula of many symbols has a shorter history than one of a few.
 - **No volume**: contracts of different things cannot be added.
 - **Overview** says what each symbol did to it today.
 - **Prices are added as they stand.** Rupees and dollars in one sum bring a notice, and so do markets that close at different hours.

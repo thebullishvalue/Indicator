@@ -199,7 +199,39 @@ def test_on_expiry_the_next_contract_is_watched(kite):
 
 def test_the_quick_search_has_indias_futures(kite):
     n = KT.names()
-    assert ["MCX:GOLD1!", "GOLD1!", KT.describe("MCX:GOLD1!"), "MCX"] in n and not any("GOLD26" in x[0] for x in n)
+    gold = next(x for x in n if x[0] == "MCX:GOLD1!")
+    assert gold[:4] == ["MCX:GOLD1!", "GOLD1!", KT.describe("MCX:GOLD1!"), "MCX"]
+    assert [c[0] for c in gold[4]] == ["GOLD27FUT", "GOLD28FUT"]                       # its contracts, without the one that has run out
+
+
+@pytest.fixture()
+def listed(monkeypatch):
+    """A list of futures that does not move with the calendar."""
+    monkeypatch.setattr(KT.LINK, "state", "on")
+    fronts = {}
+    for ex, nm, days in (("MCX", "GOLD", ("2099-02-05", "2099-04-05")), ("MCX", "GOLDM", ("2099-02-05", "2099-03-05")), ("MCX", "CRUDEOIL", ("2099-02-19",)),
+                         ("MCX", "CRUDEOILM", ("2020-01-19", "2099-02-19", "2099-04-19", "2100-02-19")), ("NFO", "BANKNIFTY", ("2099-01-28",))):
+        fronts[f"{ex}:{nm}"] = [dict(ex=ex, sym=f"{nm}{d[2:4]}{KT.MONTHS[int(d[5:7]) - 1]}FUT", expiry=d) for d in days]
+    monkeypatch.setattr(KT.LINK, "fronts", fronts)
+    monkeypatch.setattr(KT, "instrument", lambda t: t if any(t == f"{x['ex']}:{x['sym']}" for v in fronts.values() for x in v) else None)
+
+
+@pytest.mark.parametrize("text, found", [("crude oil mini feb", "MCX:CRUDEOILM99FEBFUT"), ("Crude Oil Mini February 00", "MCX:CRUDEOILM00FEBFUT"), ("crude mini apr", "MCX:CRUDEOILM99APRFUT"),
+                                         ("CRUDEOILM FEB", "MCX:CRUDEOILM99FEBFUT"), ("crudeoilmfeb", "MCX:CRUDEOILM99FEBFUT"), ("crude feb", "MCX:CRUDEOIL99FEBFUT"),
+                                         ("gold apr futures", "MCX:GOLD99APRFUT"), ("gold mini mar", "MCX:GOLDM99MARFUT"), ("MCX:GOLDM feb 99", "MCX:GOLDM99FEBFUT"),
+                                         ("bank nifty jan", "NFO:BANKNIFTY99JANFUT"), ("CRUDEOILM99APRFUT", "MCX:CRUDEOILM99APRFUT"), ("CRUDEOILM98APRFUT", None),
+                                         ("crude oil mini", None), ("apple feb", None), ("feb", None), ("mar", None), ("gold", None)])
+def test_a_contract_is_found_by_its_name_and_month(listed, text, found):
+    assert KT.contract(text) == found
+
+
+def test_a_month_that_is_not_listed_is_said_and_no_other_opened(listed):
+    from engine import formula as F
+    for text in ("crude oil mini jul", "gold + crude oil mini jul"):
+        with pytest.raises(F.FormulaError, match="Crude Oil Mini has no July contract. It has Feb 2099, Apr 2099, Feb 2100"):
+            D.typed(text)
+    assert D.typed("gold mini feb - crude oil mini apr") == "MCX:GOLDM99FEBFUT - MCX:CRUDEOILM99APRFUT"
+    assert D.formula_name("=(MCX:GOLDM99FEBFUT - MCX:CRUDEOILM99APRFUT)") == "Gold Mini Feb 2099 \u2212 Crude Oil Mini Apr 2099"
 
 
 @pytest.mark.parametrize("ticker, whose", [("MCX:GOLDM1!", "GC=F"), ("MCX:CRUDEOIL27FEBFUT", "CL=F"), ("MCX:NATGASMINI1!", "NG=F"), ("NFO:NIFTY1!", "^NSEI"),
@@ -269,3 +301,23 @@ def test_a_page_needs_the_key(kite):
     finally:
         os.environ.pop("ANUMAAN_LIVE_PORT", None)
         line.stop()
+
+
+def test_a_long_formula_asks_little_of_kite_and_only_once(kite, monkeypatch):
+    """Thirty symbols: one request each, and the second look within a minute makes none. Kite answers three a second."""
+    asked = []
+    legs = [f"MCX:X{k}99FEBFUT" for k in range(30)]
+    monkeypatch.setattr(KT, "instrument", lambda t: dict(token=9000 + legs.index(t), ex="MCX", sym=t[4:], kind="FUT", expiry="2099-02-05", tick=1.0, lot=1, cont=False))
+
+    def ask(token, interval, a, b, cont, ahead=False):
+        asked.append((token, interval, (b - a).days))
+        ix = pd.date_range(b.normalize() - pd.Timedelta(days=1) + pd.Timedelta(hours=10), periods=60, freq="1min")
+        return KT._frame([[i.isoformat(), 100, 101, 99, 100, 1] for i in ix])
+    monkeypatch.setattr(KT, "_ask", ask)
+    monkeypatch.setattr(KT, "facts", lambda t, d: dict(currency="INR", priceHint=2, exchangeName="MCX", tick=1.0))
+    t = "=(" + " + ".join(legs) + ")"
+    df, _ = D.formula_kite(t, "5m", 20.0)
+    assert len(asked) == 30 and float(df.close.iloc[-1]) == 3000
+    monkeypatch.setattr(KT.time, "monotonic", lambda at=KT.time.monotonic() + 40: at)
+    D.formula_kite(t, "5m", 20.0)
+    assert len(asked) == 30
