@@ -30,11 +30,14 @@
   }
   function bells(k) {
     // a trade at or through an armed alert's price: the page checks its alerts now, not at the next minute
+    const hits = [];
     (conf.alerts || []).forEach(a => {
-      if (rung.has(a.id) || !k.some(q => q[0] === a.t && (a.op === 'above' ? q[1] >= a.px : q[1] <= a.px))) return;
+      const q = rung.has(a.id) ? null : k.find(q => q[0] === a.t && (a.op === 'above' ? q[1] >= a.px : q[1] <= a.px));
+      if (!q) return;
       rung.add(a.id); setTimeout(() => rung.delete(a.id), 30000);
-      window.AnumaanBridge.ask({ cmd: 'alerts' });
+      hits.push([a.id, q[1]]);               // the trade itself: by the time the page looks, the price can be back
     });
+    if (hits.length) window.AnumaanBridge.ask({ cmd: 'alerts', hits });
   }
   function open() {
     clearTimeout(timer);

@@ -220,6 +220,24 @@ def test_mcx_keeps_new_yorks_clock():
     assert end == ["23:30", "23:55"]
 
 
+@pytest.mark.parametrize("x, day, end", [
+    (dict(ex="NSE", name="RELIANCE"), "2026-12-29", "15:30"), (dict(ex="NFO", name="RELIANCE", expiry="2026-12-29"), "2026-12-29", "15:45"),
+    (dict(ex="NFO", name="NIFTY", expiry="2026-12-29"), "2026-12-29", "15:30"), (dict(ex="NFO", name="NIFTY", expiry="2027-01-28"), "2026-12-29", "15:45"),
+    (dict(ex="BFO", name="SENSEX", expiry="2026-12-31"), "2026-12-07", "15:45"), (dict(ex="NFO", name="NIFTY", expiry="2026-12-29"), "2026-12-04", "15:40"),
+    (dict(ex="NFO", name="NIFTY", expiry="2026-07-28"), "2026-07-31", "15:30"), (dict(ex="CDS", name="USDINR"), "2026-12-29", "17:00"),
+    (dict(ex="MCX", name="GOLD"), "2026-12-29", "23:55"), (dict(ex="MCX", name="COTTONCNDY"), "2026-12-29", "21:00"), (dict(ex="MCX", name="MENTHAOIL"), "2026-12-29", "17:00")])
+def test_each_market_closes_when_it_closes(x, day, end):
+    """1.29.3: every Indian future stood still from 15:30, though they trade to 15:45 since 7 December 2026."""
+    assert KT.hours(x, pd.Timestamp(day, tz="Asia/Kolkata"))[1].strftime("%H:%M") == end
+
+
+def test_the_closing_auction_is_a_share_with_futures(kite, monkeypatch):
+    at = lambda s: pd.Timestamp(s, tz="Asia/Kolkata")      # noqa: E731
+    monkeypatch.setitem(KT.LINK.fronts, "NFO:INFY", [])
+    assert KT.auction("INFY.NS", at("2026-12-29 15:35")) and not KT.auction("INFY.NS", at("2026-12-29 15:29")) and not KT.auction("INFY.NS", at("2026-12-29 15:45"))
+    assert not KT.auction("MCX:GOLD1!", at("2026-12-29 15:35")) and not KT.auction("INFY.NS", at("2026-12-04 15:35"))
+
+
 def test_a_page_needs_the_key(kite):
     import asyncio
     import tornado.websocket

@@ -39,7 +39,7 @@ def main() -> int:
     KT.FEED.watch(set(want))
     time.sleep(12)
     KT.FEED.stop()
-    print(f"Ticks             {sum(n.values()):,} in 12 s, from {len(n)} symbols" + ("" if n else ": none (the markets may be closed: NSE 09:15 to 15:30, MCX 09:00 to 23:30)"))
+    print(f"Ticks             {sum(n.values()):,} in 12 s, from {len(n)} symbols" + ("" if n else ": none (the markets may be closed: NSE 09:15 to 15:30, its futures to 15:45, MCX 09:00 to 23:30 or 23:55)"))
     print("All good: run the terminal here with  streamlit run app.py" if not bad else f"{bad} of 5 charts failed, as above.")
     return 1 if bad else 0
 

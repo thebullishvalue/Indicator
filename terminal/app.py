@@ -1060,7 +1060,7 @@ def _on_bridge(msg: dict) -> None:
             again = again or KT.on() != KITE
         elif c.get("cmd") == "alerts":               # a live price went through an armed alert's: checked now, not at the next minute
             load_quotes.clear()
-            check_alerts()
+            check_alerts(c.get("hits"))
             again = True
         elif c.get("cmd") == "alert" and isinstance(c.get("px"), (int, float)) and c.get("ticker"):
             add_alert(str(c.get("symbol") or c["ticker"]), str(c["ticker"]), float(c["px"]))
@@ -1194,7 +1194,9 @@ def first_cross(bars, op: str, px: float, since_ms: float) -> int | None:
     return int(b.index[0].timestamp() * 1000) if len(b) else None
 
 
-def check_alerts() -> None:
+def check_alerts(told: list | None = None) -> None:
+    """told: [[alert, price]], the live trades that went through an alert's price. The price can be back before this runs."""
+    rang = {h[0]: float(h[1]) for h in told or [] if isinstance(h, list) and len(h) == 2 and isinstance(h[1], (int, float))}
     armed = [a for a in ss.alerts if not a.get("hit")]
     if not armed:
         return
@@ -1203,7 +1205,7 @@ def check_alerts() -> None:
     q_ = load_quotes(tuple(sorted({a["t"] for a in armed})))
     fired = []
     for a in armed:
-        lq = (q_.get(a["t"]) or (None,))[0]
+        lq = rang.get(a["id"], (q_.get(a["t"]) or (None,))[0])
         if lq is not None and ((a["op"] == "above" and lq >= a["px"]) or (a["op"] == "below" and lq <= a["px"])):
             a["hit"] = {"ms": SX.now_ms(), "px": lq}
             fired.append(a)
@@ -1844,7 +1846,8 @@ def header() -> None:
   now, hq = pd.Timestamp.now(tz=tz), load_quotes((ticker,)).get(ticker)
   try:
     is_open_ = pd.Timestamp(reg["start"]) <= now <= pd.Timestamp(reg["end"])
-    market = ("Market open", "success") if is_open_ else ("Market closed", "neutral")
+    traded_today = as_of is not None and as_of.date() == now.date()
+    market = ("Market open", "success") if is_open_ else ("Closing auction", "warning") if KITE and traded_today and KT.auction(ticker, now) else ("Market closed", "neutral")
   except Exception:  # noqa: BLE001 - Yahoo gave no trading hours
     market = None
   at = D.MARKET_TIME.get(ticker)

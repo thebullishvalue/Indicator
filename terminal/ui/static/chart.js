@@ -690,7 +690,7 @@
       return day;
     };
     lineUp = () => up;
-    isLive = () => up && lastQ !== null && (Date.now() - heardAt < 90000 || (inSession() && Date.now() - anyAt < 90000));      // nothing from any symbol for a minute and a half: the line to Kite is down
+    isLive = () => up && cut === null && lastQ !== null && (Date.now() - heardAt < 90000 || (inSession() && Date.now() - anyAt < 90000));      // nothing from any symbol for a minute and a half: the line to Kite is down
     const drawLast = () => {
       raf = 0;
       if (cut !== null) return;

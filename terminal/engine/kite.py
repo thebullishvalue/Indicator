@@ -461,23 +461,47 @@ def held(ticker: str, tfk: str) -> bool:
     return any((x["token"], interval, c) in _KEPT for c in (False, True))
 
 
-def hours(ex: str, day: pd.Timestamp) -> tuple[pd.Timestamp, pd.Timestamp]:
-    """An exchange's session on a day. MCX closes at 23:30, or 23:55 while New York is on winter time."""
-    d = day.tz_convert(TZ).normalize()
-    a, b = {"CDS": ("09:00", "17:00"), "BCD": ("09:00", "17:00"), "MCX": ("09:00", ""), "NCO": ("09:00", "")}.get(ex, ("09:15", "15:30"))
-    if not b:
+INDICES = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50", "SENSEX", "BANKEX", "SENSEX50"}      # what index futures and options are on
+# MCX's farm contracts close early (zerodha.com/marketintel/bulletin/459705): cotton and kapas at 21:00, the others at 17:00
+FARM = {"COTTON": "21:00", "COTTONCNDY": "21:00", "COTTONOIL": "21:00", "KAPAS": "21:00", "MENTHAOIL": "17:00", "CARDAMOM": "17:00"}
+
+
+def hours(x: dict | str, day: pd.Timestamp) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """The session of an instrument (or of an exchange's shares) on a day. MCX closes at 23:30, or 23:55 while New York is on winter time.
+    Futures and options on shares and indices go on after the shares' 15:30: to 15:40 from 3 August 2026 and to 15:45 from 7 December
+    2026, but an index contract stops at 15:30 on the day it expires (nseindia.com/static/products-services/closing-auction-session)."""
+    x = x if isinstance(x, dict) else dict(ex=x)
+    ex, d = x["ex"], day.tz_convert(TZ).normalize()
+    on_ = d.strftime("%Y-%m-%d")
+    a, b = ("09:15", "15:30") if ex in ("NSE", "BSE", "NFO", "BFO") else ("09:00", "17:00")
+    if ex in ("NFO", "BFO"):
+        if on_ >= "2026-12-07":
+            b = "15:30" if x.get("name") in INDICES and x.get("expiry") == on_ else "15:45"
+        elif on_ >= "2026-08-03":
+            b = "15:40"
+    elif ex in ("MCX", "NCO"):
         summer = (d + pd.Timedelta(hours=20)).tz_convert("America/New_York").dst() != pd.Timedelta(0)
-        b = "23:30" if summer else "23:55"
+        b = FARM.get(x.get("name") or "") or ("23:30" if summer else "23:55")
     at = lambda s: d + pd.Timedelta(hours=int(s[:2]), minutes=int(s[3:]))      # noqa: E731
     return at(a), at(b)
+
+
+def auction(ticker: str, now: pd.Timestamp) -> bool:
+    """Whether a share with futures is in its closing auction, which sets the day's closing price: 15:30 to 15:40 and matched by 15:45,
+    from 7 December 2026."""
+    x = instrument(ticker)
+    if x is None or x["ex"] not in ("NSE", "BSE") or f"NFO:{x['sym']}" not in LINK.fronts:
+        return False
+    t = now.tz_convert(TZ)
+    return t.strftime("%Y-%m-%d") >= "2026-12-07" and t.dayofweek < 5 and "15:30" <= t.strftime("%H:%M") < "15:45"
 
 
 def session(x: dict, traded: pd.Timestamp | None) -> tuple[pd.Timestamp, pd.Timestamp]:
     """Today's session on a weekday that is not over with nothing traded (a holiday), else the last one that traded."""
     now = pd.Timestamp.now(tz=TZ)
-    a, b = hours(x["ex"], now)
+    a, b = hours(x, now)
     if traded is not None and traded.date() < now.date() and (now.dayofweek > 4 or now > a + pd.Timedelta(minutes=10)):
-        return hours(x["ex"], traded)
+        return hours(x, traded)
     return a, b
 
 
@@ -493,7 +517,7 @@ def bars(ticker: str, tfk: str, fresh: float = 20.0) -> tuple[pd.DataFrame, dict
         if q and q.get("o") and q.get("at") and len(df):              # today's bar, where Kite's history does not have it yet
             day = pd.Timestamp(q["at"], unit="s", tz="UTC").tz_convert(TZ).normalize()
             # before the open Kite still gives the last session's prices, stamped with this morning's time
-            if day > df.index[-1] and day.dayofweek < 5 and q["at"] >= hours(x["ex"], day)[0].timestamp():
+            if day > df.index[-1] and day.dayofweek < 5 and q["at"] >= hours(x, day)[0].timestamp():
                 df = pd.concat([df, pd.DataFrame(dict(open=float(q["o"]), high=float(q["h"]), low=float(q["l"]), close=float(q["p"]), volume=float(q.get("v") or 0)),
                                                  index=pd.DatetimeIndex([day]).as_unit("ns"))])
         if tfk != "D":

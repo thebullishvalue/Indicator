@@ -234,6 +234,11 @@ live line blocked follows the minute's quotes. A new bar takes the page 70 ms.
 panning while bars open; a silent line; a computer waking. The header showed one symbol's price under another's name in 3 of 29 states over three clicks; now 0 of 33.
 Finished bars matched the exchange's in 177 looks of 177.
 
+**1.29.3, a fourth look.** The sessions were taken from memory and were out of date: they are now NSE's own
+([closing auction session](https://www.nseindia.com/static/products-services/closing-auction-session)) and MCX's
+([Zerodha's notice](https://zerodha.com/marketintel/bulletin/459705/revision-in-commodity-market-trading-hours-from-november-02-2026)), by date. An alert on a spike of
+one trade is told in 0.5 s. A replay of 20 seconds on a live chart did not move, and the chart was whole again after it.
+
 Measured with the real Kite CLI 0.3.2 against a stand-in for Zerodha's servers that speaks their formats, on one machine. **Not measured:** a real Zerodha
 account, for which `scripts/kite_check.py` was written. Not done: market depth, which the stream carries and no part of the terminal shows.
 

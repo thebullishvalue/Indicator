@@ -12,6 +12,19 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.29.3] — 2026-12-29
+A fourth look at the live prices, where Kite is connected.
+### Fixed
+- **Futures and options on shares and indices are live to 15:45.** The exchanges moved their close to 15:40 on 3 August 2026 and to 15:45 on 7 December; the terminal
+  stopped them at 15:30. An index contract still ends at 15:30 on the day it expires.
+- **An alert rings on the trade that reached it.** The page looked a moment later, and a price that had gone back by then was missed, for good if it was within the five
+  minutes the alert was made in.
+- MCX's farm contracts close at 21:00 (cotton, kapas) or 17:00 (the others), not with gold.
+- "Live" is not shown in a replay.
+### Added
+- **"Closing auction"** stands where "Market open" does, from 15:30 to 15:45, for a share with futures. The auction sets the day's closing price: the daily candle and
+  the price at the top take it. An intraday chart ends with the last trade before it, unless Kite's own candles have it.
+
 ## [Terminal 1.29.2] — 2026-12-29
 A third look at the live prices, where Kite is connected.
 ### Fixed

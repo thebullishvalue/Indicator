@@ -91,6 +91,24 @@ def test_first_cross_finds_what_a_minute_check_misses():
     assert cross(None, "above", 1, 0) is None
 
 
+def test_an_alert_rings_on_the_trade_that_reached_it():
+    """1.29.3: the live price can be back before the page looks. Only a price that is through the alert's own rings it."""
+    import ast
+    from types import SimpleNamespace as NS
+    src = (ROOT / "app.py").read_text(encoding="utf-8")
+    fn = next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "check_alerts")
+    rang: list = []
+    ss = NS(alerts=[dict(id="a", t="X", op="above", px=100.0), dict(id="b", t="X", op="below", px=50.0)])
+    ns = dict(ss=ss, _ask_past=lambda t: None, _past_bars=dict, load_quotes=lambda t: {"X": (90.0, 0, 0)}, SX=NS(now_ms=lambda: 1), first_cross=lambda *a: None,
+              _set_alerts=lambda a: None, _announce=lambda a: rang.append((a["id"], a["hit"]["px"])))
+    exec("from __future__ import annotations\n" + ast.get_source_segment(src, fn), ns)  # noqa: S102 - app.py runs a page when imported
+    ns["check_alerts"]()
+    ns["check_alerts"]([["a", 99.0], ["b", 60.0], ["nobody", 1.0], "junk"])
+    assert rang == []
+    ns["check_alerts"]([["a", 101.0]])
+    assert rang == [("a", 101.0)]
+
+
 def test_months_and_weeks_are_whole_across_a_clock_change():
     """New York's March and November once became two monthly bars each: the days counted back to the 1st in hours."""
     import pandas as pd
