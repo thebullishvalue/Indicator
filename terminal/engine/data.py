@@ -1005,10 +1005,36 @@ def corporate_actions(ticker: str) -> dict:
     return out
 
 
+_NEWS = {"GOLD": "GC=F", "SILVER": "SI=F", "CRUDEOIL": "CL=F", "NATURALGAS": "NG=F", "NATGAS": "NG=F", "COPPER": "HG=F", "ALUMIN": "ALI=F",
+         "BANKNIFTY": "^NSEBANK", "NIFTY": "^NSEI", "SENSEX": "^BSESN"}
+
+
+def news_of(ticker: str) -> str:
+    """Whose headlines speak of this one: Yahoo files none under an Indian future, but it does under the same metal or oil in New York, and
+    under the index or the share itself."""
+    if not KT.only(ticker):
+        return ticker
+    x = KT.instrument(ticker)
+    nm = x["name"] if x else ticker.partition(":")[2].rstrip("!12")
+    if ticker.startswith(("MCX:", "NCO:")):
+        return next((y for k, y in _NEWS.items() if nm.startswith(k)), ticker)
+    return _NEWS.get(nm) or (f"{nm}.NS" if nm in nse_names() else ticker)
+
+
+def news_name(ticker: str) -> str:
+    """What the headlines of a future are on, in words; "" where they are the symbol's own."""
+    y = news_of(ticker)
+    if y == ticker:
+        return ""
+    got = {"ALI=F": "Aluminium \u00b7 COMEX futures"}.get(y) or next((w[3] for w in WATCHLIST if w[1] == y), "") or name_of(y)[0]
+    return got.replace(" \u00b7 ", ", ")
+
+
 def news(ticker: str, n: int = 12, name: str = "") -> list[dict]:
     """Yahoo's latest headlines for a symbol: [{title, publisher, time (UTC), url, summary}], newest first. Yahoo files
     few under an Indian listing's ticker; those come from its search by the company's name, kept when tagged with it."""
     import yfinance as yf
+    ticker = news_of(ticker)
     try:
         raw = yf.Ticker(ticker).get_news(count=n) or []
     except Exception:

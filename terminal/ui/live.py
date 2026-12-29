@@ -8,6 +8,7 @@ with a key made at each start, which only a signed-in page is given.
     page -> {"sub": [tickers]}                          what this page watches
          -> {"tail": ticker, "tf", "since", "id"}       the bars from `since` (the exchange's clock) on
          -> {"read": reading, "id"}                     the script on the newest bars, as the chart was first sent it
+    page <- {"names": [...]}                              India's futures, for the quick search
     page <- {"off": 1}                                  Kite was lost: the page asks to be drawn again
     page <- {"k": [[ticker, price, clock, volume, open, high, low, close before], ...]}
 """
@@ -134,6 +135,7 @@ class Line:
             def open(self, *a, **k) -> None:
                 self.set_nodelay(True)
                 line.pages[self] = dict(sess=self.get_query_argument("s", ""), sub=())
+                line._send(self, {"names": KT.names()})
 
             def on_close(self) -> None:
                 line.pages.pop(self, None)

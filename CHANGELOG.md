@@ -12,6 +12,17 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.29.2] — 2026-12-29
+A third look at the live prices, where Kite is connected.
+### Fixed
+- **The price at the top of the page is always the named symbol's.** For a moment after a click on another symbol, the old name stood over the new one's price.
+- **The volume of the bar being made** could stay too high until the next reading, or count a day twice when an older trade came late.
+- **"Live" goes when the prices stop.** With the internet down it stayed on. It goes when nothing has come for 90 seconds.
+- A computer that wakes, or a phone taken out again, connects at once instead of after a wait of up to half a minute.
+### Added
+- **The quick search finds India's futures.** `goldm` gave COMEX gold and a fund. `MCX:` lists all of MCX's, each with its next two contracts.
+- **News under a future,** on what it is a future of: COMEX gold, the index, the share. The tab says whose they are. It was always empty.
+
 ## [Terminal 1.29.1] — 2026-12-29
 A second look at the live prices of 1.29.0. All of this is where Kite is connected.
 ### Fixed

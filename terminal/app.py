@@ -1854,7 +1854,7 @@ def header() -> None:
     name=name, description=meta.get("longName") or meta.get("shortName") or description, price=hq[0] if hq else last,
     change_pct=hq[2] if hq else (last / prev - 1) * 100, decimals=decimals,
     meta=[("Exchange", ex_name or "—"), *day_facts(hq[0] if hq else None), ("Currency", meta.get("currency") or ""), ("As of", as_of_txt)],
-    status=market,
+    status=market, ticker=ticker,
   )
 
 
@@ -2181,7 +2181,8 @@ def _news():
             acts = load_actions(ticker)
         except Exception:
             acts = None
-    DK.news(items, acts, stm.get("earnings") if stm else None, last, meta.get("currency") or "", tok, name)
+    DK.news(items, acts, stm.get("earnings") if stm else None, last, meta.get("currency") or "", tok, name,
+            of=D.news_name(ticker))
 
 
 next_earnings = DK.earnings_dates(stm.get("earnings") if stm else None)[0]

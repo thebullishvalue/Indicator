@@ -185,6 +185,29 @@ def test_a_compared_line_comes_with_the_reading(kite, monkeypatch):
     assert packed and set(more) == {"AAPL", "INFY.NS"} and len(more["AAPL"]) == min(P.CALC_BARS, len(KT.bars("MCX:GOLD1!", "D")[0]))
 
 
+def test_on_expiry_the_next_contract_is_watched(kite):
+    """1.29.2: a page left open over the expiry of its contract."""
+    from ui import live as LV
+    line = LV.Line()
+    line.pages["page"] = dict(sess="a", sub=("MCX:GOLD1!",))
+    line.watch()
+    assert line.tickers == {700: ("MCX:GOLD1!",)}
+    KT.LINK.fronts["MCX:GOLD"][1]["expiry"] = "2020-02-05"          # the near one has run out
+    line.watch()
+    assert line.tickers == {701: ("MCX:GOLD1!",)} and KT.FEED.want == {701}
+
+
+def test_the_quick_search_has_indias_futures(kite):
+    n = KT.names()
+    assert ["MCX:GOLD1!", "GOLD1!", KT.describe("MCX:GOLD1!"), "MCX"] in n and not any("GOLD26" in x[0] for x in n)
+
+
+@pytest.mark.parametrize("ticker, whose", [("MCX:GOLDM1!", "GC=F"), ("MCX:CRUDEOIL27FEBFUT", "CL=F"), ("MCX:NATGASMINI1!", "NG=F"), ("NFO:NIFTY1!", "^NSEI"),
+                                           ("NFO:BANKNIFTY1!", "^NSEBANK"), ("NFO:RELIANCE1!", "RELIANCE.NS"), ("MCX:MENTHAOIL1!", "MCX:MENTHAOIL1!"), ("AAPL", "AAPL")])
+def test_news_of_a_future_is_what_it_is_of(ticker, whose):
+    assert D.news_of(ticker) == whose and "=F" not in D.news_name(ticker) and bool(D.news_name(ticker)) == (whose != ticker)
+
+
 def test_only_reading_commands_are_ever_run():
     import ast
     src = (ROOT / "engine" / "kite.py").read_text(encoding="utf-8")

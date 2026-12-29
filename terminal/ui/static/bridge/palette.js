@@ -96,7 +96,11 @@
     }
     if (said) q = said;
     const known = new Set(nav.watch.map(w => w[1])), rows = [];
-    nav.watch.forEach(w => { const s = score(q, w[1], w[2]); if (s < 99) rows.push([s, { k: 'sym', sym: w[1], desc: w[2], tag: w[3], open: w[0] }]); });
+    // India's futures, as Kite lists them: [symbol, short, description, exchange]; a share's own name comes before its future's
+    const at_ = /^(MCX|NFO|BFO|CDS|BCD|NCO):\s*(.*)$/.exec(q), futs = window.AnumaanLive ? window.AnumaanLive.futures() : [];
+    if (at_) q = at_[2];
+    futs.forEach(f => { if (at_ ? !f[0].startsWith(at_[1]) : known.has(f[1])) return; const s = q ? score(q, f[1], f[2]) : 1; if (s < 99) rows.push([at_ ? s - 5 : f[3] === 'MCX' ? s : s + 1.7, { k: 'sym', sym: f[1], desc: f[2], tag: f[3], open: f[0] }]); });
+    nav.watch.forEach(w => { if (at_ && futs.some(f => f[1] === w[1])) return; const s = score(q, w[1], w[2]); if (s < 99) rows.push([s, { k: 'sym', sym: w[1], desc: w[2], tag: w[3], open: w[0] }]); });
     names.forEach(n => { if (known.has(n[0])) return; const s = score(q, n[0], n[1]); if (s < 99) rows.push([(s === 0 ? 0 : s < 3 ? 1 + n[3] * 0.6 + s / 100 : s + n[3] * 0.1), { k: 'sym', sym: n[0], desc: n[1], tag: n[2] === 'F' ? 'NSE · fund' : 'NSE', open: 'NSE:' + n[0] }]); });
     if (!rows.length && q.length > 4) {                    // nothing by that spelling: the nearest one
       const near = (sym, desc) => oneOff(q, sym.toUpperCase()) || desc.toUpperCase().split(/[^A-Z0-9&]+/).some(x => x.length > 4 && oneOff(q, x));
@@ -109,7 +113,7 @@
       const s = n === q ? (digit || q.length > 1 ? -1 : 0.5) : n.startsWith(q) ? (digit ? -0.5 : 1.02) : q.length > 2 && (' ' + l).includes(' ' + q) ? 2.5 : 99;
       if (s < 99) rows.push([s, cmdRow(c)]); });
     rows.sort((a, b) => a[0] - b[0]).slice(0, 30).forEach(r => add(r[1]));
-    out.push({ k: 'find', sym: text.trim(), desc: 'Find it on Yahoo: any stock, fund, index, future, currency or coin', tag: 'Search' });
+    out.push({ k: 'find', sym: text.trim(), desc: (futs.length ? 'Find it: any' : 'Find it on Yahoo: any stock, fund, index, future, currency or coin'), tag: 'Search' });
     return out;
   }
 

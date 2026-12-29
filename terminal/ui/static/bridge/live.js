@@ -4,6 +4,7 @@
    comes back the same way ({sess, a: {id, ...}}). The command bar's price is written here. */
 (function () {
   let ws = null, conf = null, sess = null, tries = 0, timer = null, up = false, sub = '';
+  let futs = [];
   const last = {}, rung = new Set();
   let P = null; try { window.parent.document; P = window.parent; } catch (e) { /* a page that is not ours */ }
   let ch = null; try { ch = new BroadcastChannel('anumaan.live'); } catch (e) { return; }
@@ -17,8 +18,9 @@
   const state = (v) => { if (up !== v) { up = v; tell({ up }); if (P) P.document.documentElement.classList.toggle('an-live', v); } };
   function heads(k) {
     // the command bar's price, in the page's own text nodes: the page draws the same nodes again each minute
-    const bar = P && P.document.querySelector('.command-bar .cb-quote'); if (!bar || !conf) return;
-    const x = k.filter(q => q[0] === conf.active).pop(); if (!x) return;
+    // the bar of the last symbol can still stand there while the next one's page is made: each says whose price it is
+    const bar = P && P.document.querySelector('.command-bar .cb-quote[data-t]'); if (!bar || !conf) return;
+    const x = k.filter(q => q[0] === bar.dataset.t).pop(); if (!x) return;
     const px = bar.querySelector('.px'), chg = bar.querySelector('.chg'), dec = (px.textContent.split('.')[1] || '').length;
     const pct = x[7] ? (x[1] / x[7] - 1) * 100 : 0, cls = pct > 0.005 ? 'up' : pct < -0.005 ? 'down' : 'flat';
     const set = (el, t) => { if (el && el.firstChild && el.firstChild.nodeType === 3 && el.childNodes.length === 1) { if (el.firstChild.nodeValue !== t) el.firstChild.nodeValue = t; } };
@@ -43,6 +45,7 @@
       if (w !== ws) return;
       let d = null; try { d = JSON.parse(ev.data); } catch (e) { return; }
       if (d.k) { d.k.forEach(q => { last[q[0]] = q; }); tell({ k: d.k }); heads(d.k); bells(d.k); }
+      else if (d.names) futs = d.names;
       else if (d.off) window.AnumaanBridge.ask({ cmd: 'source' });
       else if (d.id) tell({ a: d });
     };
@@ -53,8 +56,12 @@
     if (ws && ws.readyState === 1 && s !== sub) { sub = s; ws.send(s); }
   }
   // the page draws its bar again each minute, on a quote up to a minute old: the last trade is put back
-  setInterval(() => { if (up && conf && last[conf.active]) heads([last[conf.active]]); }, 500);
+  setInterval(() => { if (up && conf) heads(Object.values(last)); }, 500);
+  // a computer that wakes, a phone taken out again: tried at once, not after the wait
+  const wake = () => { if (conf && !ws && !(P && P.document.hidden)) { tries = 0; open(); } };
+  if (P) { P.document.addEventListener('visibilitychange', wake); P.addEventListener('online', wake); }
   window.AnumaanLive = {
+    futures: () => (up ? futs : []),
     set(c, s) {
       const other = !!c !== !!conf || (c && (c.key !== conf.key || c.port !== conf.port)) || s !== sess;
       conf = c || null; sess = s;
@@ -64,5 +71,5 @@
       open();
     },
   };
-  window.addEventListener('pagehide', () => { conf = null; if (ws) ws.close(); });
+  window.addEventListener('pagehide', () => { if (P) { P.document.removeEventListener('visibilitychange', wake); P.removeEventListener('online', wake); } conf = null; if (ws) ws.close(); });
 })();

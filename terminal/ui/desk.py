@@ -458,16 +458,17 @@ def _due(when, now) -> str:
     return "today" if d <= 0 else "tomorrow" if d == 1 else f"in {d} days"
 
 
-def news(items: list | None, actions: dict | None, earnings: pd.DataFrame | None, last: float, currency: str, tok: dict, name: str) -> None:
-    """The headlines, and the dates a holder must know: the next earnings, the dividends and the splits."""
+def news(items: list | None, actions: dict | None, earnings: pd.DataFrame | None, last: float, currency: str, tok: dict, name: str,
+         of: str = "") -> None:
+    """The headlines (of: whose they are, where not the symbol's own), and the dates a holder must know: the next earnings, the dividends and the splits."""
     _tok(tok)
     left, right = st.columns([1.6, 1], gap="small")
     with left:
         n_items = len(items or [])
-        with K.panel("news", "Headlines", context="Yahoo Finance · newest first",
+        with K.panel("news", "Headlines", context=f"Yahoo Finance · on {of} · newest first" if of else "Yahoo Finance · newest first",
                      help="As Yahoo files them under this symbol, or under its company's name. The terminal does not choose or check them.", meta=f"{n_items} {'story' if n_items == 1 else 'stories'}"):
             if not items:
-                K.note(f"Yahoo has no headlines for {name} just now.")
+                K.note(f"Yahoo has no headlines for {of or name} just now.")
             else:
                 html = []
                 for it in items:

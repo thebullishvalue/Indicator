@@ -363,6 +363,21 @@ def search(query: str, limit: int = 12) -> list[dict]:
     return out
 
 
+def names() -> list[list[str]]:
+    """India's futures for the quick search: [symbol, short name, description, exchange], MCX's first, with its next two contracts."""
+    out = []
+    for k in sorted(LINK.fronts, key=lambda k: (not k.startswith("MCX:"), k)):
+        ex, _, nm = k.partition(":")
+        if ex not in ONLY or not nm or instrument(f"{k}1!") is None:
+            continue
+        what = EXCHANGE[ex]
+        out.append([f"{k}1!", f"{nm}1!", describe(f"{k}1!"), what])
+        if ex == "MCX":
+            today = time.strftime("%Y-%m-%d", time.gmtime(time.time() + IST))
+            out += [[f"{ex}:{x['sym']}", x["sym"], describe(f"{ex}:{x['sym']}"), what] for x in LINK.fronts[k] if x["expiry"] >= today][1:3]
+    return out
+
+
 # ── candles ────────────────────────────────────────────────────────────────
 _KEPT: OrderedDict = OrderedDict()          # (token, interval, continuous) -> [bars, asked at (monotonic), the whole asked at, days asked for]
 _KLOCK = threading.Lock()

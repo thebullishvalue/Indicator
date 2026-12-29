@@ -36,14 +36,14 @@ def chip(label: str, tone: str = "neutral") -> str:
 
 
 def command_bar(*, name: str, description: str, price: float | None, change_pct: float | None, decimals: int,
-                meta: list[tuple[str, str]], status: tuple[str, str] | None = None) -> None:
-    """Identity, then value, then trust - the design system's reading order."""
+                meta: list[tuple[str, str]], status: tuple[str, str] | None = None, ticker: str = "") -> None:
+    """Identity, then value, then trust - the design system's reading order. ticker: whose price it is, for the live line (bridge/live.js)."""
     quote = ""
     if price is not None:
         chg = change_pct or 0.0
         cls = "up" if chg > 0.005 else "down" if chg < -0.005 else "flat"
         arrow = "▲" if cls == "up" else "▼" if cls == "down" else "▬"
-        quote = (f'<div class="cb-quote"><span class="px">{price:,.{decimals}f}</span>'
+        quote = (f'<div class="cb-quote" data-t="{H.escape(ticker)}"><span class="px">{price:,.{decimals}f}</span>'
                  f'<span class="chg {cls}">{arrow} {abs(chg):.2f}%</span></div>')
     slug = lambda k: "m-" + "".join(ch for ch in k.lower() if ch.isalnum())
     facts = "".join(f'<div class="cb-meta {slug(k)}"><span class="k">{H.escape(k)}</span><span class="v">{_phrases(v)}</span></div>'

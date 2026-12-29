@@ -45,7 +45,10 @@ own free program, [Kite CLI](https://github.com/zerodha/kite-cli), so it works o
 1. Install Kite CLI as its page says.
 2. Each morning, run `kite auth login` and sign in with Zerodha. Zerodha ends a sign-in about 06:00.
 3. Run `python scripts/kite_check.py` from this folder once. It says what works.
-4. Run `streamlit run app.py`. "Live" stands beside the symbol on the chart.
+4. Run `streamlit run app.py`. "Live" stands beside the symbol on the chart. It goes when no trade of any symbol has come for 90 seconds.
+
+The quick search (`/`) then has India's futures too: `crude`, `goldm`, or `MCX:` for all of MCX's. **News** under a future is on what it is a future of (COMEX gold, the
+index, the share), and says so.
 
 The terminal finds `kite` by itself. If Kite is signed out during the day, shares and indices go back to Yahoo's prices, an MCX chart stands at its last trade, a
 notice says so, and live prices return within a minute or two of signing in. The terminal only reads prices: it has no command that places an order.

@@ -230,6 +230,10 @@ At about 300 trades a second over 13 symbols the page kept 50 frames a second.
 and scrolled back. Tried with trades stamped for the next day: before the open, the first trade, a gap, the last minute, after the close, a new week. The page with its
 live line blocked follows the minute's quotes. A new bar takes the page 70 ms.
 
+**1.29.2, a third look.** What was tried this time: every tab on an MCX contract, an option and an index future; the search; one symbol after another quickly; drawing and
+panning while bars open; a silent line; a computer waking. The header showed one symbol's price under another's name in 3 of 29 states over three clicks; now 0 of 33.
+Finished bars matched the exchange's in 177 looks of 177.
+
 Measured with the real Kite CLI 0.3.2 against a stand-in for Zerodha's servers that speaks their formats, on one machine. **Not measured:** a real Zerodha
 account, for which `scripts/kite_check.py` was written. Not done: market depth, which the stream carries and no part of the terminal shows.
 
