@@ -364,7 +364,7 @@
   // ── watermark ──────────────────────────────────────────────────────────
   try {
     LW.createTextWatermark(panes[0], { horzAlign: 'center', vertAlign: 'center',
-      lines: [{ text: title.watermark, color: K.watermark, fontSize: 64, fontStyle: '600' }] });
+      lines: [{ text: title.watermark, color: K.watermark, fontSize: Math.min(64, Math.max(18, Math.floor((window.innerWidth - 160) / (0.62 * title.watermark.length)))), fontStyle: '600' }] });
   } catch (e) { /* older builds */ }
 
   // ── legends (status lines) ─────────────────────────────────────────────
@@ -381,7 +381,7 @@
     if (cut !== null && i > cut) i = cut;           // in replay nothing after the replay bar is shown
     const b = p.bars[i];
     if (!b) return;
-    const ch = b.close - prevClose(i), pc = ch / prevClose(i) * 100;
+    const ch = b.close - prevClose(i), pc = ch / Math.abs(prevClose(i) || 1) * 100;
     const col = b.close >= b.open ? K.textUp : K.textDown;   // a rise or a fall, in the theme's own green or red
     const v = (k, x) => `<span class="q q${k}"><span class="k">${k}</span><span class="v" style="color:${col}">${fmtPx(x)}</span></span>`;
     row1.innerHTML = `<span class="sym">${esc(title.name)}</span><span class="dot">·</span><span class="tf">${title.tf}</span>` +
@@ -474,16 +474,17 @@
   // off is remembered in this browser. The menu opens on a right-click anywhere on the chart, or a long press on the price scale on a touch screen.
   const MODE = LW.PriceScaleMode;
   const ps0 = () => chart.priceScale('right', 0);
+  const under = p.bars.some(b => b.low <= 0);         // a difference that reaches zero has no logarithm there: such a chart keeps the plain scale
   const isLog = () => ps0().options().mode === MODE.Logarithmic;
   // Log is the default, with Auto; turning it off is remembered. (The key is new in 1.2.1: a choice saved under 1.2.0's,
   // when Regular was the default, does not carry over - everyone starts on log once.)
   const LOG_KEY = 'anumaan.chart.log.v2';
   let startLog = true;
   startLog = LS.get(LOG_KEY) !== '0';
-  ps0().applyOptions({ mode: startLog ? MODE.Logarithmic : MODE.Normal, autoScale: true });
+  ps0().applyOptions({ mode: startLog && !under ? MODE.Logarithmic : MODE.Normal, autoScale: true });
   const corner = mk('scale-corner', wrapEl);
   corner.innerHTML = '<button type="button" title="Auto: fit the scale to the bars in view">A</button>' +
-                     '<button type="button" title="Logarithmic scale · Alt+L">L</button>';
+                     '<button type="button" title="' + (under ? 'No logarithmic scale: this price goes to zero or below' : 'Logarithmic scale · Alt+L') + '">L</button>';
   const [bA, bL] = corner.querySelectorAll('button');
   const sync = () => {
     bA.classList.toggle('on', !!ps0().options().autoScale);
@@ -494,6 +495,7 @@
   };
   const later = () => requestAnimationFrame(() => requestAnimationFrame(sync));     // after the chart has laid out
   const setLog = (on) => {
+    if (on && under) return;
     ps0().applyOptions({ mode: on ? MODE.Logarithmic : MODE.Normal, autoScale: true });
     LS.set(LOG_KEY, on ? '1' : '0');
     later();
@@ -524,7 +526,7 @@
       row('regular', ps0().options().mode === MODE.Normal ? '●' : '', 'Regular') +
       row('percent', ps0().options().mode === MODE.Percentage ? '●' : '', 'Percent') +
       row('indexed', ps0().options().mode === MODE.IndexedTo100 ? '●' : '', 'Indexed to 100') +
-      row('log', log ? '●' : '', 'Logarithmic', 'Alt+L') + '<div class="sep"></div>' +
+      (under ? '' : row('log', log ? '●' : '', 'Logarithmic', 'Alt+L')) + '<div class="sep"></div>' +
       row('view', '', 'Reset chart view', 'Alt+R') +
       (title.alerts && menuPx !== null ? '<div class="sep"></div>' + row('alert', '', 'Add alert at ' + fmtPx(menuPx), '') : '');
     menu.hidden = false;
@@ -599,10 +601,10 @@
   const lv = title.live, secs = () => Date.now() / 1000;
   const inSession = () => lv && lv.s && lv.s[0] <= secs() && secs() <= lv.s[1];
   const lastIsOpen = () => lv && secs() < lv.t + lv.sec;             // the last bar is the one being made
-  const lastListeners = [];
+  const lastListeners = [], sum = /^=\(/.test(title.ticker || '');         // a formula: its price can be zero or under it
   function setLast(px) {
     const b = p.bars[p.bars.length - 1];
-    if (!b || cut !== null || !(px > 0) || px === b.close || Math.abs(px / b.close - 1) > 0.2) return;
+    if (!b || cut !== null || !(px > 0 || (sum && Number.isFinite(px))) || px === b.close || (!sum && Math.abs(px / b.close - 1) > 0.2)) return;
     b.close = px; b.high = Math.max(b.high, px); b.low = Math.min(b.low, px);
     p.c[p.c.length - 1] = px; p.h[p.h.length - 1] = b.high; p.l[p.l.length - 1] = b.low;
     feed(candles, () => mainData(chartType));
@@ -704,7 +706,7 @@
       let [, px, w, v, o, h, l] = q;
       if (lastQ && w < lastQ[2] && lastQ[2] < Date.now() / 1000 + 19800 + 120) return;      // older than the last one heard: the day's volume would count twice
       lastQ = q;
-      if (cut !== null || !(px > 0)) return;          // in replay the chart waits; it catches up when the replay ends
+      if (cut !== null || !(px > 0 || (sum && Number.isFinite(px)))) return;          // in replay the chart waits; it catches up when the replay ends
       const sod = w % DAY;
       if (p.intraday) { if (sod < kt.a) return; if (sod >= kt.z) { if (sod > kt.z + 60) return; w = w - sod + kt.z - 1; } }
       const at = startOf(w), i0 = p.bars.length - 1, t0 = p.times[i0], tick = p.mintick;
@@ -713,7 +715,7 @@
       if (at > t0) {
         // what the day had traded before this bar: known after an earlier trade of the day, or at the day's first bar; else the history says (settle)
         base = p.intraday ? (lastV !== null && day(at) === day(t0) ? lastV : at <= day(at) * DAY + kt.a ? 0 : null) : 0;
-        put(i0 + 1, p.intraday || !o ? { time: at, open: px, high: px, low: px, close: px } : { time: at, open: o, high: Math.max(h, px), low: Math.min(l, px), close: px }, 0);
+        put(i0 + 1, p.intraday || !(sum ? h >= l && (o || h || l) : o) ? { time: at, open: px, high: px, low: px, close: px } : { time: at, open: o, high: Math.max(h, px), low: Math.min(l, px), close: px }, 0);
         lv.t += at - t0; dueAt = Date.now() + 2000;
         refeed(i0 + 1);
       }
@@ -721,7 +723,7 @@
       if (!p.intraday && dayAt !== null && day(w) !== dayAt && at === t0 && title.tf !== 'D') base = -had;    // a week's or a month's bar: the volume counts from nought each day
       dayAt = day(w);
       if (base === null && v) base = v - had;
-      if (title.tf === 'D' && o) { b.open = o; b.high = Math.max(h, px); b.low = Math.min(l, px); }
+      if (title.tf === 'D' && o !== 0 && o !== null) { b.open = o; b.high = Math.max(h, px); b.low = Math.min(l, px); }
       else { const inDay = !p.intraday && o; b.high = Math.max(b.high, px, inDay ? h : px); b.low = Math.min(b.low, px, inDay ? l : px); }
       b.close = px;
       put(i, b, title.tf === 'D' ? (v || had) : v && base !== null ? Math.max(had, v - base) : had);

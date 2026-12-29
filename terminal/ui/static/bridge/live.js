@@ -22,9 +22,9 @@
     const bar = P && P.document.querySelector('.command-bar .cb-quote[data-t]'); if (!bar || !conf) return;
     const x = k.filter(q => q[0] === bar.dataset.t).pop(); if (!x) return;
     const px = bar.querySelector('.px'), chg = bar.querySelector('.chg'), dec = (px.textContent.split('.')[1] || '').length;
-    const pct = x[7] ? (x[1] / x[7] - 1) * 100 : 0, cls = pct > 0.005 ? 'up' : pct < -0.005 ? 'down' : 'flat';
+    const pct = x[7] ? (x[1] - x[7]) / Math.abs(x[7]) * 100 : 0, cls = pct > 0.005 ? 'up' : pct < -0.005 ? 'down' : 'flat';
     const set = (el, t) => { if (el && el.firstChild && el.firstChild.nodeType === 3 && el.childNodes.length === 1) { if (el.firstChild.nodeValue !== t) el.firstChild.nodeValue = t; } };
-    set(px, x[1].toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }));
+    set(px, x[1].toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }).replace('-', '\u2212'));
     set(chg, (cls === 'up' ? '\u25B2' : cls === 'down' ? '\u25BC' : '\u25AC') + ' ' + Math.abs(pct).toFixed(2) + '%');
     if (chg) chg.className = 'chg ' + cls;
   }

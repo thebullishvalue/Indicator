@@ -10,23 +10,27 @@ from engine import anumaan as P
 from engine.table import words
 
 
-def since(c: pd.Series, at: pd.Timestamp) -> float | None:
-    """The change from the last close at or before a date: the one way a window's return is measured, on every page."""
+def since(c: pd.Series, at: pd.Timestamp, points: bool = False) -> float | None:
+    """The change from the last close at or before a date: the one way a window's return is measured, on every page. points: in price, not percent."""
     ref = c[c.index <= at]
-    return None if ref.empty else float(c.iloc[-1]) / float(ref.iloc[-1]) - 1
+    if points and len(ref):
+        return float(c.iloc[-1]) - float(ref.iloc[-1])
+    if ref.empty or not float(ref.iloc[-1]):
+        return None
+    return (float(c.iloc[-1]) - float(ref.iloc[-1])) / abs(float(ref.iloc[-1]))         # a formula's price can be under zero
 
 
-def window(c: pd.Series, ytd: bool = False, **ago) -> float | None:
+def window(c: pd.Series, ytd: bool = False, points: bool = False, **ago) -> float | None:
     """since(), counted back from the last bar: days=7, months=1, or the year so far."""
     t = c.index[-1]
-    return since(c, pd.Timestamp(year=t.year, month=1, day=1, tz=c.index.tz) - pd.Timedelta(seconds=1) if ytd else t - pd.DateOffset(**ago))
+    return since(c, pd.Timestamp(year=t.year, month=1, day=1, tz=c.index.tz) - pd.Timedelta(seconds=1) if ytd else t - pd.DateOffset(**ago), points)
 
 
 def at_price(r: dict, last: float | None) -> dict:
     """A row's returns and its place in the range at the price shown beside them. The bars are read every few minutes and the
     quote is newer: with the market open, 1D came from one price and 1W, 1M and YTD from another."""
     c = r.get("close")
-    if not c or not last or last == c or abs(last / c - 1) > 0.25:
+    if not c or not last or last == c or min(c, last) <= 0 or abs(last / c - 1) > 0.25:
         return r
     out = dict(r, **{k: ((1 + r[k] / 100) * last / c - 1) * 100 for k in ("w1", "m1", "ytd") if r.get(k) is not None})
     lo, hi = min(r["lo"], last), max(r["hi"], last)

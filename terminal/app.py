@@ -48,7 +48,7 @@ import boot
 
 for attempt in boot.attempts():
     with attempt:
-        from engine import data as D, anumaan as P, kite as KT  # noqa: E402
+        from engine import data as D, anumaan as P, formula as F, kite as KT  # noqa: E402
         from engine.palette import palette  # noqa: E402
         from ui import auth, chart as C, components as K, desk as DK, inputs as I, live as LV, panels as PN, say, theme, usage  # noqa: E402
         from engine import board as BD, store as SX  # noqa: E402
@@ -198,7 +198,7 @@ def _configure_store() -> SX.Store:
 STORE = _configure_store()
 
 # ── Kite: live prices where the terminal runs beside a signed-in Kite CLI (engine/kite.py) ──
-KITE = KT.on(wait=6.0)                  # looked at beside the page; only the server's first look is waited for
+KITE = KT.on(wait=6.0)                  # looked at beside the page; only the server's first answer is waited for
 if ss.setdefault("kite_was", KITE) != KITE:
     ss.kite_was, ss.kite_moved = KITE, True      # signed in or out since this page was last drawn: its prices are asked for again below
 
@@ -232,6 +232,11 @@ def load_bars(ticker: str, tfk: str):
     tf_ = D.TIMEFRAMES[tfk]
     if (got := D.from_kite(ticker, tfk)) is not None:
         df, meta = got
+    elif F.is_(ticker):                           # a symbol of it is Yahoo's: each one's bars, asked for together, then worked out
+        base = "D" if tf_.yf in ("1d", "1wk", "1mo") else D.FORMULA_FROM_YAHOO[tfk]
+        for t in F.legs(ticker)[1:]:
+            ahead_of(load_bars, t, base)
+        df, meta = D.formula(ticker, tfk, load_bars)
     elif tf_.yf in ("1d", "1wk", "1mo"):          # D, and W and M rolled up from it, as D.fetch does
         d_, meta = load_daily(ticker)
         df = d_ if tf_.yf == "1d" else D._rollup(d_, tf_.yf)
@@ -239,7 +244,7 @@ def load_bars(ticker: str, tfk: str):
         df, meta = D.fetch(ticker, tf_)
     keep = {k: meta.get(k) for k in ("priceHint", "exchangeName", "fullExchangeName", "longName", "shortName", "currency",
                                      "exchangeTimezoneName", "instrumentType", "builtFrom", "patched", "misprints", "filled", "regularMarketTime",
-                                     "currentTradingPeriod", "kept", "barsFrom", "source", "tick")}
+                                     "currentTradingPeriod", "kept", "barsFrom", "source", "tick", "formula")}
     keep["fetchedAt"] = pd.Timestamp.now(tz="UTC")
     if ticker in D.nse_funds():
         keep["instrumentType"] = "ETF"
@@ -254,11 +259,24 @@ def load_year(ticker: str) -> pd.DataFrame:
     return got[0] if got is not None else load_bars(ticker, "D")[0]
 
 
+def ahead_of(fn, *a) -> None:
+    """fn(*a), a cached request, begun beside this one; whoever asks for it next finds it, or waits for the same answer."""
+    from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
+    add_script_run_ctx(threading.Thread(target=_quietly, args=(fn, *a), daemon=True), get_script_run_ctx()).start()
+
+
 def patiently(fn, *a):
     """fn(*a), a cached request that can take seconds, waited for beside the page: a viewer who asks for another chart meanwhile is
     not kept until this one's answer has come. It arrives in the cache all the same."""
     from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
-    t = threading.Thread(target=_quietly, args=(fn, *a), daemon=True)
+    got: dict = {}
+
+    def ask() -> None:
+        try:
+            got["is"] = fn(*a)
+        except BaseException as e:  # noqa: BLE001 - raised below, on the page: asked again there, a time-out was waited for twice
+            got["not"] = e
+    t = threading.Thread(target=ask, daemon=True)
     add_script_run_ctx(t, get_script_run_ctx()).start()
     t.join(0.05)
     while t.is_alive():
@@ -266,7 +284,9 @@ def patiently(fn, *a):
             run.stop("another chart was asked for")
             st.rerun()
         t.join(0.05)
-    return fn(*a)
+    if "not" in got:
+        raise got["not"]
+    return got["is"]
 
 
 def moved_on() -> bool:
@@ -327,7 +347,11 @@ def typed(text: str) -> str | None:
 
 def _exact(text: str) -> str:
     """The same for a form's field: the symbol found, or what was typed when nothing was."""
-    return typed(text) or D.clean_symbol(text)
+    try:
+        return typed(text) or D.clean_symbol(text)
+    except F.FormulaError as e:
+        K.box(f"That formula cannot be read: {e}.")
+        return ""
 
 
 # Statistics and statements change slowly and cost Yahoo two or three seconds a symbol (when it answers at all), so a
@@ -519,7 +543,7 @@ def known_as(tk: str) -> tuple[str, str]:
 def board_row(ticker: str, inputs: tuple, refresh_n: int) -> dict:
     # Kite answers three requests a second and a daily history takes five: a list of fifty would be a minute and a half. The history is
     # Yahoo's and the store's, as without Kite, and the price it is read at is the quote's, which is Kite's.
-    df = load_bars(ticker, "D")[0] if KT.only(ticker) else yahoo_daily(ticker)[0].iloc[-P.CALC_BARS:]
+    df = load_bars(ticker, "D")[0] if KT.only(ticker) or F.is_(ticker) else yahoo_daily(ticker)[0].iloc[-P.CALC_BARS:]
     return BD.row(df, P.Inputs(**dict(inputs)))
 
 
@@ -640,7 +664,7 @@ def _open(symbol: str) -> None:
 
 @dialog("Symbol search", width="large")
 def search_dialog():
-    q = st.text_input("Search", key="srch_q", placeholder="Name or ticker: reliance, tcs, apple, gold, bitcoin",
+    q = st.text_input("Search", key="srch_q", placeholder="Name, ticker or formula: reliance, apple, GOLD / SILVER",
                       label_visibility="collapsed", help="Part of a name, or a ticker.")
     kind = st.segmented_control("Kind", SEARCH_KINDS, key="srch_kind", label_visibility="collapsed",
                                 on_change=theme.one_stays("srch_kind", "All"))
@@ -697,7 +721,9 @@ def compare_dialog():
                     v = w
         if v and v.strip():
             sym = _exact(v)
-            if D.resolve(sym)[1] == D.resolve(ss.symbol)[1]:
+            if not sym:
+                pass                       # said already
+            elif D.resolve(sym)[1] == D.resolve(ss.symbol)[1]:
                 K.box("That is the chart itself.")
             elif D.resolve(sym)[1] in [D.resolve(x)[1] for x in ss.compare]:
                 K.box(f"{sym} is already on the chart.")
@@ -1025,7 +1051,11 @@ def _restore(got: dict) -> None:
 
 def _find(text: str) -> bool:
     """Open what was typed, whatever it is; True if the page has something new to say."""
-    sym = typed(text) if D.clean_symbol(text) else None
+    try:
+        sym = typed(text) if D.clean_symbol(text) else None
+    except F.FormulaError as e:
+        notify(f"“{_plain(D.clean_symbol(text))}” cannot be read: {e}.", "error")
+        return True
     if sym:
         ss.symbol = sym
     elif D.clean_symbol(text):
@@ -1091,8 +1121,11 @@ def _on_bridge(msg: dict) -> None:
         elif c.get("cmd") == "refresh":              # the chart asks, while its market is open and nobody is at work on it
             tk_ = D.resolve(ss.symbol)[1]
             load_bars.clear(tk_, ss.tf)
-            load_daily.clear(tk_)
-            yahoo_daily.clear(tk_)
+            for t_ in F.legs(tk_) if F.is_(tk_) else (tk_,):
+                for k_ in (D.FORMULA_FROM_YAHOO.get(ss.tf, "D"), "D") if F.is_(tk_) else ():
+                    load_bars.clear(t_, k_)
+                load_daily.clear(t_)
+                yahoo_daily.clear(t_)
             again = True
         elif c.get("cmd") == "source":               # Kite was lost: drawn again on Yahoo's prices
             again = again or KT.on() != KITE
@@ -1215,7 +1248,10 @@ def _ask_past(tks: list[str]) -> None:
     def go() -> None:
         for t in due:
             try:
-                kept[t] = (now, D.fetch(t, D.TIMEFRAMES["5m"])[0])
+                b_ = D.fetch(t, D.TIMEFRAMES["5m"])[0]
+                if F.is_(t):               # its highs and lows are worked out, not traded: only what it opened and closed at rings a bell
+                    b_ = b_.assign(high=b_[["open", "close"]].max(axis=1), low=b_[["open", "close"]].min(axis=1))
+                kept[t] = (now, b_)
             except Exception:  # noqa: BLE001 - the last price is still checked each minute
                 pass
     if due:
@@ -1315,19 +1351,19 @@ def alerts_dialog():
     al_key, al_dec = f"al_px_{tk_}", D.decimals_of(tk_, q_[0] if q_ else None)
     if al_key not in ss:                 # set here and not as value=: Streamlit warns on the page when a button below sets it too
         ss[al_key] = round(float(q_[0]), al_dec) if q_ else 0.0
-    px = c3.number_input("Price", key=al_key, format=f"%.{al_dec}f", step=float((KT.instrument(tk_) or {}).get("tick") or 1) if KT.only(tk_) else 10.0 ** -al_dec if al_dec > 2 else 0.05 if tk_.endswith((".NS", ".BO")) else 0.01,
+    px = c3.number_input("Price", key=al_key, format=f"%.{al_dec}f", step=10.0 ** -al_dec if F.is_(tk_) else float((KT.instrument(tk_) or {}).get("tick") or 1) if KT.only(tk_) else 10.0 ** -al_dec if al_dec > 2 else 0.05 if tk_.endswith((".NS", ".BO")) else 0.01,
                          help="The alert fires when the price reaches this, from the side it is on now. The buttons below set it that far from the last price.")
     if q_:
         def _nudge(pct: float, k: str = al_key, last: float = float(q_[0]), dec: int = al_dec) -> None:
-            ss[k] = round(last * (1 + pct / 100), dec)
+            ss[k] = round(last + abs(last) * pct / 100, dec)
         with st.container(horizontal=True, gap="small", key="al_quick"):
             for v in (-5, -2, -1, 1, 2, 5):
                 st.button(f"{'+' if v > 0 else '−'}{abs(v)}%", key=f"al_q_{v}", on_click=_nudge, args=(v,), width="content")
     note = st.text_input("Note", key="al_note", placeholder="optional: why this level", help="Shown with the alert when it fires.")
     # which way it has to cross follows from where the price is: asked for as a choice, "above" the last price fired at once
-    op = _side(tk_, px) if tk_ and px > 0 else None
+    op = _side(tk_, px) if tk_ and (px > 0 or F.is_(tk_)) else None
     if q_:
-        K.box(f"{sym.strip()} was last at {apx(q_[0], tk_)}. " + (f"The alert fires when it crosses {op} {apx(px, tk_)}, {abs(px / q_[0] - 1):.2%} away."
+        K.box(f"{sym.strip()} was last at {apx(q_[0], tk_)}. " + (f"The alert fires when it crosses {op} {apx(px, tk_)}, {abs(px - q_[0]) / (abs(q_[0]) or 1):.2%} away."
                                                                 if op else "Set a price above or below that."))
     if st.button("Add alert", type="primary", disabled=not op):
         add_alert(sym.strip(), tk_, px, op, note)
@@ -1550,7 +1586,11 @@ if all(avail.get(k) for k in INTERVALS) and not load_quotes(("^NSEI", "^GSPC", "
     load_avail.clear(ticker)
     avail = {k: "" for k in INTERVALS}
 if all(avail.values()):
-    other = typed(ss.symbol)             # a link or a saved layout can hold a plain name: RELIANCE is NSE:RELIANCE
+    try:
+        other = typed(ss.symbol)
+    except F.FormulaError:
+        other = None
+    # a link or a saved layout can hold a plain name: RELIANCE is NSE:RELIANCE
     if other and D.resolve(other)[1] != ticker:
         run.stop(f"{ss.symbol} opens as {other}")
         ss.symbol = other
@@ -1559,7 +1599,7 @@ if all(avail.values()):
         ss.last_good = "NIFTY"
     if ss.last_good and D.resolve(ss.last_good)[1] != ticker:
         known = ss.symbol.strip().upper().split(":")[-1] in D.UNAVAILABLE or KT.only(ticker)
-        notify(f"{ss.symbol}: {D.hint(ss.symbol)}" if known else f"No data for {ss.symbol} on Yahoo. {D.hint(ss.symbol)}", "error")
+        notify(D.hint(ss.symbol) if F.is_(ticker) else f"{ss.symbol}: {D.hint(ss.symbol)}" if known else f"No data for {ss.symbol} on Yahoo. {D.hint(ss.symbol)}", "error")
         run.stop(f"no data for {ss.symbol} on Yahoo; back to {ss.last_good}")
         ss.symbol = ss.last_good
         st.rerun()
@@ -1571,6 +1611,8 @@ ss.avail = avail
 # leaves the control with nothing selected, and a fallback to D shows on the control at once.
 ss.tf_seg, ss.pane_seg, ss.ap_seg = ss.tf, ss.inputs["pane"], ss.appearance
 ss.vol_seg = ["Volume"] if ss.volume else []
+
+FORMULA_ = F.is_(ticker)
 
 # ── toolbar ────────────────────────────────────────────────────────────────
 def _set_symbol():
@@ -1615,7 +1657,7 @@ with st.container(key="toolbar"):
     with tcols[0]:
         # the symbol field and its search, one joined control: type a ticker and press Enter, or search by name
         with st.container(horizontal=True, gap="small", key="tb_symbol", vertical_alignment="center"):
-            st.text_input("Symbol", key="sym_in", placeholder=f"{ss.symbol}", label_visibility="collapsed", on_change=_set_symbol,
+            st.text_input("Symbol", key="sym_in", placeholder=name if FORMULA_ else ss.symbol, label_visibility="collapsed", on_change=_set_symbol,
                           help="Type a symbol and press Enter.")
             if st.button("", icon=":material/search:", key="tb_search", help="Symbol search: any stock, fund, index, future, currency or "
                          "coin on Yahoo, by name or ticker. Or press / or start typing, anywhere on the page."):
@@ -1679,6 +1721,7 @@ except Exception as exc:  # network, or Yahoo refusing the request
     err_said = say.trouble(exc)
 
 SRC = "Kite" if meta.get("source") == "Kite" else "Yahoo"      # whose they are: Yahoo's where Kite failed
+FORMULA = meta.get("formula")
 if df is None or len(df) < 30:
     n_got = 0 if df is None else len(df)
     if not err and not n_got and not load_quotes(("^NSEI", "^GSPC", "BTC-USD")):     # an empty answer to everything is no answer
@@ -1686,7 +1729,8 @@ if df is None or len(df) < 30:
         err_said = "Yahoo answers nothing just now, for any symbol. Try again in a few minutes."
     if ss.tf != "D" and not err:
         # Too few bars on this interval (a short intraday history): fall back to the daily chart, and say so.
-        notify(f"{SRC} has {say.count(n_got, say.IV[ss.tf] + ' bar')} for {name}; the script needs 30. Showing daily bars.", "warn")
+        notify((f"The symbols in {name} share {say.count(n_got, say.IV[ss.tf] + ' bar')}; the script needs 30. Showing daily bars." if F.is_(ticker) else
+                f"{SRC} has {say.count(n_got, say.IV[ss.tf] + ' bar')} for {name}; the script needs 30. Showing daily bars."), "warn")
         run.stop(f"{n_got} bars on {ss.tf}, the script needs 30; showing D")
         ss.tf = "D"
         st.rerun()
@@ -1757,7 +1801,7 @@ def kite_of(tk: str, tfk: str, m_: dict, cmp_: list) -> dict | None:
         return None
     r = m_["currentTradingPeriod"]["regular"]
     at = lambda t: t.hour * 3600 + t.minute * 60      # noqa: E731
-    return dict(a=at(r["start"]), z=at(r["end"]), read=LV.LINE.remember(dict(t=tk, tf=tfk, inputs=ss.inputs, dark=dark, app=dark_app, vol=ss.volume, cmp=[c["t"] for c in cmp_])))
+    return dict(a=at(r["start"]), z=at(r["end"]), read=LV.LINE.remember(dict(t=tk, tf=tfk, inputs=ss.inputs, dark=dark, app=dark_app, vol=ss.volume and not F.is_(tk), cmp=[c["t"] for c in cmp_])))
 
 
 def engine_failed(stage: str, exc: Exception) -> None:
@@ -1831,7 +1875,7 @@ if inp.vp and inp.vp_intrabar and not no_intraday:
         ib_failed = True
         usage.event("source", "failed", f"intrabars {ticker} {ss.tf}", once=True, why=f"{type(exc).__name__}: {exc}", instead="the bars' own ranges")
 try:
-    vp, rows, payload = build_drawing(bars_id, tuple(sorted(ss.inputs.items())), dark, dark_app, ss.volume, ib_info.get("bars_with_intrabars", 0),
+    vp, rows, payload = build_drawing(bars_id, tuple(sorted(ss.inputs.items())), dark, dark_app, ss.volume and not F.is_(ticker), ib_info.get("bars_with_intrabars", 0),
                                       df, e, meta, ib, mintick, decimals)
 except Exception as exc:
     engine_failed("draw its profile and table", exc)
@@ -1844,7 +1888,7 @@ intraday = tfo.sec < 86400
 if intraday:
     # The header's change is against the previous session's close on every interval, not against the bar before.
     qd = load_quotes((ticker,)).get(ticker)
-    if qd and qd[0] - qd[1] > 0:
+    if qd and (qd[0] - qd[1] > 0 or F.is_(ticker) and qd[0] != qd[1]):
         prev = qd[0] - qd[1]
 ex_name = meta.get("fullExchangeName") or meta.get("exchangeName") or exchange
 tz = meta.get("exchangeTimezoneName") or "UTC"
@@ -1872,7 +1916,7 @@ def day_facts(price: float | None = None) -> list[tuple[str, str]]:
         return []
     yr, day = d[d.index > d.index[-1] - pd.DateOffset(years=1)], d.iloc[-1]
     near = [price] if price and abs(price / float(day.close) - 1) < 0.25 else []
-    rng = lambda lo, hi: f"{min([lo, *near]):,.{decimals}f} – {max([hi, *near]):,.{decimals}f}"      # noqa: E731
+    rng = lambda lo, hi: f"{min([lo, *near]):,.{decimals}f} – {max([hi, *near]):,.{decimals}f}".replace("-", "−")      # noqa: E731
     vol = float(day.volume) if day.volume == day.volume else 0.0
     return [("Day range", rng(float(day.low), float(day.high))), ("52-week range", rng(float(yr.low.min()), float(yr.high.max())))] + (
         [("Volume", PN._big(vol))] if vol > 0 else [])
@@ -1881,7 +1925,7 @@ def day_facts(price: float | None = None) -> list[tuple[str, str]]:
 @st.fragment(run_every=60)
 def header() -> None:
   """The command bar, on its own clock, with the watchlist's price (the market's own, whatever the last bar here closed at): the price and the market's state keep themselves current."""
-  if KT.on(wait=3.0) != KITE:            # signed in or out meanwhile: the page is drawn again on the other prices
+  if KT.on(wait=0.0 if KITE else 3.0, again=True) != KITE:            # signed in or out meanwhile: the page is drawn again on the other prices
     st.rerun(scope="app")
   now, hq = pd.Timestamp.now(tz=tz), load_quotes((ticker,)).get(ticker)
   try:
@@ -1895,7 +1939,7 @@ def header() -> None:
   as_of_txt = "" if seen is None else seen.strftime("%d %b %H:%M %Z") if seen.date() != now.date() else seen.strftime("%H:%M %Z")
   K.command_bar(
     name=name, description=meta.get("longName") or meta.get("shortName") or description, price=hq[0] if hq else last,
-    change_pct=hq[2] if hq else (last / prev - 1) * 100, decimals=decimals,
+    change_pct=hq[2] if hq else (last - prev) / (abs(prev) or 1) * 100, decimals=decimals,
     meta=[("Exchange", ex_name or "—"), *day_facts(hq[0] if hq else None), ("Currency", meta.get("currency") or ""), ("As of", as_of_txt)],
     status=market, ticker=ticker,
   )
@@ -1939,8 +1983,17 @@ if KT.LINK.state in ("signed out", "down") and (KT.only(ticker) or ticker.endswi
     notices.append(("info", f"Kite CLI is on this computer but not signed in, so {as_is}. In a command window run: kite auth login. "
                             "The page changes to live prices by itself within a minute or two." if KT.LINK.state == "signed out" else
                     f"Kite does not answer just now ({KT.LINK.why[:140]}), so {as_is}. The terminal keeps trying."))
+if FORMULA:
+    if FORMULA["mixed"]:
+        notices.append(("warn", f"This formula adds prices in different money ({' and '.join(FORMULA['of']) or 'mixed units'}) as they stand. Multiply one by the rate to bring them together: "
+                                "GOLD * USDINR is COMEX gold in rupees."))
+    if FORMULA["apart"]:
+        notices.append(("info", "Its symbols stop trading at different times. " + ("The chart has the hours they share." if intraday else
+                                "Each daily bar puts their own closes together, though they were hours apart.")))
+    if e["zero"]:
+        notices.append(("info", PN.NO_PERCENT.format(name)))
 sig_last = e["series"]["sig"][-1]
-if sig_last != sig_last:
+if sig_last != sig_last and not e["zero"]:
     n_day = len(load_bars(ticker, "D")[0]) if ss.tf in ("W", "M") else 0
     notices.append(("warn", f"Too few bars for Anumaan: its risk forecast needs {P.WARM + 1} and this {say.IV[ss.tf]} chart has {len(df)}, so there is "
                             "no cone, stop or exposure yet." + (f" The daily chart has enough: {n_day:,}." if n_day > P.WARM else "")))
@@ -1951,9 +2004,9 @@ if is_open:
     if (intraday and lag > allowed) or (not intraday and df.index[-1].tz_convert(tz).date() < now.date() and ss.tf == "D"):
         notices.append(("warn", f"The market is open but {SRC}'s last {say.IV[ss.tf]} bar is from "
                                 f"{df.index[-1].tz_convert(tz):%d %b %H:%M %Z}: the feed is behind. Refresh in a few minutes."))
-if ss.volume and not (df["volume"].fillna(0) > 0).any():
+if ss.volume and not FORMULA and not (df["volume"].fillna(0) > 0).any():
     notices.append(("info", f"{SRC} reports no volume for {name}, so the volume histogram is empty."))
-if inp.vp and inp.vp_intrabar and no_intraday:
+if inp.vp and inp.vp_intrabar and no_intraday and not FORMULA:
     notices.append(("info", f"Yahoo has no intraday bars for {name}: the volume profile spreads each bar's volume evenly over its range."))
 if ib_failed:
     notices.append(("warn", f"{SRC}'s intraday bars could not be loaded: the volume profile spreads each bar's volume evenly over its range."))
@@ -1979,6 +2032,12 @@ def compared(syms: list, own: str, index, tfk: str) -> tuple[list, dict]:
             cdf, _ = load_bars(ctk, tfk)
         except Exception:  # noqa: BLE001 - said on the chart's own page, not a failed chart
             cdf = None
+        if F.is_(own) and not float(load_bars(own, tfk)[0].close.min()) > 0:
+            why[sym] = "this chart goes below zero, and the lines are compared in percent"
+            continue
+        if F.is_(ctk) and cdf is not None and len(cdf) and not float(cdf.close.min()) > 0:
+            why[sym] = "it goes below zero, and the lines are compared in percent"
+            continue
         closes = D.align_close(index, cdf, D.TIMEFRAMES[tfk].sec < 86400) if cdf is not None and len(cdf) else []
         if sum(c is not None for c in closes) < 2:
             why[sym] = f"no {say.bars(tfk)} at {'Kite' if KT.only(ctk) else 'Yahoo'}"
@@ -2031,7 +2090,7 @@ def other_chart(i: int, h: int) -> None:
                 pass
         pmt = D.mintick_of(pmeta, pdf)
         pdec = D.decimals_of(ptk, float(pdf.close.iloc[-1]))
-        pl = build_drawing(pid, pkey, dark, dark_app, ss.volume, pinfo.get("bars_with_intrabars", 0), pdf, build_engine(pid, pkey, pdf), pmeta, pib, pmt, pdec)[2]
+        pl = build_drawing(pid, pkey, dark, dark_app, ss.volume and not F.is_(ptk), pinfo.get("bars_with_intrabars", 0), pdf, build_engine(pid, pkey, pdf), pmeta, pib, pmt, pdec)[2]
         cmp_ = compared(ss.panes[i].get("c") or [], ptk, pdf.index, tfk)[0]
     except Exception as exc:  # noqa: BLE001 - this chart says why; the others draw
         usage.event("run", "failed", f"{ptk} {tfk}", once=True, why=f"{type(exc).__name__}: {exc}")
@@ -2131,12 +2190,12 @@ with rail:
     if _change:
         wear(_to)
     unquoted = sum(tk not in load_quotes(tickers) for tk in tickers)
-    with K.panel("details", "Symbol", context=ticker):
+    with K.panel("details", "Symbol", context=ticker if not FORMULA else ""):
         # the command bar's facts, where a tablet or a phone has no room for them there (terminal.css hides the box on a desktop)
         kind = (meta.get("instrumentType") or "").replace("_", " ").title()
         K.kv_list([("Exchange", " · ".join(x for x in (ex_name, kind) if x) or "—"), *day_facts(),
                    ("Currency", meta.get("currency") or "—"), ("As of", as_of_txt or "—"),
-                   ("Prices", ("Zerodha Kite, live" if KITE else "Zerodha Kite, at its last trade") if SRC == "Kite" else "Yahoo Finance, delayed")])
+                   ("Prices", ("Zerodha Kite, live" if KITE else "Zerodha Kite, at its last trade") if SRC == "Kite" else "Zerodha Kite and Yahoo Finance, delayed" if FORMULA and "Kite" in FORMULA["froms"] else "Yahoo Finance, delayed")])
 
 # ── bottom panel ───────────────────────────────────────────────────────────
 # Two desks, the security's first. The security's: what it is, what the business earns and owes, how it moves, what is
@@ -2189,6 +2248,9 @@ def earnings() -> dict | None:
 _daily = {}
 
 
+WATCH_NAMES = {w[1]: w[0] for w in D.watchlist()}
+
+
 def daily_bars():
     """This symbol's daily bars, whatever the chart's interval: performance and risk are read on daily closes."""
     if "d" not in _daily:
@@ -2203,9 +2265,12 @@ def _kept_note(what: str, when: str | None) -> None:
 
 def _overview():
     fund, fund_state, kept = statistics()
+    if FORMULA:
+        q_ = load_quotes((ticker, *F.legs(ticker)))
+        PN.parts(D.formula_parts(ticker, q_), q_.get(ticker), decimals, lambda t: D.name_of(t)[0] if t not in WATCH_NAMES else WATCH_NAMES[t], lambda t: D.decimals_of(t, q_[t][0]))
     _kept_note("the key statistics", kept)
     PN.reading(e, df, name, decimals, tf=ss.tf, sec=tfo.sec)
-    PN.overview(daily_bars(), df, fund, fund_state, decimals, meta.get("currency") or "", intraday, ss.tf)
+    PN.overview(daily_bars(), df, fund, fund_state, decimals, meta.get("currency") or "", intraday, ss.tf, points=e["zero"])
 
 
 def _financials():
@@ -2269,6 +2334,8 @@ def _stop_alert(px, op) -> None:
 
 
 def _plan():
+    if FORMULA:
+        K.box(f"One unit here is the whole formula, {name}. No exchange lists it: it is one order for each of its symbols, in their own lots.")
     PN.plan(e, vp, df, decimals, meta.get("currency") or "", intraday, tok, ticker=ticker, kind=kind_q, tf=ss.tf, earnings=next_earnings(),
             equities=ss.equities, on_equity=lambda cur, v: ss.update(equities={**ss.equities, cur: v}),
             on_alert=_stop_alert)
@@ -2298,6 +2365,12 @@ def desk_tab(label: str) -> None:
         st.button(f"Show {label}", key=f"opentab_{label}", on_click=_open_tab, args=(label,))
         return
     try:
+        if label in ("Forecast", "Plan", "Audit", "Signals") and e["zero"]:
+            K.box(PN.NO_PERCENT.format(name))
+            return
+        if label == "Risk" and FORMULA and (e["zero"] or not float(daily_bars().close.min()) > 0):
+            K.box(f"{name} is a difference that stays near zero or goes below it. Volatility, drawdown and beta are measured on moves in percent, which say nothing of such a price.")
+            return
         DRAW[label]()
     except Exception as exc:
         usage.broken(label, exc)
@@ -2315,10 +2388,11 @@ for label, tab in zip(TABS, tabs):
     with tab:
         desk_tab(label)
 
+made = (f" · a formula's bars are made of its symbols' {'daily' if not intraday else (D.FORMULA_FROM if SRC == 'Kite' else D.FORMULA_FROM_YAHOO)[ss.tf]} bars, and it has no volume") if FORMULA else ""
 refill = (f" · {SRC} has no intraday volume for {name} on {say.count(ib_info['volume_refilled'], 'bar')}: there the profile shares each bar's own "
           "volume over its range") if ib_info.get("volume_refilled") else ""
 st.markdown(
-    '<div class="t-foot">Anumaan · anumaan.pine ported to Python bar for bar · data: ' + (f"Zerodha Kite, {'live' if KITE else 'at its last trade'}; company figures and news from Yahoo Finance" if SRC == "Kite" else "Yahoo Finance (delayed)") + refill + ' · charts by '
+    '<div class="t-foot">Anumaan · anumaan.pine ported to Python bar for bar · data: ' + (f"Zerodha Kite, {'live' if KITE else 'at its last trade'}; company figures and news from Yahoo Finance" if SRC == "Kite" else "Zerodha Kite and Yahoo Finance (delayed)" if FORMULA and "Kite" in FORMULA["froms"] else "Yahoo Finance (delayed)") + made + refill + ' · charts by '
     '<a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a>, Apache-2.0</div>',
     unsafe_allow_html=True)
 app_footer()
@@ -2328,7 +2402,7 @@ s_, t_ = e["series"], e["n"] - 1
 warm = s_["sig"][t_] != s_["sig"][t_]
 run.finish({
     "Symbol": f"{name} · {ex_name or exchange or '—'} · {ss.tf}",
-    "Last": f"{last:,.{decimals}f} ({(last / prev - 1) * 100:+.2f}%)",
+    "Last": f"{last:,.{decimals}f} ({(last - prev) / (abs(prev) or 1) * 100:+.2f}%)",
     "Bars": f"{len(df):,} of {P.CALC_BARS:,} · last {df.index[-1]:%d %b %Y}",
     "History": {"full": "Yahoo, in full", "tail": "the store, and Yahoo for the sessions since",
                 "kept": "the store only (Yahoo refused)", "kite": "Kite, in full"}.get(meta.get("barsFrom"), "Yahoo"),

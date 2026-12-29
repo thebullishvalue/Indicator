@@ -12,6 +12,22 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.31.0] — 2026-12-29
+Arithmetic of symbols, and a second look at 1.30.0.
+### Added
+- **A formula is a symbol**: `GOLDM + SILVERM - CRUDEOILM`, `GOLD / SILVER`, `NIFTY1! - NIFTY`, `GOLD * USDINR`, with `+ - * /`, brackets, numbers and up to ten symbols.
+  It opens as a chart on every interval and works in Compare, My list, the Board, alerts, layouts, links and replay. With Kite it is live.
+- Its bars are worked out from finer bars of each symbol, as TradingView does for spreads.
+- The search helps to write one: it offers symbols for the last place, and says what is wrong with one it cannot read.
+- The Overview shows what each symbol did to the formula since the previous close.
+- Prices below zero: a plain scale, signed changes, and no reading where percent has no meaning.
+### Fixed
+- **A second tab opened as the server started did not wait for Kite**, and an MCX chart in it fell back to NIFTY.
+- The check on Kite every five minutes could hold a click up for as long as it took, six seconds at most. It goes on beside the page.
+- Clicking a symbol the pointer rested on could wait behind that early request, 4.9 s at worst in a test with others asking; now 1.7 s.
+- A request that failed was made twice, so a time-out was waited for twice.
+- Drawings on a future (`GOLD1!`) were not kept in the workspace: its name was refused for the `!`.
+
 ## [Terminal 1.30.0] — 2026-12-29
 Speed: every click, with Kite and without it.
 ### Changed

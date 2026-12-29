@@ -37,6 +37,30 @@ The first chart of a visit loads under the family's progress card, four phases (
 each step named as it runs, and the page closes on the family footer: the year, Anumaan, @thebullishvalue, the version and the
 time in IST.
 
+## Arithmetic of symbols
+
+Type a sum, a difference, a product or a ratio wherever a symbol goes: the search (`/`), Compare, My list, the Chart layout, an alert, a link.
+
+| Type | It is |
+|---|---|
+| `GOLDM + SILVERM - CRUDEOILM` | Three MCX futures together (needs [Kite](#live-prices-from-kite)) |
+| `GOLD / SILVER` | The gold to silver ratio, on COMEX |
+| `NIFTY1! - NIFTY` | The basis (needs Kite) |
+| `GOLD * USDINR` | COMEX gold in rupees |
+| `(HDFCBANK + ICICIBANK) / BANKNIFTY` | Brackets, and numbers such as `2 * NIFTY`, up to ten symbols |
+
+While you type, the search offers symbols for the last place in the formula; picking one puts it there. A hyphen or a slash with a space beside it is always a
+sign. Without one it can be part of a name, and `BAJAJ-AUTO` stays a share.
+
+- **The bars** are worked out from finer bars of each symbol, 1-minute ones up to 5 minutes, as
+  [TradingView makes a spread's](https://www.tradingview.com/support/solutions/43000502298/). The high of a sum is not the sum of the highs.
+- **Live** where every symbol in it is: a trade in any of them moves the chart.
+- **No volume**: contracts of different things cannot be added.
+- **Overview** says what each symbol did to it today.
+- **Prices are added as they stand.** Rupees and dollars in one sum bring a notice, and so do markets that close at different hours.
+- **No reading** for a difference that goes below zero or is under a tenth of the prices in it, such as a basis: the script reads moves in percent, which mean
+  nothing there. The candles, indicators, drawings, replay, compare and alerts work.
+
 ## Live prices from Kite
 
 With a Zerodha account, the terminal can take its prices from Kite: every trade as it happens, and MCX, which Yahoo does not have. It uses Zerodha's

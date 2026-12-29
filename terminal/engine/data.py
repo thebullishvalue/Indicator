@@ -19,7 +19,7 @@ import pandas as pd
 
 from logger_config import console
 
-from . import kite as KT
+from . import formula as F, kite as KT
 from .profile import ltf_seconds, session_bars
 
 
@@ -185,6 +185,9 @@ def _future(ex: str, tk: str) -> str | None:
 
 def hint(symbol: str) -> str:
     """Why a symbol has no data, when it is one we know about, else how to type one."""
+    if (t := formula_in(clean_symbol(symbol))) is not None:
+        lost = next((x for x in F.symbols(t) if KT.only(resolve(x)[1]) and not KT.serves(resolve(x)[1])), None)
+        return f"There are no prices here for {lost}. {hint(lost)}" if lost else "One of its symbols has no prices, or they never trade at the same time."
     ex, _, s = symbol.strip().upper().rpartition(":")
     if s not in UNAVAILABLE and _future(ex, s):
         if KT.LINK.state == "on":
@@ -195,13 +198,13 @@ def hint(symbol: str) -> str:
     return UNAVAILABLE.get(s, "Try the company's name, or a Yahoo ticker (AAPL, GC=F).")
 
 
-SYMBOL_MAX = 40
+SYMBOL_MAX = 200         # a formula of ten symbols
 
 
 def clean_symbol(symbol) -> str:
-    """A symbol as typed, linked or stored, holding only what a ticker can (letters, digits, . : = ^ & % ! _ - + / and spaces):
+    """A symbol as typed, linked or stored, holding only what a ticker or a formula can (letters, digits, . : = ^ & % ! _ - + * / ( ) and spaces):
     a link or a shared workspace cannot put markup on the page through it. '' when nothing is left."""
-    return re.sub(r"\s+", " ", re.sub(r"[^\w.:=^&%!+/\- ]", "", str(symbol or ""))).strip()[:SYMBOL_MAX]
+    return re.sub(r"\s+", " ", re.sub(r"[^\w.:=^&%!+*/()\- ]", "", str(symbol or "").translate(F.SIGNS))).strip()[:SYMBOL_MAX]
 
 
 # TradingView's exchange prefixes and the ending Yahoo gives the same exchange (help.yahoo.com/kb/SLN2310.html; one share of
@@ -228,8 +231,12 @@ def _abroad(ex: str, tk: str) -> str:
 
 
 def resolve(symbol: str) -> tuple[str, str, str, str]:
-    """A typed symbol to (display, Yahoo ticker, exchange, description). Accepts watchlist names, 'NSE:XYZ' and Yahoo tickers."""
+    """A typed symbol to (display, Yahoo ticker, exchange, description). Accepts watchlist names, 'NSE:XYZ', Yahoo tickers and formulas."""
     s = clean_symbol(symbol)
+    if (t := formula_in(s)) is not None:
+        rows = {x: resolve(x) for x in F.symbols(t)}
+        tk = F.ticker(F.replace(t, lambda x: rows[x][1]))
+        return F.write(F.replace(F.tree(tk), _told_apart({r[1]: _short(r[1], r[0]) for r in rows.values()}).get), nice=True), tk, ", ".join(dict.fromkeys(r[2] for r in rows.values() if r[2])), formula_name(tk)
     for row in WATCHLIST:
         if s.upper() in (row[0], row[1].upper()):
             return row[:4]
@@ -245,9 +252,178 @@ def resolve(symbol: str) -> tuple[str, str, str, str]:
     return s.upper(), s.upper(), "", s.upper()
 
 
+def formula_in(s: str, loose: bool = False):
+    """The formula in a cleaned text, or None where it is one symbol or no formula at all."""
+    try:
+        t = F.parse(s, strict=F.is_(s), loose=loose) if re.search(r"[-+*/(]", s) else None
+    except F.FormulaError:
+        return None
+    return t if t and t[0] in "+-*/" else None
+
+
+def _told_apart(names: dict[str, str]) -> dict[str, str]:
+    """{ticker: name}, two of one name with their exchange before them: NSE:INFY and US:INFY."""
+    seen = list(names.values())
+    ex = lambda t: "NSE" if t.endswith(".NS") else "BSE" if t.endswith(".BO") else t.partition(":")[0] if ":" in t else "US"      # noqa: E731
+    return {t: f"{ex(t)}:{n}" if seen.count(n) > 1 else n for t, n in names.items()}
+
+
+def _short(ticker: str, shown: str) -> str:
+    return ticker[:-3] if ticker.endswith((".NS", ".BO")) else shown
+
+
+def formula_name(ticker: str) -> str:
+    """A formula in words: Gold Mini + Silver Mini − Crude Oil Mini."""
+    def nm(t: str) -> str:
+        if (w := next((w for w in WATCHLIST if w[1] == t), None)):
+            return w[3].split(" · ")[0].removesuffix(" Index")
+        if KT.only(t):
+            m = re.fullmatch(r"(.+?)([12])!", t.partition(":")[2])
+            return (KT.COMMODITY.get(m[1], m[1]) + (" future" if t[:3] != "MCX" else "") + (", next month" if m[2] == "2" else "")) if m else t.partition(":")[2]
+        return re.sub(r"\s+(Limited|Ltd\.?)$", "", name_of(t)[1])
+    return F.write(F.replace(F.tree(ticker), nm), nice=True)
+
+
+# Which finer bars a formula's are made of. TradingView makes a spread's from the 1-minute bars of its symbols and then puts them together
+# (tradingview.com/support/solutions/43000502298): a formula's high is not the sum of its symbols' highs, which seldom come together. Kite
+# keeps years of them, so many bars of an hour come from 15-minute ones, which two requests bring. Yahoo keeps a week of 1-minute bars.
+FORMULA_FROM = {"1m": "1m", "5m": "1m", "15m": "5m", "30m": "5m", "1h": "15m", "4h": "15m"}
+FORMULA_FROM_YAHOO = {"1m": "1m", "5m": "5m", "15m": "5m", "30m": "5m", "1h": "15m", "4h": "15m"}
+QUIET = pd.Timedelta(minutes=30)         # a symbol of Yahoo's without a bar for longer than this is not trading
+
+
+def _formula_of(ticker: str, tfk: str, got: dict, session: tuple | None = None) -> pd.DataFrame:
+    """The formula's bars at an interval, from its symbols' {ticker: bars}: their daily bars, or the finer ones named above."""
+    tree, legs = F.tree(ticker), F.legs(ticker)
+    tz = got[legs[0]].index.tz
+    day = tfk in ("D", "W", "M")
+    cols = ["open", "high", "low", "close"]
+    fr = {}
+    for t in legs:
+        d = got[t][cols]
+        d = d.set_axis((d.index.tz_localize(None).normalize() if day else d.index.tz_convert("UTC") if d.index.tz is not None else d.index.tz_localize("UTC")).as_unit("ns"))
+        fr[t] = d[~d.index.duplicated(keep="last")]
+    if day:
+        ix = functools.reduce(lambda a, b: a.intersection(b), (d.index for d in fr.values())).sort_values()
+        fr = {t: d.reindex(ix) for t, d in fr.items()}
+    else:
+        # A minute without a trade has no bar. The symbol's price then is its last one, as long as its market is open.
+        ix = functools.reduce(lambda a, b: a.union(b), (d.index for d in fr.values())).sort_values()
+        lo, hi = max(d.index[0] for d in fr.values()), min(d.index[-1] for d in fr.values()) if session is None else ix[-1]
+        ix = ix[(ix >= lo) & (ix <= hi)]
+        local = ix.tz_convert(tz).tz_localize(None)
+        dates = local.normalize()
+        sod = ((local - dates) // pd.Timedelta(seconds=1)).to_numpy()
+        for t, d in fr.items():
+            at = pd.Series(d.index, index=d.index).reindex(ix, method="ffill")
+            fresh = (at.dt.tz_convert(tz).dt.tz_localize(None).dt.normalize().to_numpy() == dates.to_numpy()) if session else (ix - pd.DatetimeIndex(at) <= QUIET)
+            c = d.close.reindex(ix, method="ffill").where(fresh)
+            fr[t] = pd.DataFrame({k: d[k].reindex(ix).fillna(c) for k in cols})
+    with np.errstate(divide="ignore", invalid="ignore"):
+        close = {t: d.close.to_numpy(float) for t, d in fr.items()}
+        of = np.abs(np.broadcast_to(F.value(tree, close), len(ix))) / F.gross(tree, close)
+    left = float(np.nanmedian(of[-5000:])) if np.isfinite(of[-5000:]).any() else 1.0
+    o, h, l, c = F.candle(tree, {t: [d[k].to_numpy(float) for k in cols] for t, d in fr.items()})
+    # a sum of prices to four places carries the machine's own dust in the twelfth
+    df = pd.DataFrame({k: np.round(np.broadcast_to(v, len(ix)).astype(float), 8) for k, v in zip(cols, (o, h, l, c))}, index=ix)
+    df["volume"] = 0.0
+    df.attrs["left"] = left                                 # how much of the prices it is made of is left (THIN, engine/anumaan.py)
+    keep = np.isfinite(df[cols].to_numpy()).all(axis=1)
+    if day:
+        df = df[keep]
+        df.index = df.index.tz_localize(tz, ambiguous=np.ones(len(df), bool), nonexistent="shift_forward")
+        df = df if tfk == "D" else _rollup(df, {"W": "1wk", "M": "1mo"}[tfk])
+        df.attrs["left"] = left
+        return df
+    sec = TIMEFRAMES[tfk].sec
+    if session:
+        a, z = session
+        keep &= (sod >= a) & (sod < z)
+    else:
+        first = pd.Series(sod[keep]).groupby(dates[keep]).first()
+        a = int(first.mode().iloc[0]) if len(first) else 0
+    if sec > 3600:
+        a = 0                                               # four-hour bars are counted from midnight, as everywhere else here
+    df, dates, sod = df[keep], dates[keep], sod[keep]
+    df.index = pd.DatetimeIndex(dates + pd.to_timedelta(a + (sod - a) // sec * sec, "s")).as_unit("ns")
+    g = df.groupby(level=0)
+    df = pd.DataFrame(dict(open=g.open.first(), high=g.high.max(), low=g.low.min(), close=g.close.last(), volume=g.volume.sum()))
+    df.index = df.index.tz_localize(tz, ambiguous=np.ones(len(df), bool), nonexistent="shift_forward")
+    df.attrs["left"] = left
+    return df
+
+
+def _unit_of(ticker: str, meta: dict):
+    if m := re.fullmatch(r"([A-Z]{3})?([A-Z]{3})=X", ticker):
+        return m[2], m[1] or "USD"
+    return meta.get("currency") or ""
+
+
+def _formula_meta(ticker: str, metas: dict) -> dict:
+    """What a page needs to know of a formula, in the shape of Yahoo's: open while all its symbols are."""
+    legs = F.legs(ticker)
+    ts = lambda v: None if v is None or pd.isna(v) else pd.Timestamp(v)      # noqa: E731
+    cur, mixed = F.unit(F.tree(ticker), {t: _unit_of(t, metas[t]) for t in legs})
+    tz = metas[legs[0]].get("exchangeTimezoneName") or "UTC"
+    reg = [r for t in legs if (r := (metas[t].get("currentTradingPeriod") or {}).get("regular") or {})]
+    try:
+        a, z = [ts(r["start"]) for r in reg], [ts(r["end"]) for r in reg]
+        period = {"regular": {"start": max(a), "end": min(z)}} if len(reg) == len(legs) else None
+        apart = max(z) - min(z) > pd.Timedelta(minutes=20) if period else False
+    except (KeyError, TypeError, ValueError):
+        period, apart = None, False
+    seen = [t for m in metas.values() if (t := ts(m.get("regularMarketTime"))) is not None]
+    where = ", ".join(dict.fromkeys(str(m.get("fullExchangeName") or m.get("exchangeName") or "") for m in metas.values()))
+    froms = {m.get("source") or "Yahoo" for m in metas.values()}
+    return dict(source="Kite" if froms == {"Kite"} else None, tick=10.0 ** -decimals_of(ticker, None) if F.linear(F.tree(ticker)) else None, exchangeName=where, fullExchangeName=where,
+                longName=formula_name(ticker), currency=cur, exchangeTimezoneName=tz, instrumentType="FORMULA",
+                regularMarketTime=max(seen) if seen else None, currentTradingPeriod=period, barsFrom="kite" if froms == {"Kite"} else "formula",
+                kept=max((m["kept"] for m in metas.values() if m.get("kept") is not None), default=None),
+                formula=dict(mixed=mixed, apart=apart, froms=sorted(froms), of=sorted({m.get("currency") or "" for m in metas.values()} - {""})))
+
+
+def formula_kite(ticker: str, tfk: str, fresh: float = 20.0, days: int | None = None, ahead: bool = False) -> tuple[pd.DataFrame, dict]:
+    """A formula's bars where every symbol in it is Kite's."""
+    legs = F.legs(ticker)
+    if tfk in ("D", "W", "M"):
+        got = dict(zip(legs, _side_by_side(lambda t: KT.bars(t, "D", fresh, days, ahead), legs)))
+        return _formula_of(ticker, tfk, {t: g[0] for t, g in got.items()}), _formula_meta(ticker, {t: g[1] for t, g in got.items()})
+    base, sec = FORMULA_FROM[tfk], TIMEFRAMES[tfk].sec
+    xs = {t: KT.instrument(t) for t in legs}
+    if None in xs.values():
+        raise LookupError(f"Kite does not list {next(t for t, x in xs.items() if x is None)}")
+    span = {t: min(400, days or KT.days_for(x, 5000, sec)) for t, x in xs.items()}
+    got = dict(zip(legs, _side_by_side(lambda t: KT.candles(xs[t], base, fresh, min(span.values()), ahead), legs)))
+    if short := [t for t, d in got.items() if not len(d)]:
+        raise LookupError(f"Kite has no {base} bars for {name_of(short[0])[0]}")
+    hrs = [KT.hours(x, pd.Timestamp.now(tz=KT.TZ)) for x in xs.values()]
+    at = lambda t: t.hour * 3600 + t.minute * 60      # noqa: E731
+    return (_formula_of(ticker, tfk, got, (max(at(a) for a, _ in hrs), min(at(z) for _, z in hrs))),
+            _formula_meta(ticker, {t: KT.facts(t, got[t]) for t in legs}))
+
+
+def formula(ticker: str, tfk: str, load) -> tuple[pd.DataFrame, dict]:
+    """A formula's bars where some of its symbols are Yahoo's. load(ticker, interval) -> (bars, meta), as `fetch` gives them."""
+    legs, base = F.legs(ticker), "D" if tfk in ("D", "W", "M") else FORMULA_FROM_YAHOO[tfk]
+    got = {t: load(t, base) for t in legs}
+    if short := [t for t, g in got.items() if g[0] is None or not len(g[0])]:
+        raise LookupError(f"there are no {base} bars for {name_of(short[0])[0]}")
+    return _formula_of(ticker, tfk, {t: g[0] for t, g in got.items()}), _formula_meta(ticker, {t: g[1] for t, g in got.items()})
+
+
+def _side_by_side(fn, items) -> list:
+    from concurrent.futures import ThreadPoolExecutor
+    if len(items) < 2:
+        return [fn(x) for x in items]
+    with ThreadPoolExecutor(min(6, len(items))) as ex:
+        return list(ex.map(fn, items))
+
+
 def from_kite(ticker: str, tfk: str, days: int | None = None) -> tuple[pd.DataFrame, dict] | None:
     """Kite's bars where Kite has the symbol and is connected; None sends the caller to Yahoo. A symbol no one else has raises."""
     if not KT.serves(ticker):
+        if F.is_(ticker) and not KT.held(ticker, tfk):       # a symbol of it is Yahoo's: each is asked for where it is (formula)
+            return None
         if KT.held(ticker, tfk) and KT.only(ticker):
             return KT.bars(ticker, tfk)
         if KT.only(ticker):
@@ -303,6 +479,8 @@ def fetch(ticker: str, tf: Timeframe) -> tuple[pd.DataFrame, dict]:
     up from them (Monday weeks, calendar months), as TradingView builds its own."""
     if (got := from_kite(ticker, tf.label)) is not None:
         return got
+    if F.is_(ticker):
+        return formula(ticker, tf.label, lambda t, k: fetch(t, TIMEFRAMES[k]))
     import yfinance as yf
     if tf.yf in ("1wk", "1mo"):
         d, meta = daily(ticker)
@@ -606,12 +784,42 @@ def _spark_quote(r: dict) -> tuple[float, float, float] | None:
     return float(last), float(last) - p, (float(last) / p - 1) * 100
 
 
+def formula_quote(ticker: str, of: dict) -> tuple[float, float, float] | None:
+    """(last, change, change %) of a formula from its symbols' own: its value now, against its value at their previous closes."""
+    if any(x not in of for x in F.legs(ticker)):
+        return None
+    now, was = (float(F.value(F.tree(ticker), {x: f(of[x]) for x in F.legs(ticker)})) for f in (lambda q: q[0], lambda q: q[0] - q[1]))
+    if not (math.isfinite(now) and math.isfinite(was)):
+        return None
+    now, was = round(now, 8), round(was, 8)
+    return now, now - was, (now - was) / abs(was) * 100 if was else 0.0
+
+
+def formula_parts(ticker: str, of: dict) -> list[dict]:
+    """What each symbol did to a formula since the previous close: [{t, last, change, pct, moves}]. moves is the formula's change had only
+    this symbol moved, so in a sum they add up to the whole change, and in a ratio nearly so."""
+    legs = F.legs(ticker)
+    if any(x not in of for x in legs):
+        return []
+    was = {x: of[x][0] - of[x][1] for x in legs}
+    v = lambda d: float(F.value(F.tree(ticker), d))      # noqa: E731
+    return [dict(t=x, last=of[x][0], change=of[x][1], pct=of[x][2], moves=v({**was, x: of[x][0]}) - v(was)) for x in legs]
+
+
 def quotes(tickers, chunk: int = 20) -> dict:
     """{ticker: (last, change, change %)} for many symbols in a few requests: Yahoo's spark endpoint answers 20 symbols
     at once in about a third of a second, where `quote()` takes one or two history requests a symbol. Symbols the batch
     cannot settle (no answer, a single bar) fall back to `quote()`."""
     from concurrent.futures import ThreadPoolExecutor
     asked = list(dict.fromkeys(tickers))
+    if sums := [t for t in asked if F.is_(t)]:
+        out = quotes([t for t in asked if not F.is_(t)] + [x for t in sums for x in F.legs(t)], chunk)
+        for t in sums:
+            if (q := formula_quote(t, out)) is not None:
+                out[t] = q
+                if at := [MARKET_TIME[x] for x in F.legs(t) if MARKET_TIME.get(x)]:
+                    MARKET_TIME[t] = max(at)
+        return {t: out[t] for t in asked if t in out}
     out: dict = KT.quotes(asked)
     MARKET_TIME.update({t: at for t in out if (at := KT.priced_at(t))})
     tickers = [t for t in asked if t not in out and not KT.only(t)]
@@ -667,6 +875,9 @@ def availability(ticker: str) -> dict[str, str]:
     """{interval: ""} where Yahoo has bars, {interval: reason} where it has none. All empty-handed: an unknown symbol."""
     if KT.serves(ticker):
         return {k: "" for k in TIMEFRAMES}
+    if F.is_(ticker):
+        got = _side_by_side(availability, F.legs(ticker))
+        return {k: next((g[k] for g in got if g[k]), "") for k in TIMEFRAMES}
     if KT.only(ticker):
         return {k: "" if KT.held(ticker, k) else "Kite is not connected" for k in TIMEFRAMES}
     import yfinance as yf
@@ -710,7 +921,7 @@ def ask_intrabars(ticker: str, tf: Timeframe, naked_age: int = 250):
     import time
     from concurrent.futures import ThreadPoolExecutor
     ltf = ltf_seconds(tf.sec)
-    if ltf is None:
+    if ltf is None or F.is_(ticker):                        # a formula has no volume to share out
         return None
     yf_int, period, _ = _LTF_YF[ltf]
     if _LO_POOL is None:
@@ -727,6 +938,12 @@ def warm(ticker: str, tfk: str, still, naked_age: int = 250) -> bool:
     """What a chart of `ticker` at `tfk` will ask Kite for, asked for already: its bars, the profile's and the year's daily ones.
     The pointer resting on a row is the sign. It gives way to every request somebody waits for, and stops when `still()` says the
     pointer has moved on. Only Kite is asked ahead: what is kept there is kept in this process alone."""
+    if F.is_(ticker) and KT.serves(ticker) and tfk in TIMEFRAMES:
+        for k in dict.fromkeys((tfk, "D")):
+            if not still():
+                return False
+            formula_kite(ticker, k, 60.0, YEAR if k != tfk else None, ahead=True)
+        return True
     x = KT.instrument(ticker) if KT.serves(ticker) else None
     if x is None or tfk not in TIMEFRAMES:
         return False
@@ -755,7 +972,7 @@ def fetch_intrabars(ticker: str, tf: Timeframe, chart: pd.DataFrame, inp_naked_a
     """
     ltf = ltf_seconds(tf.sec)
     info = dict(pine_ltf=_PINE_LTF_NAME.get(ltf) if ltf else None, yf_ltf=None, bars_with_intrabars=0)
-    if ltf is None or not len(chart):
+    if ltf is None or not len(chart) or F.is_(ticker):
         return {}, info
     yf_int, period, res = _LTF_YF[ltf]
     info["yf_ltf"] = yf_int + (f"→{res}" if res else "")
@@ -796,6 +1013,8 @@ def decimals_of(ticker: str, price: float | None) -> int:
     """How many decimals a price of this instrument is shown with, wherever it is shown. The watchlist's own instruments as it
     lists them; Indian shares in paise; else two from 10 up (from 1 up for a US share, quoted in cents) and four below, and for
     a price under 0.1 enough for four figures (Shiba Inu 0.000003220)."""
+    if F.is_(ticker) and F.linear(F.tree(ticker)):            # a sum has the decimals of its finest symbol; a ratio, those of its size (below)
+        return max([decimals_of(x, 1000.0) for x in F.legs(ticker)] + [0 if F.whole(F.tree(ticker)) else 2])
     for w in WATCHLIST:
         if w[1] == ticker:
             return w[5]
@@ -804,6 +1023,8 @@ def decimals_of(ticker: str, price: float | None) -> int:
     if (d := KT.decimals(ticker)) is not None:
         return d
     p = abs(price) if price and math.isfinite(price) else 0.0
+    if F.is_(ticker):
+        return 2 if p >= 1000 else 4 if p >= 0.1 or p == 0 else min(12, 4 - math.floor(math.log10(p)))
     if p >= (1 if ticker.replace("-", "").isalpha() and "-" not in ticker else 10):
         return 2
     return 4 if p >= 0.1 or p == 0 else min(12, 3 - math.floor(math.log10(p)))
@@ -811,6 +1032,10 @@ def decimals_of(ticker: str, price: float | None) -> int:
 
 def name_of(ticker: str) -> tuple[str, str]:
     """A Yahoo ticker as a reader knows it: (symbol, name). RELIANCE.NS is RELIANCE, Reliance Industries."""
+    if F.is_(ticker):
+        t = F.tree(ticker)
+        shown = _told_apart({x: next((w[0] for w in WATCHLIST if w[1] == x), "") or name_of(x)[0] for x in F.symbols(t)})
+        return F.write(F.replace(t, shown.get), nice=True), formula_name(ticker)
     if ticker.endswith((".NS", ".BO")):
         sym = ticker[:-3]
         return sym, nse_names().get(sym, (sym, 0))[0]
@@ -824,7 +1049,7 @@ def mintick_of(meta: dict, df: pd.DataFrame) -> float:
     from the next (Shiba Inu at 0.000003, hint 5) is not used."""
     if meta.get("tick"):                    # the contract's own, from Kite's list
         return float(meta["tick"])
-    px = float(np.nanmedian(df["close"].iloc[-250:])) if len(df) else 1.0
+    px = abs(float(np.nanmedian(df["close"].iloc[-250:]))) if len(df) else 1.0
     ph = meta.get("priceHint")
     if isinstance(ph, (int, float)) and ph >= 0 and 10.0 ** (-int(ph)) <= 0.02 * px:
         return 10.0 ** (-int(ph))
@@ -885,12 +1110,17 @@ def typed(text: str, quote_of=None, search_of=None) -> str | None:
 
     A watchlist name or anything already exact (NSE:TCS, GC=F, ^NSEI, RELIANCE.NS) is itself. Then, in order: a symbol
     NSE lists (RELIANCE is NSE:RELIANCE), a ticker Yahoo quotes (AAPL), a company whose name begins so on NSE, and the
-    first answer of Yahoo's search. NSE comes before the same letters abroad (INFY); NYSE:INFY still opens the other."""
+    first answer of Yahoo's search. NSE comes before the same letters abroad (INFY); NYSE:INFY still opens the other.
+    A formula (engine/formula.py) is each of its symbols found so. One that cannot be read raises FormulaError, which says why."""
     quote_of, search_of = quote_of or (lambda t: quotes((t,)).get(t)), search_of or search
     s = clean_symbol(text)
     up = s.upper()
     if not s:
         return None
+    if (t := formula_in(s)) is not None:
+        return _typed_formula(t, quote_of, search_of)
+    if re.search(r"[+*]|\s[-/]|[-/](\s|$)", s):            # meant as one: say what is wrong with it
+        F.parse(s)
     if any(up in (r[0], r[1].upper()) for r in WATCHLIST):
         return up
     if re.search(r"[:=^!]|\.[A-Z]{1,3}$|-USD$", up):
@@ -898,13 +1128,25 @@ def typed(text: str, quote_of=None, search_of=None) -> str | None:
     names = nse_names()
     if up in names:
         return f"NSE:{up}"
+    if up in KT.COMMODITY:                                 # GOLDM is MCX's Gold Mini: nobody else has it
+        return f"MCX:{up}1!"
     if " " not in s and len(up) <= 6 and quote_of(up):
         return up
     starts = [k for k, n in names.items() if n[0].upper().startswith(up)] if len(up) >= 3 else []
     if starts:
         return "NSE:" + min(starts, key=lambda k: (names[k][1], len(names[k][0]), k))
     hits = search_of(s)
+    if not hits and (t := formula_in(s, loose=True)) is not None:       # AAPL-MSFT: no symbol of that name, so a difference
+        return _typed_formula(t, quote_of, search_of)
     return hits[0]["symbol"] if hits else None
+
+
+def _typed_formula(t, quote_of, search_of) -> str | None:
+    """The same formula with each symbol in it as typed() finds it."""
+    found = {x: typed(x, quote_of, search_of) for x in F.symbols(t)}
+    if lost := [x for x, y in found.items() if not y]:
+        raise F.FormulaError(f"nothing is found for {lost[0]}")
+    return F.write(F.replace(t, found.get))
 
 
 def search(query: str, limit: int = 25) -> list[dict]:
@@ -913,6 +1155,13 @@ def search(query: str, limit: int = 25) -> list[dict]:
     q = (query or "").strip()
     if not q:
         return []
+    if re.search(r"[-+*/(]", q) and (t := formula_in(clean_symbol(q))) is not None:
+        try:
+            sym = _typed_formula(t, lambda x: quotes((x,)).get(x), search)
+        except F.FormulaError:
+            return []
+        nm, tk, ex, desc = resolve(sym)
+        return [dict(symbol=sym, ticker=nm, name=desc, exchange=ex, kind="Formula")]
     out = KT.search(q)
     try:
         quotes = yf.Search(q, max_results=limit, news_count=0, lists_count=0).quotes
@@ -1039,7 +1288,7 @@ _NEWS = {"GOLD": "GC=F", "SILVER": "SI=F", "CRUDEOIL": "CL=F", "NATURALGAS": "NG
 def news_of(ticker: str) -> str:
     """Whose headlines speak of this one: Yahoo files none under an Indian future, but it does under the same metal or oil in New York, and
     under the index or the share itself."""
-    if not KT.only(ticker):
+    if F.is_(ticker) or not KT.only(ticker):
         return ticker
     x = KT.instrument(ticker)
     nm = x["name"] if x else ticker.partition(":")[2].rstrip("!12")
@@ -1050,6 +1299,8 @@ def news_of(ticker: str) -> str:
 
 def news_name(ticker: str) -> str:
     """What the headlines of a future are on, in words; "" where they are the symbol's own."""
+    if F.is_(ticker):
+        return ", ".join(news_name(x) or name_of(x)[0] for x in F.legs(ticker)[:4])
     y = news_of(ticker)
     if y == ticker:
         return ""
@@ -1060,6 +1311,9 @@ def news_name(ticker: str) -> str:
 def news(ticker: str, n: int = 12, name: str = "") -> list[dict]:
     """Yahoo's latest headlines for a symbol: [{title, publisher, time (UTC), url, summary}], newest first. Yahoo files
     few under an Indian listing's ticker; those come from its search by the company's name, kept when tagged with it."""
+    if F.is_(ticker):                                         # each symbol's own, the newest first
+        got = {x["url"] or x["title"]: x for g in _side_by_side(lambda t: news(t, n), F.legs(ticker)[:4]) for x in g}
+        return sorted(got.values(), key=lambda x: x["time"] or pd.Timestamp(0, tz="UTC"), reverse=True)[:n]
     import yfinance as yf
     ticker = news_of(ticker)
     try:
@@ -1128,6 +1382,8 @@ def money_unit(currency: str) -> tuple[str, float]:
 def benchmark(ticker: str) -> tuple[str, str]:
     """The index a symbol's beta and correlation are measured against: Nifty 50 for Indian listings and indices, the
     S&P 500 otherwise; a benchmark is measured against the other one."""
+    if F.is_(ticker):
+        return benchmark(F.legs(ticker)[0])
     t = ticker.upper()
     indian = t.endswith((".NS", ".BO")) or t.startswith(("^NSE", "^BSE", "^CNX", "^INDIA", "NIFTY")) or t == "INR=X" or KT.only(t)
     if t == "^NSEI":

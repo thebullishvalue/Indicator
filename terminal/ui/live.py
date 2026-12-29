@@ -27,7 +27,7 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 
 import boot
-from engine import anumaan as P, data as D, kite as KT, profile as PR, table as TB
+from engine import anumaan as P, data as D, formula as F, kite as KT, profile as PR, table as TB
 from engine.palette import palette
 from logger_config import console
 
@@ -55,11 +55,11 @@ def read_again(text: str) -> tuple[str, float, dict]:
     """The payload of a chart on Kite's newest bars, the day's volume its last bar already counts, and the compared symbols' closes."""
     s = _spec(text)
     tk, tfk, inputs = s["t"], s["tf"], s["inputs"]
-    x = KT.instrument(tk)
-    seen = (KT.LAST.get(x["token"]) or {}).get("v") or 0
+    x = KT.instrument(tk) or {}
+    seen = (KT.last_of(tk) or {}).get("v") or 0
     df, meta = KT.bars(tk, tfk, fresh=1.0)
     df = df.iloc[-P.CALC_BARS:]
-    if tfk in ("D", "W", "M") and x["seg"] == "INDICES":
+    if tfk in ("D", "W", "M") and x.get("seg") == "INDICES":
         df = D.index_volume(tk, df, tfk)
     inp = P.Inputs(**inputs)
     ib = {}
@@ -161,10 +161,10 @@ class Line:
                 try:
                     m = json.loads(text)
                     if isinstance(m.get("sub"), list) and self in line.pages:
-                        line.pages[self]["sub"] = tuple(str(t)[:60] for t in m["sub"][:400])
+                        line.pages[self]["sub"] = tuple(str(t)[:400] for t in m["sub"][:400])
                         line.watch(self)
                     elif isinstance(m.get("warm"), list) and len(m["warm"]) == 2 and self in line.pages:
-                        line.pages[self]["warm"] = w = (str(m["warm"][0])[:60], str(m["warm"][1])[:4])
+                        line.pages[self]["warm"] = w = (str(m["warm"][0])[:400], str(m["warm"][1])[:4])
                         line.ahead.submit(line.warm, self, w)
                     elif m.get("tail") or m.get("read"):
                         line.pool.submit(line.answer, self, m)
@@ -217,23 +217,26 @@ class Line:
         names: dict[int, set] = {}
         for p in list(self.pages.values()):
             for t in p["sub"]:
-                x = KT.instrument(t)
-                if x:
-                    names.setdefault(x["token"], set()).add(t)
+                for leg in F.legs(t) if F.is_(t) else (t,):        # a formula moves with each symbol in it
+                    x = KT.instrument(leg)
+                    if x:
+                        names.setdefault(x["token"], set()).add(t)
         self.tickers = {k: tuple(v) for k, v in names.items()}
         KT.FEED.watch(self.tickers)
         if page is not None:
-            sub = set(self.pages[page]["sub"])
-            self._send(page, {"k": [_tick(t, q) for tok, ts in self.tickers.items() if (q := KT.LAST.get(tok)) for t in ts if t in sub]})
+            self._send(page, {"k": [_tick(t, q) for t in self.pages[page]["sub"] if KT.serves(t) and (q := KT.last_of(t))]})
 
     def tick(self, token: int, q: dict) -> None:
         """On the reader's thread: gathered for a moment, so a busy market is a few messages and not hundreds."""
         ts = self.tickers.get(token)
         if not ts or not self.pages:
             return
+        told = [_tick(t, x) for t in ts if (x := KT.last_of(t) if F.is_(t) else q)]
+        if not told:
+            return
         with self.lock:
             first = not self.told
-            self.told += [_tick(t, q) for t in ts]
+            self.told += told
         if first and self.loop:
             self.loop.call_soon_threadsafe(self.loop.call_later, 0.03, self._flush)
 
@@ -278,8 +281,7 @@ class Line:
                 out["p"], out["v"], out["m"] = read_again(self.readings[m["read"]])
             else:
                 t, tfk = str(m["tail"]), m.get("tf")
-                x = KT.instrument(t)
-                out["v"] = (KT.LAST.get(x["token"]) or {}).get("v") or 0
+                out["v"] = (KT.last_of(t) or {}).get("v") or 0
                 df = KT.bars(t, tfk, fresh=1.0)[0]
                 w = df.index.tz_localize(None).asi8 // 10 ** 9
                 df = df[w >= float(m.get("since") or 0)].iloc[-1500:]

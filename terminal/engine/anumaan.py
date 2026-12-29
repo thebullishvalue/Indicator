@@ -175,6 +175,9 @@ def _nan(x) -> bool:
 
 
 # ── the engine ─────────────────────────────────────────────────────────────────
+THIN = 0.1
+
+
 def run(d: pd.DataFrame, inp: Inputs | None = None) -> dict:
     """d: open/high/low/close/volume indexed by bar time (at most CALC_BARS rows - the script's calc_bars_count).
 
@@ -189,9 +192,16 @@ def run(d: pd.DataFrame, inp: Inputs | None = None) -> dict:
     H = int(inp.H)
     bi = np.arange(n)
 
+    # The script reads moves in percent. A price that reaches zero (a difference of two symbols: engine/formula.py) has none, and in one that is
+    # a sliver of the prices it is made of (a future less its index) they say nothing: 1% in one symbol moves it ten times that. There is no
+    # reading of either at all, instead of one with holes in it or a long's stop under zero.
+    zero = bool(n) and (not bool(np.nanmin(l) > 0.0) or d.attrs.get("left", 1.0) < THIN)
+    if zero:
+        o = h = l = np.full(n, NAN)
+
     # ── 1 · THE RISK FORECAST ──────────────────────────────────────────────────
     with np.errstate(divide="ignore", invalid="ignore"):
-        lc = np.log(c)
+        lc = np.full(n, NAN) if zero else np.log(c)
         lnO = np.log(o)
         r1 = lc - lag(lc, 1)
         gp = lnO - lag(lc, 1)
@@ -485,7 +495,7 @@ def run(d: pd.DataFrame, inp: Inputs | None = None) -> dict:
         gN=gN, gM=gM, gQ=gQ, nP=nP, yrs=yrs, bpy=bpy, shF=shF, shH=shH, ddF=ddF, ddH=ddH, cagF=cagF, cagH=cagH, eqF=ef, eqH=eh,
         mRuns=mRuns, mWon=mWon, mLong=mLong, mGain=mGain, shM=shM, h0=h0, h2=2 * H, h3=4 * H,
     )
-    return dict(series=series, last=last, ledger=ledger, alerts=alerts, inputs=inp, n=n, index=d.index)
+    return dict(series=series, last=last, ledger=ledger, alerts=alerts, inputs=inp, n=n, index=d.index, zero=zero)
 
 
 def _sma_skip_na(x: np.ndarray, n: int) -> np.ndarray:

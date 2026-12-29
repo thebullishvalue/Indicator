@@ -86,7 +86,23 @@
     if (q.length > 2 && (s.includes(q) || d.includes(q))) return 4 + d.length / 1000;
     return 99;
   }
+  // Arithmetic of symbols (engine/formula.py reads it): GOLDM + SILVERM - CRUDEOILM. What stands before the last symbol, and that symbol.
+  // A hyphen or a slash is a sign beside a space; without one it can belong to the symbol (BAJAJ-AUTO), and the terminal decides.
+  const SIGN = /[+*()\u00D7\u00F7]|[-\u2212\u2013/](?=\s|$)|(?:(?<=\s)|^)[-\u2212\u2013/]/g;
+  function sums(text) {
+    let end = -1, m; SIGN.lastIndex = 0;
+    while ((m = SIGN.exec(text))) if (/[^\s()]/.test(text.slice(0, m.index)) || m[0] === '(') end = m.index + 1;
+    return end < 0 || !/[A-Za-z0-9]/.test(text) && !/[(]/.test(text) ? null : { head: text.slice(0, end).trimEnd() + ' ', tail: text.slice(end).trim(), done: /\)\s*$/.test(text) };
+  }
   function find(text) {
+    const f = sums(text);
+    if (f) {
+      const out = [], part = f.tail && !/^[\d.]+$/.test(f.tail) ? find(f.tail).filter(r => r.k === 'sym') : f.tail || f.done ? [] : find('').filter(r => r.k === 'sym');
+      if (f.tail || f.done) out.push({ k: 'find', sym: text.trim(), desc: 'Open this formula as a chart', tag: 'Formula' });
+      part.slice(0, 12).forEach(r => out.push(Object.assign({}, r, { k: 'part', put: f.head + r.open + ' ' })));
+      if (!out.length) out.push({ k: 'none', sym: text.trim(), desc: 'Add a symbol or a number', tag: 'Formula' });
+      return out;
+    }
     let q = text.trim().toUpperCase().replace(/^NSE:\s*/, '').replace(/\.NS$/, '');
     const said = ALIAS[q], out = [], seen = new Set();
     const add = (r) => { const k = r.k + (r.open || r.sym); if (!seen.has(k)) { seen.add(k); out.push(r); } };
@@ -159,7 +175,8 @@
   }
   function go(i) {
     const r = items[i];
-    if (!r) return;
+    if (!r || r.k === 'none') return;
+    if (r.k === 'part') { input.value = r.put; at = 0; draw(); input.focus(); return; }      // the symbol goes into the formula, which waits for its next sign
     const again = r.run && r.sym === 'Keyboard shortcuts';
     close();
     if (r.k === 'cmd') r.run();
@@ -253,7 +270,7 @@
   }
 
   // ── every key, on one card ──
-  const KEYS = [['Find and go', [['A letter or a digit', 'Search symbols, intervals and commands'], ['/', 'Search'], ['Alt ↓ · Alt ↑', 'Next, previous in the watchlist'], ['?', 'This card']]],
+  const KEYS = [['Find and go', [['A letter or a digit', 'Search symbols, intervals and commands'], ['/', 'Search'], ['Alt ↓ · Alt ↑', 'Next, previous in the watchlist'], ['A + B − C', 'A chart of a sum, a difference or a ratio: GOLDM + SILVERM − CRUDEOILM, GOLD / SILVER'], ['?', 'This card']]],
     ['Chart', [['Alt L', 'Logarithmic scale'], ['Alt R', 'Reset the view'], ['Alt G', 'Go to a date'], ['Shift F', 'Full screen'], ['Shift → · ← · ↓', 'In a replay: forward, back, play']]],
     ['Draw', [['Alt T', 'Trend line'], ['Alt H · Alt J', 'Horizontal line, ray'], ['Alt V', 'Vertical line'], ['Alt F', 'Fibonacci'], ['Alt Shift R', 'Rectangle'], ['Shift drag', 'Measure'], ['Delete', 'Remove the selected drawing'], ['Ctrl Z · Ctrl Y', 'Undo, redo'], ['Esc', 'Back to the cursor']]]];
   let card = null;

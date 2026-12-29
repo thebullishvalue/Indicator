@@ -46,7 +46,7 @@ BARS_EVERY_SESSIONS = 5            # the repository's copy of a history is refre
 MAX_VALUE = 512 * 1024             # one key's value, as the browser stores it
 MAX_DOC = 4 * 1024 * 1024          # one workspace
 ID_RE = re.compile(r"^[a-z0-9]{16,48}$")
-KEY_RE = re.compile(r"^anumaan\.[A-Za-z0-9._:=^&%\-]{1,160}$")
+KEY_RE = re.compile(r"^anumaan\.[A-Za-z0-9._:=^&%!+*/() \-]{1,320}$")            # a symbol in it can be a future (GOLD1!) or a formula
 LOCAL_ONLY = ("anumaan.ts", "anumaan.ws.")      # the browser's own bookkeeping, never synced
 
 

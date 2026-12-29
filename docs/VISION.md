@@ -262,6 +262,19 @@ cores and no graphics card, so a figure can be off by a few hundred:
 What a tab costs is now paid when it is opened: a tab was there at once before. The numbers in every chart are the ones 1.29.3 drew, compared value by value.
 `tests/test_speed.py` holds 43 to 45.
 
+**1.31.0, arithmetic of symbols.**
+
+| | Principle | Source | Before | Target | 1.31.0, measured |
+|---|---|---|---|---|---|
+| 46 | **What a trader watches is a symbol**, a spread or a ratio too | TradingView's spread charts [25] | One symbol a chart | A formula wherever a symbol goes | **Met** in the search, Compare, My list, the Board, alerts, layouts, links and replay |
+| 47 | **A formula's candle is what it traded at**, not a sum of highs | The same: made of 1-minute bars, then put together [25] | | Every bar the same as worked out by hand | **Met.** 24,995 5-minute bars of 24,995, five formulas, against a separate calculation |
+| 48 | **Say nothing rather than something meaningless** | Fifth round: trust | | No percent readings of a price near zero | **Met.** Under a tenth of the prices in it, or below zero |
+
+A formula new to the server opened in 2.1 s and 4.5 s, one seen before in 1.1 s; each symbol in it is a request, and Kite allows three a second. The tenth in 48
+is this terminal's own choice: below it, 1% in one symbol moves the formula ten times as much. Not the same as TradingView's: from 15 minutes up, bars are made
+of 5- and 15-minute ones, so a high or a low can miss a moment inside those. TradingView's own can change on a reload for a like reason [25].
+`tests/test_formula.py` holds 46 to 48.
+
 Measured with the real Kite CLI 0.3.2 against a stand-in for Zerodha's servers that speaks their formats, on one machine. **Not measured:** a real Zerodha
 account, for which `scripts/kite_check.py` was written. Not done: market depth, which the stream carries and no part of the terminal shows.
 
@@ -289,6 +302,7 @@ account, for which `scripts/kite_check.py` was written. Not done: market depth, 
 [22]: https://kite.trade/docs/connect/v3/websocket/
 [23]: https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:has
 [24]: https://instant.page/
+[25]: https://www.tradingview.com/support/solutions/43000502298/
 
 Sources: TradingView's shortcuts [1], NSE's securities list [2], Bloomberg on its Terminal [3] and on consistency [4], Nielsen Norman
 Group on response times [5], Streamlit's fragments [6], Lightweight Charts [7], Baymard on the Back button [8], TradingView's
@@ -296,4 +310,4 @@ watchlist table [9], WCAG on contrast [10], web.dev on layout shift [11], Nielse
 progressive disclosure [12], Lightweight Charts' scrolling [13], Streamlit Community Cloud's limits [14], Yahoo's exchanges [15], WCAG on
 keyboard traps [16], Lighthouse's slow line [17], web.dev on being offline [18], Material on a bar of destinations [19], MDN on
 decompression in the browser [20], Zerodha's Kite CLI [21] and its stream of prices [22], MDN on
-`:has()` [23], instant.page on hovering [24].
+`:has()` [23], instant.page on hovering [24], TradingView on spread charts [25].

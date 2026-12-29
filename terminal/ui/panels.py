@@ -965,6 +965,23 @@ def _big(x: float | None, currency: str = "") -> str:
     return (s if round(a) else "") + f"{a:,.0f}"          # a figure that rounds to 0 carries no sign
 
 
+NO_PERCENT = ("{} is a difference that stays near zero or goes below it. The script reads moves in percent, which say nothing of such a price, so there is no reading. "
+              "The candles, indicators, drawings, compare and alerts work as on any chart.")
+
+
+def parts(rows: list[dict], whole: tuple | None, decimals: int, name_of, dec_of) -> None:
+    """The symbols of a formula, and what each did to it today (engine/data.py, formula_parts)."""
+    with K.panel("parts", "Symbols in it", context="since the previous close", help="Moves it by: the formula's change had only this symbol moved. In a sum they add up to "
+                 "the whole change; in a ratio nearly so."):
+        if not rows:
+            K.note("One of its symbols has no quote just now.")
+            return
+        out = [{"Symbol": name_of(r["t"]), "Last": _px(r["last"], dec_of(r["t"])), "1D": _signed_pct(r["pct"] / 100), "Moves it by": _sg(r["moves"], f",.{decimals}f")} for r in rows]
+        if whole:
+            out.append({"Symbol": "The formula", "Last": _px(whole[0], decimals), "1D": _signed_pct(whole[2] / 100), "Moves it by": _sg(whole[1], f",.{decimals}f")})
+        K.table(pd.DataFrame(out), align_left=("Symbol",))
+
+
 def reading(e: dict, df: pd.DataFrame, name: str, decimals: int, *, tf: str, sec: int) -> None:
     """The script's reading of the last bar in plain sentences, one question each, first on the first tab. Every number is the Forecast's, the
     Plan's or the Audit's own; this says them, it does not add to them."""
@@ -973,6 +990,9 @@ def reading(e: dict, df: pd.DataFrame, name: str, decimals: int, *, tf: str, sec
     ctx = f"Anumaan on {e['n']:,} {say.bars(tf)}"
     with K.panel("reading", "Reading", context=ctx, help="What the script reads on the last bar, in words. The Forecast tab has the ranges, the Plan the "
                  "stops and sizes, and the Audit how often each has been right on this chart. A description, not advice."):
+        if e.get("zero"):
+            K.note(NO_PERCENT.format(name))
+            return
         if _na(sig):
             K.note(f"Not yet: the script needs {_need()} to read risk, and this chart has {e['n']:,}.")
             return
@@ -1007,17 +1027,18 @@ def reading(e: dict, df: pd.DataFrame, name: str, decimals: int, *, tf: str, sec
 
 
 def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str, decimals: int, currency: str, intraday: bool,
-             interval: str) -> None:
+             interval: str, points: bool = False) -> None:
     """Performance over the usual windows (from daily bars), Yahoo's key statistics and profile where it has them, and
-    where the price stands against the common moving averages and oscillators on this chart's bars."""
+    where the price stands against the common moving averages and oscillators on this chart's bars. points: a difference near zero, whose
+    changes are given in price."""
     c = daily["close"].astype(float).dropna()
     last = float(c.iloc[-1])
-    back = functools.partial(window, c)
+    back = functools.partial(window, c, points=points)
     perf = [("1W", back(days=7)), ("1M", back(months=1)), ("3M", back(months=3)), ("6M", back(months=6)), ("YTD", back(ytd=True)),
             ("1Y", back(years=1)), ("3Y", back(years=3)), ("5Y", back(years=5))]
-    K.kpi_strip([dict(label=k, value="—" if v is None else _signed_pct(v),
+    K.kpi_strip([dict(label=k, value="—" if v is None else _sg(v, f",.{decimals}f") if points else _signed_pct(v),
                       tone="neutral" if v is None else "success" if v > 0 else "danger" if v < 0 else "neutral",
-                      subtext="" if v is None else f"from {last / (1 + v):,.{decimals}f}",
+                      subtext="" if v is None else f"from {_px(last - v, decimals)}" if points else "" if last <= 0 or v <= -1 else f"from {last / (1 + v):,.{decimals}f}",
                       tooltip="The change in price from the last close on or before that date. Dividends are not counted.")
                  for k, v in perf], key="kpi-overview", max_cols=8)
 
@@ -1076,7 +1097,7 @@ def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str,
             v = float(s.rolling(n).mean().iloc[-1]) if kind == "SMA" else float(s.ewm(span=n, adjust=False, min_periods=n).mean().iloc[-1])
             avg.setdefault(n, {})[kind] = v
         above, n_avg = sum(px > v for r in avg.values() for v in r.values()), sum(len(r) for r in avg.values())
-        side = lambda v: f"{'above' if px > v else 'below'} · {_signed_pct(px / v - 1)}"      # noqa: E731
+        side = lambda v: f"{'above' if px > v else 'below'} · " + (_sg(px - v, f",.{decimals}f") if points else _signed_pct(px / v - 1))      # noqa: E731
         rows = [{"Bars": str(n), "SMA": _px(r["SMA"], decimals), "Price to SMA": side(r["SMA"]), "EMA": _px(r["EMA"], decimals),
                  "Price to EMA": side(r["EMA"])} for n, r in avg.items()]
         # oscillators, with Pine's seeds

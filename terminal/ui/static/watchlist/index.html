@@ -29,6 +29,7 @@
            font: 600 14px/18px Inter, system-ui, sans-serif; cursor: pointer; padding: 0; }
   tr.row:hover td .rm { display: inline-block; }
   @media (pointer: coarse) { td .rm { display: inline-block; } }
+  td .sum { font-size: 12px; line-height: 1.3; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }      /* a formula: its name takes both lines */
   td .desc { display: block; font: 12px/1.3 'JetBrains Mono', monospace; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; max-width: 100%; white-space: nowrap; }
   /* The narrowest phones (a 320px screen gives this frame 298px): four columns cut the prices ("25,349…") and the
      changes. The absolute change steps aside; Chg% carries the move, in its colour. */
@@ -108,7 +109,7 @@
     now.rows.forEach(r => {
       const q = by.get(r.t); if (!q) return;
       const was = r.last;
-      r.last = q[1]; if (q[7]) { r.chg = q[1] - q[7]; r.pct = (q[1] / q[7] - 1) * 100; }
+      r.last = q[1]; if (q[7]) { r.chg = q[1] - q[7]; r.pct = (q[1] - q[7]) / Math.abs(q[7]) * 100; }
       prices[r.t] = r.last;
       const o = order.find(x => x.r === r); if (!o) return;
       if (r.active && was !== r.last) titleOf(r);
@@ -124,7 +125,7 @@
   const pick = (value) => send('streamlit:setComponentValue', { value: Object.assign({ nonce: Date.now() + Math.random() }, value), dataType: 'json' });
   function render(args) {
     tk = args.tokens; now = args; order = [];
-    args.rows.forEach(r => { const q = heard[r.t]; if (q && Date.now() / 1000 + 19800 - q[2] < 120) { r.last = q[1]; if (q[7]) { r.chg = q[1] - q[7]; r.pct = (q[1] / q[7] - 1) * 100; } } });   // the page's quotes can be a minute old
+    args.rows.forEach(r => { const q = heard[r.t]; if (q && Date.now() / 1000 + 19800 - q[2] < 120) { r.last = q[1]; if (q[7]) { r.chg = q[1] - q[7]; r.pct = (q[1] - q[7]) / Math.abs(q[7]) * 100; } } });   // the page's quotes can be a minute old
     const top = document.getElementById('box').scrollTop;
     document.documentElement.style.setProperty('--acc', tk.accent);
     if (args.mylist === null || args.mylist === undefined) {
@@ -167,7 +168,7 @@
       const was = prices[r.t], mv = was !== undefined && was !== null && r.last !== null && r.last !== was ? (r.last > was ? 'upf' : 'dnf') : '';
       const col = r.pct > 0.005 ? tk.up : r.pct < -0.005 ? tk.down : tk.tertiary;
       const f = digits(r);
-      tr.innerHTML = `<td>${r.mine ? `<button class="rm" title="Remove from My list" style="color:${tk.tertiary}">×</button>` : ''}<span class="sym">${esc(r.sym)}</span><span class="desc" style="color:${tk.tertiary}">${esc(r.desc)}</span></td>` +
+      tr.innerHTML = `<td>${r.mine ? `<button class="rm" title="Remove from My list" style="color:${tk.tertiary}">×</button>` : ''}${/ [+\u2212\u00D7/] /.test(r.sym) ? `<span class="sym sum">${esc(r.sym)}</span>` : `<span class="sym">${esc(r.sym)}</span><span class="desc" style="color:${tk.tertiary}">${esc(r.desc)}</span>`}</td>` +
         `<td class="${mv}" style="color:${tk.ink}">${f(r.last)}</td><td style="color:${col}">${r.chg === null ? '—' : signed(r.chg, f)}</td>` +
         `<td style="color:${col}">${r.pct === null ? '—' : signed(r.pct, x => x.toFixed(2)) + '%'}</td>`;
       tr.title = r.sym + ' · ' + r.desc;

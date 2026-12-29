@@ -369,7 +369,7 @@
     let x = 12 + ctx.measureText(t1).width + 14;
     ctx.font = `12px ${K.monoFont}`;
     ctx.fillStyle = b.close >= b.open ? K.candleUp : K.candleDown;
-    const q = `O ${A.fmtPx(b.open)}  H ${A.fmtPx(b.high)}  L ${A.fmtPx(b.low)}  C ${A.fmtPx(b.close)}  ${A.signed(ch, A.fmtPx)} (${A.signed(ch / prev * 100, x => x.toFixed(2))}%)`;
+    const q = `O ${A.fmtPx(b.open)}  H ${A.fmtPx(b.high)}  L ${A.fmtPx(b.low)}  C ${A.fmtPx(b.close)}  ${A.signed(ch, A.fmtPx)} (${A.signed(ch / Math.abs(prev || 1) * 100, x => x.toFixed(2))}%)`;
     ctx.fillText(q, x, head / 2);
     ctx.fillStyle = K.axis; ctx.textAlign = 'right';
     ctx.fillText(`Anumaan · ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`, el.clientWidth - 12, head / 2);

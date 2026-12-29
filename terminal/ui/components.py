@@ -43,7 +43,7 @@ def command_bar(*, name: str, description: str, price: float | None, change_pct:
         chg = change_pct or 0.0
         cls = "up" if chg > 0.005 else "down" if chg < -0.005 else "flat"
         arrow = "▲" if cls == "up" else "▼" if cls == "down" else "▬"
-        quote = (f'<div class="cb-quote" data-t="{H.escape(ticker)}"><span class="px">{price:,.{decimals}f}</span>'
+        quote = (f'<div class="cb-quote" data-t="{H.escape(ticker)}"><span class="px">{f"{price:,.{decimals}f}".replace("-", "−")}</span>'
                  f'<span class="chg {cls}">{arrow} {abs(chg):.2f}%</span></div>')
     slug = lambda k: "m-" + "".join(ch for ch in k.lower() if ch.isalnum())
     facts = "".join(f'<div class="cb-meta {slug(k)}"><span class="k">{H.escape(k)}</span><span class="v">{_phrases(v)}</span></div>'

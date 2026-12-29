@@ -313,8 +313,8 @@ def test_stored_text_cannot_leave_the_page_script_or_the_symbol_box():
     note = "</script><script>window.PWN=1</script>"
     page = C.html(C.pack({"t": note}), [], C.tokens(False), {"name": note, "tf": "D"}, ws={"anumaan.draw.v1.X": {"v": note, "t": 1}})
     assert "window.PWN" in page and "<script>window.PWN" not in page and page.count("</script>") == 2
-    assert D.clean_symbol("<img src=x onerror=alert(1)>") == "img src=x onerror=alert1"
-    for ok in ("NSE:TCS", "GC=F", "^NSEI", "M&M.NS", "BRK-B", "CME_MINI:ES1!", "0700.HK"):
+    assert D.clean_symbol("<img src=x onerror=alert(1)>") == "img src=x onerror=alert(1)"            # no tag without its brackets
+    for ok in ("NSE:TCS", "GC=F", "^NSEI", "M&M.NS", "BRK-B", "CME_MINI:ES1!", "0700.HK", "=(MCX:GOLDM1! * 2 - (INFY.NS + TCS.NS) / 3)"):
         assert D.clean_symbol(ok) == ok
 
 

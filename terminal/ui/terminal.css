@@ -69,7 +69,7 @@ html body .st-key-toolbar .st-key-tb_symbol { position: relative; flex-wrap: now
 html body .st-key-toolbar .st-key-tb_symbol > :first-child { flex: 1 1 auto !important; width: 100% !important; min-width: 0 !important; }
 html body .st-key-toolbar .st-key-tb_symbol > :last-child { position: absolute !important; right: 4px; top: 0; bottom: 0; width: auto !important;
   display: flex; align-items: center; z-index: 1; }
-html body .st-key-toolbar .st-key-tb_symbol [data-testid="stTextInput"] input { padding-right: 40px !important; }
+html body .st-key-toolbar .st-key-tb_symbol [data-testid="stTextInput"] input { padding-right: 0 !important; margin-right: 38px; text-overflow: ellipsis; }
 html body .st-key-toolbar .st-key-tb_symbol [data-testid="stButton"] button { height: 32px !important; min-height: 0 !important; width: 32px !important;
   min-width: 32px !important; padding: 0 !important; justify-content: center;
   background: transparent !important; border: none !important; border-radius: 4px !important; box-shadow: none !important; }
@@ -680,7 +680,7 @@ html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructi
   .command-bar .cb-head > .cb-quote { padding: 0 12px 8px; }
   html body .st-key-toolbar [data-testid="stHorizontalBlock"] { row-gap: 6px !important; column-gap: 6px !important; }
   html body .st-key-toolbar .st-key-tb_symbol > :last-child { display: none !important; }        /* the box itself opens the search */
-  html body .st-key-toolbar .st-key-tb_symbol [data-testid="stTextInput"] input { padding-right: 8px !important; }
+  html body .st-key-toolbar .st-key-tb_symbol [data-testid="stTextInput"] input { margin-right: 6px; }
 }
 .st-key-nodata [data-testid="stElementContainer"] { margin-bottom: 12px !important; }
 @media (max-width: 640px) {

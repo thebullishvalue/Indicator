@@ -11,6 +11,7 @@ Kite's prices are for the person signed in: they are kept in this process and ar
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -26,6 +27,8 @@ import pandas as pd
 
 import boot
 from logger_config import console
+
+from . import formula as F
 
 TZ = "Asia/Kolkata"
 IST = 19800                       # the exchange's clock, in seconds ahead of UTC (India keeps no summer time)
@@ -75,8 +78,11 @@ class _Pace:
         self.n, self.per, self.at, self.lock = n, per, deque(), threading.Lock()
         self.first = 0                       # how many are waiting that somebody asked for
 
-    def wait(self, ahead: bool = False) -> None:
-        """ahead: asked for before anyone needs it (warm). It gives way to every request somebody is waiting for."""
+    def wait(self, ahead=False) -> None:
+        """ahead: asked for before anyone needs it (warm). It gives way to every request somebody is waiting for. A function says whether it
+        still is: the pointer rested on a symbol, and now somebody clicked it."""
+        early = ahead if callable(ahead) else lambda: ahead
+        ahead = bool(ahead)
         with self.lock:
             self.first += not ahead
         try:
@@ -85,7 +91,7 @@ class _Pace:
                     now = time.monotonic()
                     while self.at and now - self.at[0] >= self.per:
                         self.at.popleft()
-                    if len(self.at) < self.n and not (ahead and self.first):
+                    if len(self.at) < self.n and not (ahead and self.first and early()):
                         self.at.append(now)
                         return
                     left = self.per - (now - self.at[0]) if len(self.at) >= self.n else 0.05
@@ -137,6 +143,7 @@ class Link:
 
     def __init__(self) -> None:
         self.lock, self.state, self.why, self.at = threading.Lock(), "absent", "", 0.0
+        self.checking: threading.Thread | None = None
         self.insts: dict[str, dict] = {}              # EXCHANGE:SYMBOL -> instrument, without the options
         self.fronts: dict[str, list[dict]] = {}       # EXCHANGE:NAME -> its futures not yet expired, nearest first
         self.day = ""                                 # the day the instruments are of
@@ -150,8 +157,9 @@ class Link:
         for f in list(self.hands) if was == "on" else ():
             f()
 
-    def look(self, wait: float = 0.0) -> str:
-        """The state, checked again when it is old. The first look waits up to `wait` seconds for the answer."""
+    def look(self, wait: float = 0.0, again: bool = False) -> str:
+        """The state, checked again when it is old. Every page that comes before the first answer waits up to `wait` seconds for it; a later
+        check goes on beside the page, which keeps the last answer, unless it says `again` (its prices just failed)."""
         if not program():
             self.state = "absent"
             return self.state
@@ -160,11 +168,10 @@ class Link:
             due = not self.busy and (self.at == 0 or time.monotonic() - self.at > old)
             if due:
                 self.busy = True
-        if due:
-            t = threading.Thread(target=self._check, daemon=True, name="anumaan-kite")
-            t.start()
-            if wait:
-                t.join(wait)
+                self.checking = threading.Thread(target=self._check, daemon=True, name="anumaan-kite")
+                self.checking.start()                         # under the lock: another page can only wait for one that runs
+        if wait and (self.at == 0 or again and self.busy) and (t := self.checking):
+            t.join(wait)
         return self.state
 
     def _check(self) -> None:
@@ -257,8 +264,8 @@ def _short(r: dict) -> list | None:
 LINK = Link()
 
 
-def on(wait: float = 0.0) -> bool:
-    return LINK.look(wait) == "on"
+def on(wait: float = 0.0, again: bool = False) -> bool:
+    return LINK.look(wait, again) == "on"
 
 
 # ── symbols ────────────────────────────────────────────────────────────────
@@ -297,11 +304,15 @@ def instrument(ticker: str) -> dict | None:
 
 def serves(ticker: str) -> bool:
     """True where this ticker's prices are Kite's now."""
+    if F.is_(ticker):
+        return LINK.state == "on" and all(instrument(t) is not None for t in F.legs(ticker))
     return LINK.state == "on" and instrument(ticker) is not None
 
 
 def only(ticker: str) -> bool:
     """True for a ticker no other source has: MCX, futures, options."""
+    if F.is_(ticker):                    # one such symbol in a formula is enough
+        return any(only(t) for t in F.legs(ticker))
     return ticker.partition(":")[0].upper() in ONLY
 
 
@@ -389,6 +400,7 @@ def names() -> list[list[str]]:
 # ── candles ────────────────────────────────────────────────────────────────
 _KEPT: OrderedDict = OrderedDict()          # (token, interval, continuous) -> [bars, asked at (monotonic), the whole asked at, days asked for]
 _KLOCK = threading.Lock()
+_WANTED: dict = {}                          # key -> how many are waiting for it that somebody asked for
 _ONE: dict = {}                             # key -> the lock of whoever is asking for it now
 _POOL = ThreadPoolExecutor(6, thread_name_prefix="anumaan-candles")
 
@@ -438,8 +450,13 @@ def candles(x: dict, tfk: str, fresh: float = 20.0, days: int | None = None, ahe
     key = (x["token"], interval, cont)
     with _KLOCK:
         one = _ONE.setdefault(key, threading.Lock())
-    with one:                                                 # two that want the same bars at once: the second takes what the first brought
-        return _candles(x, tfk, fresh, want, ahead, key)
+        _WANTED[key] = _WANTED.get(key, 0) + (not ahead)
+    try:
+        with one:                                             # two that want the same bars at once: the second takes what the first brought
+            return _candles(x, tfk, fresh, want, ahead and (lambda: not _WANTED.get(key)), key)
+    finally:
+        with _KLOCK:
+            _WANTED[key] -= not ahead
 
 
 def _candles(x: dict, tfk: str, fresh: float, want: int, ahead: bool, key: tuple) -> pd.DataFrame:
@@ -492,6 +509,9 @@ def _candles(x: dict, tfk: str, fresh: float, want: int, ahead: bool, key: tuple
 
 def held(ticker: str, tfk: str) -> bool:
     """Whether bars of this symbol are kept, to be shown while Kite is lost."""
+    if F.is_(ticker):
+        from .data import FORMULA_FROM
+        return all(held(t, FORMULA_FROM.get(tfk, tfk)) for t in F.legs(ticker))
     x = instrument(ticker)
     if x is None:
         return False
@@ -543,15 +563,17 @@ def session(x: dict, traded: pd.Timestamp | None) -> tuple[pd.Timestamp, pd.Time
     return a, b
 
 
-def bars(ticker: str, tfk: str, fresh: float = 20.0, days: int | None = None) -> tuple[pd.DataFrame, dict]:
+def bars(ticker: str, tfk: str, fresh: float = 20.0, days: int | None = None, ahead: bool = False) -> tuple[pd.DataFrame, dict]:
     """The chart's bars and what the page needs to know of the instrument, in the shape of Yahoo's (engine/data.py, fetch)."""
-    from .data import _resample, _rollup, nse_names
+    from .data import _resample, _rollup, formula_kite
+    if F.is_(ticker):
+        return formula_kite(ticker, tfk, fresh, days, ahead)
     x = instrument(ticker)
     if x is None:
         raise KiteError(f"Kite does not list {ticker}")
     q = LAST.get(x["token"])
     if tfk in ("D", "W", "M"):
-        df = candles(x, "D", fresh, days)
+        df = candles(x, "D", fresh, days, ahead)
         if q and q.get("o") and q.get("at") and len(df):              # today's bar, where Kite's history does not have it yet
             day = pd.Timestamp(q["at"], unit="s", tz="UTC").tz_convert(TZ).normalize()
             # before the open Kite still gives the last session's prices, stamped with this morning's time
@@ -561,16 +583,24 @@ def bars(ticker: str, tfk: str, fresh: float = 20.0, days: int | None = None) ->
         if tfk != "D":
             df = _rollup(df, {"W": "1wk", "M": "1mo"}[tfk])
     else:
-        df = candles(x, tfk, fresh)
+        df = candles(x, tfk, fresh, ahead=ahead)
         if tfk == "4h":
             df = _resample(df, "4h")
+    return df, facts(ticker, df, tfk)
+
+
+def facts(ticker: str, df: pd.DataFrame, tfk: str = "") -> dict:
+    """What a page needs to know of an instrument beside its bars."""
+    from .data import nse_names
+    x = instrument(ticker)
+    q = LAST.get(x["token"])
     seen = pd.Timestamp(q["at"], unit="s", tz="UTC").tz_convert(TZ) if q and q.get("at") else None
     traded = max([t for t in (seen, df.index[-1] if len(df) and tfk not in ("W", "M") else None) if t is not None], default=None)
     a, b = session(x, traded)
     index = x["seg"] == "INDICES"
     kind = "INDEX" if index else "FUTURE" if x["kind"] == "FUT" else "OPTION" if x["kind"] in ("CE", "PE") else "EQUITY"
     nm = nse_names().get(x["sym"], ("", 0))[0] if x["ex"] in ("NSE", "BSE") else describe(ticker)
-    return df, dict(source="Kite", priceHint=len(f"{x['tick']:.6f}".rstrip("0").partition(".")[2]) if only(ticker) else 2, tick=x["tick"] if only(ticker) else None, exchangeName=x["ex"], fullExchangeName=EXCHANGE.get(x["ex"], x["ex"]),
+    return dict(source="Kite", priceHint=len(f"{x['tick']:.6f}".rstrip("0").partition(".")[2]) if only(ticker) else 2, tick=x["tick"] if only(ticker) else None, exchangeName=x["ex"], fullExchangeName=EXCHANGE.get(x["ex"], x["ex"]),
                     longName=nm or nice(x["name"]) or x["sym"], currency="INR", exchangeTimezoneName=TZ, instrumentType=kind, lot=x["lot"],
                     regularMarketTime=seen if seen is not None else (df.index[-1] if len(df) and tfk not in ("D", "W", "M") else None),
                     currentTradingPeriod={"regular": {"start": a, "end": b}}, barsFrom="kite")
@@ -613,6 +643,30 @@ def quotes(tickers) -> dict:
         q = LAST.get(x["token"])
         if q and q.get("c"):
             out[t] = (q["p"], q["p"] - q["c"], (q["p"] / q["c"] - 1) * 100)
+    return out
+
+
+def last_of(ticker: str) -> dict | None:
+    """The last price known, as a tick has it. A formula's is worked out from its symbols' own: its value now, at the previous closes, and
+    at the day's four prices (engine/formula.py, candle)."""
+    if not F.is_(ticker):
+        return LAST.get(x["token"]) if (x := instrument(ticker)) else None
+    of = {}
+    for t in F.legs(ticker):
+        q = last_of(t)
+        if not q or not q.get("c"):
+            return None
+        of[t] = q
+    tree = F.tree(ticker)
+    v = lambda k: round(float(F.value(tree, {t: q[k] for t, q in of.items()})), 8)      # noqa: E731
+    p, c = v("p"), v("c")
+    if not (math.isfinite(p) and math.isfinite(c)):
+        return None
+    out = dict(p=p, c=c, v=0, o=None, h=None, l=None, at=max((q.get("at") or 0 for q in of.values())), got=max(q.get("got") or 0 for q in of.values()))
+    if all(q.get(k) for q in of.values() for k in "ohl"):
+        o, h, l, _ = (round(float(x), 8) for x in F.candle(tree, {t: [q[k] for k in "ohlp"] for t, q in of.items()}))
+        if all(math.isfinite(x) for x in (o, h, l)):
+            out.update(o=o, h=h, l=l)
     return out
 
 
