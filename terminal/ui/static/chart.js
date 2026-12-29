@@ -637,7 +637,7 @@
     const ask = (m) => { try { const c = new BroadcastChannel('anumaan.bridge'); c.postMessage(Object.assign({ sess: title.sess }, m)); c.close(); } catch (e) { /* none */ } };
     const multi = isMulti;
     if (multi) {
-      const activate = () => { const m = paneMark(); if (m && !title.active) { m.dataset.i = String(title.pane); ask({ cmd: 'activate', pane: title.pane }); } };
+      const activate = () => { const m = paneMark(); if (m && !title.active) { m.dataset.i = String(title.pane); m.className = 'i' + title.pane; ask({ cmd: 'activate', pane: title.pane }); } };
       document.addEventListener('mousedown', activate, true);
       document.addEventListener('touchstart', activate, { capture: true, passive: true });
     }

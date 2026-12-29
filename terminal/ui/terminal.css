@@ -21,7 +21,7 @@ header[data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stDecor
 /* ── Chrome: command bar and toolbar, one card ──────────────────────────── */
 .command-bar { position: relative !important; top: 0 !important; margin: 0 !important;
   border-radius: var(--r-lg) var(--r-lg) 0 0 !important; }
-[data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"] .command-bar) { margin-bottom: -12px !important; }
+[data-testid="stElementContainer"]:has(> .stMarkdown .command-bar) { margin-bottom: -12px !important; }
 [data-testid="stElementContainer"]:has(.command-bar) [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
 
 html body .st-key-toolbar { background: var(--surface-1); border: 1px solid var(--line); border-top: none;
@@ -31,11 +31,11 @@ html body .st-key-toolbar { background: var(--surface-1); border: 1px solid var(
 .st-key-toolbar [data-testid="stElementContainer"] { margin: 0 !important; }
 /* Three groups - what you are looking at, how it is drawn, the app's own settings - each opened by a hairline; the
    empty fifth column pushes the last group to the right edge. */
-[data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"] {
+[data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)) {
   flex: 0 0 auto !important; flex-basis: auto !important; width: auto !important; min-width: 0 !important; }
-[data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(1) {
+[data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(1) {
   flex-basis: 196px !important; }
-[data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(5) {
+[data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(5) {
   flex: 1 1 auto !important; }
 .st-key-toolbar [data-testid="stColumn"]:nth-child(3), .st-key-toolbar [data-testid="stColumn"]:nth-child(6) {
   margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--line); }
@@ -181,9 +181,9 @@ html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px 
 /* The shared stylesheet makes every column row equal-width (right for KPI grids); a terminal is a chart and a rail.
    These selectors out-specify that rule only inside the workspace. */
 .st-key-workspace [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; gap: 12px !important; align-items: flex-start !important; }
-[data-testid="stMain"] .st-key-workspace [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(2):last-child) > [data-testid="stColumn"]:nth-child(1) {
+[data-testid="stMain"] .st-key-workspace [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(2), :nth-child(2):nth-last-child(1)):nth-child(1) {
   flex: 1 1 0 !important; flex-basis: calc(100% - 352px - 12px) !important; min-width: 0 !important; }
-[data-testid="stMain"] .st-key-workspace [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(2):last-child) > [data-testid="stColumn"]:nth-child(2) {
+[data-testid="stMain"] .st-key-workspace [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(2), :nth-child(2):nth-last-child(1)):nth-child(2) {
   flex: 0 0 352px !important; flex-basis: 352px !important; min-width: 0 !important; }
 .st-key-workspace [data-testid="stColumn"] [data-testid="stVerticalBlock"]:not([class*="st-key-panel-"]):not(.st-key-chartframe) { gap: 12px !important; }
 .st-key-workspace [class*="st-key-panel-"], .st-key-chartframe { gap: 0 !important; }
@@ -203,8 +203,8 @@ html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px 
 
 /* the multi-chart grid: columns of equal width inside the chart column, each chart a framed panel; the active one in
    the accent (app.py). These out-specify the chart-and-rail column rule above, which would match a two-column grid. */
-[data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(2):last-child) > [data-testid="stColumn"]:nth-child(1),
-[data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(2):last-child) > [data-testid="stColumn"]:nth-child(2),
+[data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(2), :nth-child(2):nth-last-child(1)):nth-child(1),
+[data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(2), :nth-child(2):nth-last-child(1)):nth-child(2),
 [data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
   flex: 1 1 0 !important; flex-basis: 0 !important; min-width: 0 !important; width: auto !important; }
 .st-key-workspace .st-key-chartgrid { gap: 0 !important; }
@@ -213,14 +213,14 @@ html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px 
   padding: 0 !important; gap: 0 !important; overflow: hidden; transition: border-color .12s; }
 .st-key-chartgrid [class*="st-key-pane"]:hover { border-color: var(--line-strong); }
 /* #an-pane names the active chart (app.py); a click on a chart moves it at once (chart.js), before the page answers */
-body:has(#an-pane[data-i="0"]) .st-key-chartgrid .st-key-pane0,
-body:has(#an-pane[data-i="1"]) .st-key-chartgrid .st-key-pane1,
-body:has(#an-pane[data-i="2"]) .st-key-chartgrid .st-key-pane2,
-body:has(#an-pane[data-i="3"]) .st-key-chartgrid .st-key-pane3 {
+body:has(#an-pane.i0) .st-key-chartgrid .st-key-pane0,
+body:has(#an-pane.i1) .st-key-chartgrid .st-key-pane1,
+body:has(#an-pane.i2) .st-key-chartgrid .st-key-pane2,
+body:has(#an-pane.i3) .st-key-chartgrid .st-key-pane3 {
   border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .st-key-chartgrid [data-testid="stElementContainer"] { margin: 0 !important; height: auto !important; flex: 0 0 auto !important; }
 .st-key-chartgrid iframe { display: block; border: 0; }
-.st-key-chartgrid [data-testid="stElementContainer"]:has(> [data-testid="stHtml"] #an-pane) { display: none; }      /* says which chart is active; takes no room */
+.st-key-chartgrid [data-testid="stElementContainer"]:has(> .stHtml #an-pane) { display: none; }      /* says which chart is active; takes no room */
 .pane-err { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 0 24px; box-sizing: border-box;
   font-family: var(--mono); font-size: var(--fs-xs); color: var(--ink-tertiary); }
 .pane-err b { color: var(--ink); font-size: var(--fs-sm); }
@@ -234,7 +234,7 @@ body:has(#an-pane[data-i="3"]) .st-key-chartgrid .st-key-pane3 {
 .st-key-workspace [class*="st-key-panel-"] .panel-hdr { height: 42px; box-sizing: border-box; align-items: center; padding: 0 16px; flex-wrap: nowrap; }
 [data-testid="stMain"] [class*="st-key-panel-"] [data-testid="stMarkdownContainer"]:has(> .panel-hdr) { margin-bottom: 0 !important; }
 .st-key-workspace [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(> iframe),
-.st-key-workspace [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(> [data-testid="stIFrame"]) { padding-top: 0 !important; }
+.st-key-workspace [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(> .stIFrame) { padding-top: 0 !important; }
 .st-key-workspace [class*="st-key-panel-"] iframe { display: block; }
 
 /* ── Key / value rows ───────────────────────────────────────────────────── */
@@ -322,7 +322,7 @@ html body .st-key-set_tau [data-testid="stWidgetLabel"] p { text-transform: none
    input, its label above it like the others' (the family's group draws its label inside its border) */
 .st-key-sizeinputs [data-testid="stHorizontalBlock"] { display: grid !important; grid-template-columns: 1fr 1.3fr 1.1fr 0.9fr; }
 .st-key-sizeinputs [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { width: auto !important; min-width: 0 !important; flex: none !important; }
-.st-key-sizeinputs [data-testid="stElementContainer"]:has([data-testid="stButtonGroup"]),
+.st-key-sizeinputs [data-testid="stElementContainer"]:has(.stButtonGroup),
 .st-key-sizeinputs [data-testid="stButtonGroup"] [data-baseweb="button-group"] { width: 100% !important; max-width: none !important; }
 .st-key-sizeinputs [data-testid="stButtonGroup"] { background: none !important; border: none !important; padding: 0 !important; width: 100% !important; }
 .st-key-sizeinputs [data-testid="stButtonGroup"] > div { display: flex !important; gap: 2px; height: 40px; box-sizing: border-box; padding: 3px;
@@ -442,13 +442,13 @@ html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructi
   .command-bar .cb-facts { display: none; }
 
   /* the rail under the chart: its panels stacked at full width, as on a phone, so neither leaves a void beside the other */
-  [data-testid="stMain"] .st-key-workspace [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(2):last-child) > [data-testid="stColumn"]:nth-child(1),
-  [data-testid="stMain"] .st-key-workspace [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(2):last-child) > [data-testid="stColumn"]:nth-child(2) {
+  [data-testid="stMain"] .st-key-workspace [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(2), :nth-child(2):nth-last-child(1)):nth-child(1),
+  [data-testid="stMain"] .st-key-workspace [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(2), :nth-child(2):nth-last-child(1)):nth-child(2) {
     flex: 1 1 100% !important; flex-basis: 100% !important; width: 100% !important; }
   .st-key-workspace [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; row-gap: 12px !important; }
   .st-key-chartframe iframe { height: 676px !important; }
-  [data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(2):last-child) > [data-testid="stColumn"]:nth-child(1),
-  [data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(2):last-child) > [data-testid="stColumn"]:nth-child(2),
+  [data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(2), :nth-child(2):nth-last-child(1)):nth-child(1),
+  [data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(2), :nth-child(2):nth-last-child(1)):nth-child(2),
   [data-testid="stMain"] .st-key-workspace .st-key-chartgrid [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { flex: 1 1 100% !important; flex-basis: 100% !important; width: 100% !important; }
   .st-key-chartgrid iframe { height: 520px !important; }
   .st-key-chartgrid .pane-err { height: 160px !important; }
@@ -463,14 +463,14 @@ html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructi
      zero-height line break between them adds none. */
   html body .st-key-toolbar { padding: 8px 16px !important; }
   html body .st-key-toolbar [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; row-gap: 0 !important; column-gap: 8px !important; }
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"] { margin: 0 !important; padding: 0 !important; border: none !important; }
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(1) { order: 1; flex: 1 1 160px !important; }
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(2) { order: 2; flex: 0 0 auto !important; }
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(5) { order: 3; flex: 0 0 100% !important; height: 0; overflow: hidden; display: block !important; }   /* the line break */
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(3) { order: 4; margin-top: 8px !important; }
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(4) { order: 5; margin-top: 8px !important; }
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(6) { order: 6; margin-top: 8px !important; margin-left: auto !important; }
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(7) { order: 7; margin-top: 8px !important; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)) { margin: 0 !important; padding: 0 !important; border: none !important; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(1) { order: 1; flex: 1 1 160px !important; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(2) { order: 2; flex: 0 0 auto !important; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(5) { order: 3; flex: 0 0 100% !important; height: 0; overflow: hidden; display: block !important; }   /* the line break */
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(3) { order: 4; margin-top: 8px !important; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(4) { order: 5; margin-top: 8px !important; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(6) { order: 6; margin-top: 8px !important; margin-left: auto !important; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(7) { order: 7; margin-top: 8px !important; }
   [data-testid="stTabs"] [data-baseweb="tab-panel"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; }
   /* the bottom panel: each tab's columns stack at full width (side by side, a six-column table had 400px and was cut);
      the headline cards keep one even row instead of wrapping three and two */
@@ -482,20 +482,20 @@ html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructi
 }
 /* eight cards in one row broke their numbers in two on a tablet: two rows of four */
 @media (min-width: 641px) and (max-width: 1100px) {
-  html body [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+  html body [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"]:has(> .stColumn:nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
 }
 /* five in a row on an upright iPad mini did the same ("23,708.2 / 2"): three over two */
 @media (min-width: 641px) and (max-width: 833px) {
-  html body [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
-  html body [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(5):last-child) > [data-testid="stColumn"] { grid-column: span 2; }
-  html body [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(5):last-child) > [data-testid="stColumn"]:nth-child(n+4) { grid-column: span 3; }
+  html body [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"]:has(> .stColumn:nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+  html body [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(5), :nth-child(2):nth-last-child(4), :nth-child(3):nth-last-child(3), :nth-child(4):nth-last-child(2), :nth-child(5):nth-last-child(1)) { grid-column: span 2; }
+  html body [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(5), :nth-child(2):nth-last-child(4), :nth-child(3):nth-last-child(3), :nth-child(4):nth-last-child(2), :nth-child(5):nth-last-child(1)):nth-child(n+4) { grid-column: span 3; }
 }
 @media (max-width: 640px) {
   html body [data-testid="stMain"] .block-container, html body [data-testid="stMain"] [data-testid="stMainBlockContainer"] {
     padding: 10px 10px 20px !important; }
   [data-testid="stMain"] [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] { gap: 10px !important; }
   /* one 10px rhythm on a phone: the chrome card joins at the page's gap, and the workspace and rail use it too */
-  [data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"] .command-bar) { margin-bottom: -10px !important; }
+  [data-testid="stElementContainer"]:has(> .stMarkdown .command-bar) { margin-bottom: -10px !important; }
   .st-key-workspace [data-testid="stHorizontalBlock"] { row-gap: 10px !important; }
   .st-key-workspace [data-testid="stColumn"] [data-testid="stVerticalBlock"]:not([class*="st-key-panel-"]):not(.st-key-chartframe) { gap: 10px !important; }
 
@@ -509,14 +509,14 @@ html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructi
      appearance. The buttons go to icons. */
   html body .st-key-toolbar { padding: 8px 10px !important; }
   html body .st-key-toolbar [data-testid="stHorizontalBlock"] { row-gap: 8px !important; }
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"], [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(3), [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(4), [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(6), [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(7) { margin: 0 !important; }   /* the tablet's line-two margins do not apply: row-gap spaces the lines here */
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(1) { order: 1; flex: 1 1 0 !important; }
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(6) { order: 2; }
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(5) { display: none !important; }
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(2) { order: 4; flex: 0 0 100% !important; }
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(3) { order: 5; }
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(4) { order: 6; }
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(7) { order: 7; margin-left: auto !important; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)), [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(3), [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(4), [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(6), [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(7) { margin: 0 !important; }   /* the tablet's line-two margins do not apply: row-gap spaces the lines here */
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(1) { order: 1; flex: 1 1 0 !important; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(6) { order: 2; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(5) { display: none !important; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(2) { order: 4; flex: 0 0 100% !important; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(3) { order: 5; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(4) { order: 6; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(7) { order: 7; margin-left: auto !important; }
   .st-key-toolbar [data-testid="stColumn"]:nth-child(2) > *, .st-key-toolbar [data-testid="stColumn"]:nth-child(2) [data-testid="stVerticalBlock"],
   .st-key-toolbar [data-testid="stColumn"]:nth-child(2) [data-testid="stElementContainer"],
   .st-key-toolbar [data-testid="stColumn"]:nth-child(2) [data-testid="stButtonGroup"] { width: 100% !important; max-width: 100% !important; }
@@ -559,8 +559,8 @@ html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructi
 }
 /* A phone: the symbol and its search on a line of its own, and the seven controls across the next, as evenly as the intervals below */
 @media (max-width: 640px) {
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(1),
-  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(6) { flex: 0 0 100% !important; width: 100% !important; min-width: 100% !important; }
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(1),
+  [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(6) { flex: 0 0 100% !important; width: 100% !important; min-width: 100% !important; }
   html body .st-key-toolbar [data-testid="stColumn"]:nth-child(6) [data-testid="stVerticalBlock"] { width: 100% !important; }
   html body .st-key-toolbar .st-key-tb_actions { width: 100% !important; }
   html body .st-key-toolbar .st-key-tb_actions > * { flex: 1 1 0 !important; }
@@ -684,8 +684,8 @@ html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructi
 }
 .st-key-nodata [data-testid="stElementContainer"] { margin-bottom: 12px !important; }
 @media (max-width: 640px) {
-  html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(1) { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
-  html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(6) { flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; }
+  html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(1) { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
+  html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(6) { flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; }
   html body .st-key-toolbar .st-key-tb_actions { width: auto !important; justify-content: flex-end !important; }
   html body .st-key-toolbar .st-key-tb_actions [data-testid="stButton"] button { width: 30px !important; min-width: 30px !important; }
 }
@@ -693,14 +693,14 @@ html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructi
 /* Settings: a form's width, not the page's; an input that nothing reads while another is off looks it */
 html body [data-testid="stDialog"] [role="dialog"]:has(.set-dialog) { width: min(720px, calc(100vw - 24px)) !important; max-width: none !important; }
 html body [data-testid="stDialog"] [role="dialog"]:has(.board-dialog) { width: min(1080px, calc(100vw - 24px)) !important; max-width: none !important; }
-[data-testid="stDialog"] [data-testid="stElementContainer"]:has(> [data-testid="stHtml"] :is(.set-dialog, .board-dialog)) { display: none; }
+[data-testid="stDialog"] [data-testid="stElementContainer"]:has(> .stHtml :is(.set-dialog, .board-dialog)) { display: none; }
 [data-testid="stDialog"] :is(.stCheckbox, .stNumberInput, .stSelectbox):has(input:disabled) :is(label, [data-baseweb="select"], [data-testid="stNumberInputContainer"]) { opacity: .45; }
 
 /* the workspace's restore box, in the page's own surfaces (Streamlit draws it from its dark base theme) */
 [data-testid="stFileUploaderDropzone"] { background: var(--surface-2) !important; border: 1px dashed var(--line-strong) !important; color: var(--ink-secondary) !important; }
 [data-testid="stFileUploaderDropzone"] :is(span, small, div, svg) { color: var(--ink-secondary) !important; }
 [data-testid="stFileUploaderFile"] :is(div, span, small, svg) { color: var(--ink) !important; }
-[data-testid="stElementContainer"]:has(.an-notify-state:empty) { display: none; }        /* nothing to say: no box */
+[data-testid="stElementContainer"]:has(.an-notify-state:not(.has-word)) { display: none; }        /* nothing to say: no box */
 
 /* a phone: the symbol keeps room for its name. Refresh gives way: the page renews itself, and the search has it by name */
 @media (max-width: 640px) { html body .st-key-toolbar .st-key-tb_actions > *:has(.st-key-tb_refresh), html body .st-key-toolbar .st-key-tb_actions .st-key-tb_refresh { display: none !important; } }
@@ -741,9 +741,9 @@ html body [data-testid="stDialog"] button[data-testid^="stBaseButton"]:disabled 
 @media (max-width: 350px) { .st-key-panel-watch .panel-hdr .ph-right { display: none; } }
 /* the narrowest phones: beside seven controls the symbol had 20px. It shares its line with Paper and Slate, and they take the next */
 @media (max-width: 340px) {
-  html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(1) { order: 0 !important; }
-  html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(7) { order: 1 !important; }
-  html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7):last-child) > [data-testid="stColumn"]:nth-child(6) { order: 2 !important; flex: 0 0 100% !important; width: 100% !important; }
+  html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(1) { order: 0 !important; }
+  html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(7) { order: 1 !important; }
+  html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"][data-testid]:is(:nth-child(1):nth-last-child(7), :nth-child(2):nth-last-child(6), :nth-child(3):nth-last-child(5), :nth-child(4):nth-last-child(4), :nth-child(5):nth-last-child(3), :nth-child(6):nth-last-child(2), :nth-child(7):nth-last-child(1)):nth-child(6) { order: 2 !important; flex: 0 0 100% !important; width: 100% !important; }
   html body [data-testid="stMain"] .st-key-toolbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:is(:nth-child(2), :nth-child(3), :nth-child(4)) { order: 3; }
   html body .st-key-toolbar .st-key-tb_actions { width: 100% !important; justify-content: space-between !important; }
 }

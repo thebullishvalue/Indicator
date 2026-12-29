@@ -54,7 +54,7 @@ def command_bar(*, name: str, description: str, price: float | None, change_pct:
     st.markdown(
         f'<div class="command-bar"><div class="cb-in"><div class="cb-head">{brand}'
         f'<div class="cb-instrument"><span class="eyebrow">{H.escape(description)}</span><span class="sym">{_phrases(name)}</span></div>'
-        f'{quote}{state}</div>' + (f'<div class="cb-facts">{facts}</div>' if facts else "") + '</div></div>',
+        f'{quote}{state}</div>' + (f'<div class="cb-facts of{facts.count("cb-meta")}">{facts}</div>' if facts else "") + '</div></div>',
         unsafe_allow_html=True,
     )
 
@@ -92,7 +92,7 @@ def panel_header(title: str = "", *, context: str = "", meta: str = "", chip_: t
         '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/>'
         '<path d="M12 16v-4M12 8h.01"/></svg>'
         f'<span class="ph-help-text">{H.escape(help)}</span></span>' if help else "")
-    st.markdown(f'<div class="panel-hdr"><div class="ph-left">{left}</div><div class="ph-right">{right}</div></div>',
+    st.markdown(f'<div class="panel-hdr"><div class="ph-left">{left}</div><div class="ph-right{" on" if right else ""}">{right}</div></div>',
                 unsafe_allow_html=True)
 
 

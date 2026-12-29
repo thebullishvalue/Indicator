@@ -68,7 +68,7 @@ def test_the_header_is_two_bands_with_a_place_for_each_part(monkeypatch):
     monkeypatch.setattr(components.st, "markdown", lambda html, **_: said.append(html))
     components.command_bar(name="NIFTY", description="Nifty 50", price=1234.5, change_pct=-0.5, decimals=2,
                            meta=[("Exchange", "NSE"), ("As of", "24 Dec 2026")], status=("Closed", "neutral"))
-    head, facts = said[0].split('<div class="cb-facts">')
+    head, facts = re.split(r'<div class="cb-facts of\d+">', said[0])
     order = [head.index(f'class="{c}"') for c in ("cb-brand", "cb-instrument", "cb-quote", "cb-status")]
     assert order == sorted(order) and facts.count('<div class="cb-meta ') == 2
 
@@ -121,3 +121,46 @@ def test_a_finger_moves_the_page_and_the_lit_segment_stays_lit():
         assert theme.st.session_state["k"] == "B"
     finally:
         theme.st.session_state = was
+
+def _looked_up() -> list[str]:
+    """What stands inside every :has() of the app's stylesheets."""
+    out = []
+    for sheet in (ROOT / "ui").glob("*.css"):
+        css = re.sub(r"/\*.*?\*/", "", sheet.read_text(encoding="utf-8"), flags=re.S)
+        for found in re.finditer(r":has\(", css):
+            depth, end = 1, found.end()
+            while depth:
+                depth += {"(": 1, ")": -1}.get(css[end], 0)
+                end += 1
+            out.append(css[found.end():end - 1])
+    return out
+
+
+def test_no_lookup_makes_every_chart_label_dear():
+    """An [attribute], or a * inside :has() made the browser re-read the page for each
+    label a chart draws: 15ms a label, seconds for a page of charts. Streamlit's elements
+    carry their names as classes too."""
+    bad = [x for x in _looked_up() if re.search(r"\[|\*", x)]
+    assert not bad, bad
+    assert _looked_up()
+    sheets = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "ui").glob("*.css"))
+    assert '[data-testid="stMainBlockContainer"]:has(' not in sheets    # the whole page hangs under it
+
+
+def test_the_stylesheet_is_sent_without_its_notes():
+    from ui import theme
+    lean = theme._lean(CSS)
+    assert "/*" not in lean and len(lean) < len(CSS) * 0.75
+    assert lean.count("{") == re.sub(r"/\*.*?\*/", "", CSS, flags=re.S).count("{")    # every rule is still there
+
+
+def test_what_is_on_the_page_is_not_washed_out_while_it_works():
+    assert '.stApp [data-stale="true"] { opacity: 1 !important; }' in CSS
+    assert '.stApp[data-test-script-state="running"]::after' in CSS
+
+
+def test_the_built_in_theme_is_paper():
+    """The first picture is Streamlit's own theme: dark, it flashed black before the page."""
+    config = (ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8")
+    assert 'base="light"' in config.replace(" ", "") and "enableWebsocketCompression = true" in config
+    assert config.count("[server]") == 1 and config.count("[theme]") == 1

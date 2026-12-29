@@ -1962,7 +1962,7 @@ with left:
             # each chart's height, which the page sets on its frame (tablets and phones stack them at their own height)
             st.html("<style>" + (":root{--chart-h:clamp(740px,calc(100dvh - 217px),1100px)}" if stacked else "") +
                     "".join(f".st-key-chartgrid .st-key-pane{i} iframe{{height:{h}}}" for i, h in heights.items()) +
-                    f'</style><i id="an-pane" data-i="{ss.active}" hidden></i>')
+                    f'</style><i id="an-pane" class="i{ss.active}" data-i="{ss.active}" hidden></i>')
             for col, idxs in zip(st.columns(len(spec), gap="small"), spec):
                 with col:
                     for i in idxs:

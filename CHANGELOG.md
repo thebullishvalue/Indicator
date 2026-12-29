@@ -12,6 +12,15 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.28.0] — 2026-12-29
+### Changed
+- **Nothing is washed out while it works.** A slow press faded the page to a third and back. It stays as it is; work past half a second
+  is said by one still line at the top edge.
+- **The first picture is light.** The app opened white, then black, then light.
+- **Less is sent.** The stylesheet goes without its notes, near half of it.
+### Fixed
+- **A number being typed is not covered** by "Press Enter to submit form".
+
 ## [Terminal 1.27.0] — 2026-12-28
 ### Changed
 - **Every note stands in a box.** The desk tabs, Settings, Search, Compare, Alerts, Layout, Workspace, the Board and the sign-in page had

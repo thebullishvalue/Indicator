@@ -256,7 +256,7 @@
     try { if (P.Notification.permission === 'granted') { const x = new P.Notification('Anumaan alert', { body: n.text, tag: n.id }); x.onclick = () => { P.focus(); x.close(); }; } } catch (e) {}
   });
   const allowed = () => { try { return { granted: 'On in this browser.', denied: 'Blocked in this browser: allow notifications for this site in its settings.', default: '' }[P.Notification.permission]; } catch (e) { return 'This browser has no notifications here.'; } };
-  const label = () => { const s = $('.an-notify-state'); if (s && s.textContent !== allowed()) s.textContent = allowed(); names_(); };
+  const label = () => { const s = $('.an-notify-state'); if (s && s.textContent !== allowed()) { s.textContent = allowed(); s.classList.toggle('has-word', !!allowed()); } names_(); };
   const names_ = () => Object.entries(LABELS).forEach(([k, v]) => D.querySelectorAll(`.st-key-${k} button`).forEach(b => { if (b.getAttribute('aria-label') !== v) b.setAttribute('aria-label', v); }));
   setInterval(label, 1500);
 

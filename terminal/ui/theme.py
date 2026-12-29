@@ -9,12 +9,13 @@ from __future__ import annotations
 import functools
 import html
 import re
+from functools import lru_cache
 from pathlib import Path
 
 import streamlit as st
 
 HERE = Path(__file__).parent
-VERSION = "1.27.0"
+VERSION = "1.28.0"
 PRODUCT = "Anumaan"
 
 LIGHT_TOKENS = """
@@ -272,16 +273,20 @@ def one_stays(key: str, start, then=None):
     return put
 
 
-def turn_guard() -> None:
-    """Puts the guard on the page once; the frame that carries it takes no room."""
+def unseen(script: str) -> None:
+    """Run ``script`` in the page without taking room: the mark before it lifts both out of the layout."""
     from streamlit.components.v1 import html as _html
 
-    _html(
-        "<script>/* sidebar-popover-guard: lifted out of the layout */(function(){try{var d=window.parent.document;"
+    st.markdown('<span class="unseen"></span>', unsafe_allow_html=True)
+    _html(script, height=0)
+
+
+def turn_guard() -> None:
+    """Puts the guard on the page once; the frame that carries it takes no room."""
+    unseen(
+        "<script>(function(){try{var d=window.parent.document;"
         "if(d.getElementById('turn-guard'))return;var s=d.createElement('script');s.id='turn-guard';"
-        's.textContent="' + _TURN_GUARD_JS + _TOUCH_GUARD_JS + '";d.head.appendChild(s);}catch(e){}})();</script>',
-        height=0,
-    )
+        's.textContent="' + _TURN_GUARD_JS + _TOUCH_GUARD_JS + '";d.head.appendChild(s);}catch(e){}})();</script>')
 
 
 @functools.lru_cache(maxsize=2)
@@ -291,12 +296,18 @@ def _plain_css(files: tuple) -> str:
     return re.sub(r"\n\s*", "\n", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
 
 
+@lru_cache(maxsize=4)
+def _lean(css: str) -> str:
+    """The stylesheet without its notes, which were near half of it: the browser reads it again at each page."""
+    return re.sub(r"\s*\n\s*", "\n", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
+
+
 def inject_css(theme: str = "dark") -> None:
     files = (HERE / "theme.css", HERE / "terminal.css")
     css = _plain_css(tuple((str(f), f.stat().st_mtime_ns) for f in files))
     if theme == "light":
         css += LIGHT_TOKENS
-    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+    st.markdown(f"<style>{_lean(css)}</style>", unsafe_allow_html=True)
 
 
 # ── The progress card ─────────────────────────────────────────────────────────
