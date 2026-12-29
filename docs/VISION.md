@@ -285,6 +285,22 @@ The owner could not build one by clicking: a click on a name opened its chart. A
 | 51 | **A formula is as long as it needs to be** | TradingView stops at ten [25]; Kite answers three requests a second [21] | Ten; thirty took over 45 s | Thirty, in the time its requests need: 10 s | **Met.** 11 s the first time, against the stand-in for Kite |
 `tests/test_formula.py` holds 46 to 48.
 
+## How the page moves (1.33.0)
+
+The owner's words: still jerky at a change of look, of symbol and of formula, and a formula of thirty funds stuck the page. Eighteen operations were timed and filmed
+frame by frame, with Kite and without.
+
+| | Principle | Source | Before | Target | 1.33.0, measured |
+|---|---|---|---|---|---|
+| 52 | **The server does nothing while somebody waits** | Streamlit clears all memory after each run unless told not to [27] | 210 ms a run in which everything stood still; 250 ms from a click to the first answer | Under 100 ms to the first answer | **Met.** About 50 ms; 287 MB after fifty changes of symbol, as after ten |
+| 53 | **Nothing moves that was not asked to** | A shift under 0.1 is good [11] | 0.2 to 2.8 at most clicks | Under 0.1 at every one | **Met.** 0.04 at most, over 36 measurements |
+| 54 | **What the browser can do, it does at the click** | 0.1 s feels like one's own hand [28]; a filter turns light to dark and keeps the hues [29] | A change of look took 0.7 s, through a grey frame | Within 0.1 s | **Met**: under 80 ms, on one chart, four charts and a phone |
+| 55 | **A wait under a second is left alone; a long one says how long** | No sign needed under 1 s; past 10 s, how far it is [28] | Each click paled the chart; thirty symbols said nothing for 10 s | No flicker; a count and a way out | **Met.** Pales after half a second; Cancel is back in 0.35 s |
+| 56 | **The last click comes first** | Kite's three requests a second [21] | 9.9 s for a symbol after a formula given up | Not behind what nobody waits for | **Met.** 3.5 s |
+
+One hitch is left: as a new chart is put together the page draws no frame for 0.12 to 0.2 s (the old chart stands still meanwhile), on this machine without a graphics card.
+`tests/test_motion.py` holds 52 to 56.
+
 Measured with the real Kite CLI 0.3.2 against a stand-in for Zerodha's servers that speaks their formats, on one machine. **Not measured:** a real Zerodha
 account, for which `scripts/kite_check.py` was written. Not done: market depth, which the stream carries and no part of the terminal shows.
 
@@ -314,6 +330,9 @@ account, for which `scripts/kite_check.py` was written. Not done: market depth, 
 [24]: https://instant.page/
 [25]: https://www.tradingview.com/support/solutions/43000502298/
 [26]: https://www.tradingview.com/charting-library-docs/latest/customization/Featuresets/
+[27]: https://github.com/streamlit/streamlit/blob/1.52.2/lib/streamlit/runtime/scriptrunner/script_runner.py
+[28]: https://www.nngroup.com/articles/response-times-3-important-limits/
+[29]: https://developer.mozilla.org/en-US/docs/Web/CSS/filter
 
 Sources: TradingView's shortcuts [1], NSE's securities list [2], Bloomberg on its Terminal [3] and on consistency [4], Nielsen Norman
 Group on response times [5], Streamlit's fragments [6], Lightweight Charts [7], Baymard on the Back button [8], TradingView's
@@ -322,4 +341,5 @@ progressive disclosure [12], Lightweight Charts' scrolling [13], Streamlit Commu
 keyboard traps [16], Lighthouse's slow line [17], web.dev on being offline [18], Material on a bar of destinations [19], MDN on
 decompression in the browser [20], Zerodha's Kite CLI [21] and its stream of prices [22], MDN on
 `:has()` [23], instant.page on hovering [24], TradingView on spread charts [25] and
-on the signs in its symbol search [26].
+on the signs in its symbol search [26], Streamlit's own code [27], Nielsen Norman Group on the three limits of response times [28]
+and MDN on filters [29].

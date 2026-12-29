@@ -270,6 +270,20 @@ def _told_apart(names: dict[str, str]) -> dict[str, str]:
     return {t: f"{ex(t)}:{n}" if seen.count(n) > 1 else n for t, n in names.items()}
 
 
+SUM_IN: dict[str, int] = {}              # formula -> how many of its symbols' bars are in, while it is worked out (app.py, adding)
+
+
+def _counted(ticker: str, load):
+    """load, counting the symbols of a formula as their bars come in."""
+    SUM_IN[ticker] = 0
+
+    def one(*a):
+        got = load(*a)
+        SUM_IN[ticker] = SUM_IN.get(ticker, 0) + 1
+        return got
+    return one
+
+
 def _short(ticker: str, shown: str) -> str:
     return ticker[:-3] if ticker.endswith((".NS", ".BO")) else shown
 
@@ -393,17 +407,18 @@ def formula_kite(ticker: str, tfk: str, fresh: float = 20.0, days: int | None = 
     # Kite answers three requests a second. A long formula makes fewer of them for each symbol:
     # one each for thirty, which is ten seconds.
     reach = lambda k: max(1, FORMULA_ASKS // len(legs)) * KT.CANDLES[k][2]      # noqa: E731
+    ahead = ahead or len(legs) > 6         # its requests give way to a single symbol's: given up for another chart, thirty of them kept that chart waiting for ten seconds
     fresh = max(fresh, 2.0 * len(legs))                    # with twenty seconds the first of thirty were old when the last had come, and all were asked for again
     if tfk in ("D", "W", "M"):
         days = min(days or KT.CANDLES["D"][3], reach("D"))
-        got = dict(zip(legs, _side_by_side(lambda t: KT.bars(t, "D", fresh, days, ahead), legs)))
+        got = dict(zip(legs, _side_by_side(_counted(ticker, lambda t: KT.bars(t, "D", fresh, days, ahead)), legs)))
         return _formula_of(ticker, tfk, {t: g[0] for t, g in got.items()}), _formula_meta(ticker, {t: g[1] for t, g in got.items()})
     base, sec = FORMULA_FROM[tfk], TIMEFRAMES[tfk].sec
     xs = {t: KT.instrument(t) for t in legs}
     if None in xs.values():
         raise LookupError(f"Kite does not list {next(t for t, x in xs.items() if x is None)}")
     span = {t: min(400, days or KT.days_for(x, 5000, sec)) for t, x in xs.items()}
-    got = dict(zip(legs, _side_by_side(lambda t: KT.candles(xs[t], base, fresh, min(reach(base), *span.values()), ahead), legs)))
+    got = dict(zip(legs, _side_by_side(_counted(ticker, lambda t: KT.candles(xs[t], base, fresh, min(reach(base), *span.values()), ahead)), legs)))
     if short := [t for t, d in got.items() if not len(d)]:
         raise LookupError(f"Kite has no {base} bars for {name_of(short[0])[0]}")
     hrs = [KT.hours(x, pd.Timestamp.now(tz=KT.TZ)) for x in xs.values()]
@@ -415,6 +430,7 @@ def formula_kite(ticker: str, tfk: str, fresh: float = 20.0, days: int | None = 
 def formula(ticker: str, tfk: str, load) -> tuple[pd.DataFrame, dict]:
     """A formula's bars where some of its symbols are Yahoo's. load(ticker, interval) -> (bars, meta), as `fetch` gives them."""
     legs, base = F.legs(ticker), "D" if tfk in ("D", "W", "M") else FORMULA_FROM_YAHOO[tfk]
+    load = _counted(ticker, load)
     got = {t: load(t, base) for t in legs}
     if short := [t for t, g in got.items() if g[0] is None or not len(g[0])]:
         raise LookupError(f"there are no {base} bars for {name_of(short[0])[0]}")
@@ -886,7 +902,12 @@ def availability(ticker: str) -> dict[str, str]:
     if KT.serves(ticker):
         return {k: "" for k in TIMEFRAMES}
     if F.is_(ticker):
-        got = _side_by_side(availability, F.legs(ticker))
+        legs = F.legs(ticker)
+        if len(legs) > 6:              # four requests a symbol were 120 for thirty, and its bars waited behind them: one batch says that they exist, the bars say the rest
+            q = quotes(legs)
+            gone = next((t for t in legs if t not in q), None)
+            return {k: f"Yahoo has no bars for {gone}" if gone else "" for k in TIMEFRAMES}
+        got = _side_by_side(availability, legs)
         return {k: next((g[k] for g in got if g[k]), "") for k in TIMEFRAMES}
     if KT.only(ticker):
         return {k: "" if KT.held(ticker, k) else "Kite is not connected" for k in TIMEFRAMES}

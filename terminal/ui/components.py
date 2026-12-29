@@ -35,8 +35,21 @@ def chip(label: str, tone: str = "neutral") -> str:
     return f'<span class="chip chip-{H.escape(tone)}">{H.escape(label)}</span>'
 
 
+def note_chip(items: list[tuple[str, str]] | None) -> str:
+    """What the viewer should know of this chart's data, as one word in the header; a click or Enter opens the text (bridge/palette.js, note)."""
+    if not items:
+        return ""
+    bad = [k for k, _ in items if k != "info"]
+    n = len(items)
+    word = f"{len(bad)} warning{'s' if len(bad) > 1 else ''}" if bad else f"{n} note{'s' if n > 1 else ''}"
+    text = "".join(f'<div class="notice notice-{k}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+                   f'stroke-linecap="round" stroke-linejoin="round">{_NOTICE_ICON[k]}</svg><span>{H.escape(t)}</span></div>' for k, t in items)
+    return (f'<span class="chip chip-{"warning" if bad else "info"} cb-note" role="button" tabindex="0" aria-haspopup="true" title="{H.escape(items[0][1])}">{word}</span>'
+            f'<div class="cb-note-text" role="note">{text}</div>')
+
+
 def command_bar(*, name: str, description: str, price: float | None, change_pct: float | None, decimals: int,
-                meta: list[tuple[str, str]], status: tuple[str, str] | None = None, ticker: str = "") -> None:
+                meta: list[tuple[str, str]], status: tuple[str, str] | None = None, ticker: str = "", notes: list | None = None) -> None:
     """Identity, then value, then trust - the design system's reading order. ticker: whose price it is, for the live line (bridge/live.js)."""
     quote = ""
     if price is not None:
@@ -49,7 +62,7 @@ def command_bar(*, name: str, description: str, price: float | None, change_pct:
     facts = "".join(f'<div class="cb-meta {slug(k)}"><span class="k">{H.escape(k)}</span><span class="v">{_phrases(v)}</span></div>'
                     for k, v in meta if v)
     brand = '<div class="cb-brand"><span class="mark">ANU<span class="accent-ink">MAAN</span></span><span class="sub">अनुमान</span></div>'
-    state = f'<div class="cb-status">{chip(*status)}</div>' if status else ""
+    state = f'<div class="cb-status">{note_chip(notes)}{chip(*status) if status else ""}</div>' if status or notes else ""
     # Two bands (theme.css): the head says what this is, its value and the market's state; the facts are a row of cells.
     st.markdown(
         f'<div class="command-bar"><div class="cb-in"><div class="cb-head">{brand}'
@@ -64,15 +77,6 @@ _NOTICE_ICON = {
     "warn": '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
     "error": '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
 }
-
-
-def notices(items: list[tuple[str, str]]) -> None:
-    """[(kind, text)]: conditions of the chart in front of the viewer - info, warn or error - one line each."""
-    rows = "".join(
-        f'<div class="notice notice-{k}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-        f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{_NOTICE_ICON[k]}</svg><span>{H.escape(t)}</span></div>'
-        for k, t in items)
-    st.markdown(f'<div class="notices">{rows}</div>', unsafe_allow_html=True)
 
 
 def box(text: str, kind: str = "info", markup: bool = False) -> None:

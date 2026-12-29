@@ -15,7 +15,7 @@ from pathlib import Path
 import streamlit as st
 
 HERE = Path(__file__).parent
-VERSION = "1.32.0"
+VERSION = "1.33.0"
 PRODUCT = "Anumaan"
 
 LIGHT_TOKENS = """
@@ -305,9 +305,9 @@ def _lean(css: str) -> str:
 def inject_css(theme: str = "dark") -> None:
     files = (HERE / "theme.css", HERE / "terminal.css")
     css = _plain_css(tuple((str(f), f.stat().st_mtime_ns) for f in files))
-    if theme == "light":
-        css += LIGHT_TOKENS
-    st.markdown(f"<style>{_lean(css)}</style>", unsafe_allow_html=True)
+    # Paper's colours are always on the page, switched on or off by `media`: the browser changes the look by itself at a click (bridge/palette.js, look)
+    st.markdown(f"<style>{_lean(css)}</style><style class=\"an-paper\" media=\"{'all' if theme == 'light' else 'not all'}\">{_lean(LIGHT_TOKENS)}</style>",
+                unsafe_allow_html=True)
 
 
 # ── The progress card ─────────────────────────────────────────────────────────

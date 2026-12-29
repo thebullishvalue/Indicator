@@ -127,7 +127,7 @@
     tk = args.tokens; now = args; order = [];
     args.rows.forEach(r => { const q = heard[r.t]; if (q && Date.now() / 1000 + 19800 - q[2] < 120) { r.last = q[1]; if (q[7]) { r.chg = q[1] - q[7]; r.pct = (q[1] - q[7]) / Math.abs(q[7]) * 100; } } });   // the page's quotes can be a minute old
     const top = document.getElementById('box').scrollTop;
-    document.documentElement.style.setProperty('--acc', tk.accent);
+    document.documentElement.style.setProperty('--acc', tk.accent); window.__anumaanLook = tk.bg === '#FFFFFF' ? 'Paper' : 'Slate'; try { window.parent.__anumaanDesk.tone(window.frameElement); } catch (e) { /* before the page's own script */ }
     if (args.mylist === null || args.mylist === undefined) {
       if (!synced) {
         synced = true;
@@ -208,16 +208,19 @@
     document.querySelectorAll('td .sym').forEach(el => { if (el.scrollWidth > el.clientWidth) el.style.fontSize = '12px'; });
     send('streamlit:setFrameHeight', { height: args.cap || 420 });
   }
-  // A run of the page sets its plain title again, and a list that has not changed is not drawn again: the name is kept here.
-  let name = null, watcher = null;
+  // A run of the page sets its plain title again, and a list that has not changed is not drawn again: the name is kept, on the page
+  // itself. Two of these frames can stand side by side for a moment, the last page's and this one's. Each kept its own name, and each
+  // put it back at the other's change, without end: the browser stood still. Now there is one name, and it is put back once a turn.
+  let watcher = null, due = 0;
+  const alone = () => { due = 0; try { const n = page.__anumaanTitle; if (n && page.document.title !== n) page.document.title = n; } catch (e) {} };
   function named(t) {
-    name = t;
+    page.__anumaanTitle = t = t.replace(/\s+/g, ' ').trim();          // as the browser reads a title back
     if (page.document.title !== t) page.document.title = t;
     if (watcher) return;
-    watcher = new MutationObserver(() => { if (name && page.document.title !== name) page.document.title = name; });
+    watcher = new MutationObserver(() => { if (!due) due = setTimeout(alone, 50); });
     watcher.observe(page.document.head, { childList: true, subtree: true, characterData: true });
   }
-  window.addEventListener('pagehide', () => { if (watcher) watcher.disconnect(); });
+  window.addEventListener('pagehide', () => { if (watcher) watcher.disconnect(); clearTimeout(due); });
   window.addEventListener('message', (ev) => { if (ev.source === window.parent && ev.data && ev.data.type === 'streamlit:render') render(ev.data.args); });
   send('streamlit:componentReady', { apiVersion: 1 });
 </script></body></html>

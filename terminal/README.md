@@ -108,7 +108,7 @@ again. Yahoo's own output (rate limits, retries) and Python warnings appear as d
 ## When something does not go as asked
 
 The terminal says so, rather than drawing nothing or the wrong thing. Events are toasts, at the bottom right; conditions of
-the chart in front of you are notices, under the toolbar, for as long as they hold.
+the chart in front of you are one word in the header, **1 note** or **1 warning**, for as long as they hold; a click opens the text.
 
 | What happened | What the terminal does |
 |---|---|
@@ -256,7 +256,7 @@ On a phone the rail folds behind the pen at the left of the chart strip, and fol
 ## Screens
 
 It works on any screen, and every size is organised the same way, top to bottom: the mark and the market's state, the
-instrument and its quote, the toolbar, notices, the chart, the watchlist, the Symbol box (tablet and phone), the bottom panel.
+instrument and its quote with the chart's notices, the toolbar, the chart, the watchlist, the Symbol box (tablet and phone), the bottom panel.
 
 | | Desktop (over 1100px) | Tablet (641-1100px) | Phone (640px and under) |
 |---|---|---|---|

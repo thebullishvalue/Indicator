@@ -155,20 +155,12 @@ def app_footer() -> None:
                 unsafe_allow_html=True)
 
 
-_look = st.empty()
-
-
-def wear(look: str) -> None:
-    """The page's styles, in one of the two looks. A change of look is put on beside the new watchlist and the new chart, not ahead of
-    them: the page used to turn dark a third of a second before the list did, whose rows could not be read in between."""
-    with _look:
-        theme.inject_css("light" if look == "Paper" else "dark")
-    ss.look_on = look
-
-
-_to = auth.look(ss.appearance)
-_change = auth.signed_in() and ss.get("look_on") not in (None, _to)
-wear(ss.look_on if _change else _to)
+# A container, never an st.empty(): that tells the browser to take out what is there, and the styles came a moment later. When it drew
+# in between, the whole page stood unstyled and 80 px lower for a tenth of a second. What a container holds stays until it is replaced.
+# The look itself is changed by the browser at the click, page, chart and list together (bridge/palette.js, tone); this says the same after it.
+_out_of_sight = st.container(key="bridgebox")      # what is on the page and takes no room of it: one box, as each has a gap round it
+with _out_of_sight:
+    theme.inject_css("light" if auth.look(ss.appearance) == "Paper" else "dark")
 theme.turn_guard()
 
 # ── the way in ─────────────────────────────────────────────────────────────
@@ -255,6 +247,8 @@ def load_bars(ticker: str, tfk: str):
 def load_year(ticker: str) -> pd.DataFrame:
     """A year of daily bars for the 52-week range: one short request to Kite, where the whole history takes four. The tabs that read
     all of it ask for the rest when they are drawn."""
+    if F.is_(ticker) and len(F.legs(ticker)) > 6:       # the same request for each symbol as the tabs' daily bars: made once, it is ten seconds less for thirty
+        return load_bars(ticker, "D")[0].iloc[-D.YEAR:]
     got = D.from_kite(ticker, "D", days=D.YEAR)
     return got[0] if got is not None else load_bars(ticker, "D")[0]
 
@@ -288,7 +282,18 @@ def ahead_of(fn, *a) -> None:
     add_script_run_ctx(threading.Thread(target=_quietly, args=(fn, *a), daemon=True), get_script_run_ctx()).start()
 
 
-def patiently(fn, *a):
+def adding(slot, ticker: str, since: float) -> None:
+    """What a long formula is doing while its symbols come in, over the chart: how many are here, and a way out."""
+    n, k = len(F.legs(ticker)), D.SUM_IN.get(ticker, 0)
+    if n < 4 or time.monotonic() - since < 0.8 or ss.get("_said_in") == (ticker, k):
+        return
+    ss["_said_in"] = (ticker, k)
+    back = ss.get("last_ran") or ""
+    slot.markdown(f'<div class="an-sum-in" role="status"><b>Adding up {n} symbols</b><span>{min(k, n)} of {n} in</span><i><u style="width:{100 * min(k, n) // n}%"></u></i>'
+                  + (f'<button type="button" class="an-stop" data-back="{H.escape(back, quote=True)}">Cancel</button>' if back else "") + "</div>", unsafe_allow_html=True)
+
+
+def patiently(fn, *a, tell=None):
     """fn(*a), a cached request that can take seconds, waited for beside the page: a viewer who asks for another chart meanwhile is
     not kept until this one's answer has come. It arrives in the cache all the same."""
     from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
@@ -306,6 +311,8 @@ def patiently(fn, *a):
         if moved_on():
             run.stop("another chart was asked for")
             st.rerun()
+        if tell:
+            tell()
         t.join(0.05)
     if "not" in got:
         raise got["not"]
@@ -1573,9 +1580,10 @@ run = ChartRun()
 
 # The bridge to the browser's workspace and the alerts' minute check: fragments, so a push from the browser or a check
 # reruns only them. Drawn before anything can stop the run, so they are always there.
-with st.container(key="bridgebox"):
+with _out_of_sight:
     bridge_fragment()
     alerts_fragment()
+    adding_slot = st.empty()          # how far a long formula is; its card stands over the chart (adding)
 
 
 def _join(yes: bool) -> None:
@@ -1612,8 +1620,10 @@ if run.on:                             # a new chart: its bars and the profile's
     from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
     D.ask_intrabars(ticker, D.TIMEFRAMES[ss.tf], ss.inputs.get("vp_naked_age", 250))
     add_script_run_ctx(threading.Thread(target=_quietly, args=(load_bars, ticker, ss.tf), daemon=True), get_script_run_ctx()).start()
+ss["_said_in"], _asked = None, time.monotonic()
+_tell = (lambda: adding(adding_slot, ticker, _asked)) if F.is_(ticker) else None
 try:
-    avail = load_avail(ticker)
+    avail = patiently(load_avail, ticker, tell=_tell)
 except Exception:
     avail = {k: "" for k in INTERVALS}          # cannot tell: let the bars request decide
 if all(avail.get(k) for k in INTERVALS) and not load_quotes(("^NSEI", "^GSPC", "BTC-USD")):     # nothing for any symbol: Yahoo did not answer, which says nothing of this one
@@ -1633,7 +1643,8 @@ if all(avail.values()):
         ss.last_good = "NIFTY"
     if ss.last_good and D.resolve(ss.last_good)[1] != ticker:
         known = ss.symbol.strip().upper().split(":")[-1] in D.UNAVAILABLE or KT.only(ticker)
-        notify(D.hint(ss.symbol) if F.is_(ticker) else f"{ss.symbol}: {D.hint(ss.symbol)}" if known else f"No data for {ss.symbol} on Yahoo. {D.hint(ss.symbol)}", "error")
+        gone = avail["D"].partition("Yahoo has no bars for ")[2]      # of a formula, the symbol that stops it
+        notify((f"{D.name_of(gone)[0]} has no prices on Yahoo, and the formula needs every one of its symbols." if gone else D.hint(ss.symbol)) if F.is_(ticker) else f"{ss.symbol}: {D.hint(ss.symbol)}" if known else f"No data for {ss.symbol} on Yahoo. {D.hint(ss.symbol)}", "error")
         run.stop(f"no data for {ss.symbol} on Yahoo; back to {ss.last_good}")
         ss.symbol = ss.last_good
         st.rerun()
@@ -1699,9 +1710,9 @@ with st.container(key="toolbar"):
     with tcols[1]:
         st.segmented_control("Interval", INTERVALS, key="tf_seg", label_visibility="collapsed", on_change=_set_tf)
         off = [i + 1 for i, k in enumerate(INTERVALS) if avail.get(k)]
-        if off:   # the intervals Yahoo has no bars for: dimmed, and a click says why instead of loading nothing
-            st.html("<style>" + ",".join(f".st-key-tf_seg button:nth-of-type({i})" for i in off) +
-                    "{opacity:.38;text-decoration:line-through;text-decoration-thickness:1px}</style>")
+        # the intervals Yahoo has no bars for: dimmed, and a click says why instead of loading nothing. Written each time, so that it keeps its place
+        st.html("<style>" + (",".join(f".st-key-tf_seg button:nth-of-type({i})" for i in off) or ".st-key-none") +
+                "{opacity:.38;text-decoration:line-through;text-decoration-thickness:1px}</style>")
     with tcols[2]:
         st.segmented_control("Pane", ["Surprise", "Proof"], key="pane_seg", label_visibility="collapsed", on_change=_set_pane)
     with tcols[3]:
@@ -1748,11 +1759,12 @@ dark = inp.theme == "Dark" or (inp.theme == "Auto" and dark_app)
 
 run.step(15, "Loading Bars", f"{name} · {ss.tf} · up to {P.CALC_BARS:,} bars from {SRC}")
 try:
-    df, meta = patiently(load_bars, ticker, ss.tf)
+    df, meta = patiently(load_bars, ticker, ss.tf, tell=_tell)
     err = ""
 except Exception as exc:  # network, or Yahoo refusing the request
     df, meta, err = pd.DataFrame(), {}, f"{type(exc).__name__}: {exc}"
     err_said = say.trouble(exc)
+adding_slot.empty()
 
 SRC = "Kite" if meta.get("source") == "Kite" else "Yahoo"      # whose they are: Yahoo's where Kite failed
 FORMULA = meta.get("formula")
@@ -1787,7 +1799,6 @@ if df is None or len(df) < 30:
     run.stop(err[:120] if err else f"{n_got} bars for {ss.symbol}; no chart", "fail")
     usage.page("Chart", _t0, failed=err[:120] or f"{n_got} bars")
     flush_notes()
-    wear(_to)
     st.stop()
 
 ss.last_good = ss.symbol
@@ -1857,7 +1868,6 @@ def engine_failed(stage: str, exc: Exception) -> None:
     usage.page("Chart", _t0, failed=f"{type(exc).__name__}: {str(exc)[:120]}")
     K.box(f"{msg}. Try another symbol, or Defaults in Settings.", "error")
     flush_notes()
-    wear(_to)
     st.stop()
 
 
@@ -1976,13 +1986,10 @@ def header() -> None:
   K.command_bar(
     name=name, description=meta.get("longName") or meta.get("shortName") or description, price=hq[0] if hq else last,
     change_pct=hq[2] if hq else (last - prev) / (abs(prev) or 1) * 100, decimals=decimals,
-    meta=[("Exchange", ex_name or "—"), *day_facts(hq[0] if hq else None), ("Currency", meta.get("currency") or ""), ("As of", as_of_txt)],
-    status=market, ticker=ticker,
+    meta=[("As of", as_of_txt), *day_facts(hq[0] if hq else None), ("Exchange", ex_name or "—"), ("Currency", meta.get("currency") or "")],
+    status=market, ticker=ticker, notes=notices,
   )
 
-
-with top:
-    header()
 
 # ── notices: what the viewer should know about this chart's data, while it holds ──
 # Events (a fallback, a refresh, a bad symbol) are toasts; these are conditions of the chart in front of you.
@@ -2046,9 +2053,10 @@ if inp.vp and inp.vp_intrabar and no_intraday and not FORMULA:
     notices.append(("info", f"Yahoo has no intraday bars for {name}: the volume profile spreads each bar's volume evenly over its range."))
 if ib_failed:
     notices.append(("warn", f"{SRC}'s intraday bars could not be loaded: the volume profile spreads each bar's volume evenly over its range."))
-if notices:
-    with st.container(key="notices"):
-        K.notices(notices)
+# Said in the header, behind one word (components.py, note_chip). On a line of their own above the chart they pushed it down by 51 px as they came and
+# went, and took a place in the page: everything after it moved by one, and Streamlit built the chart, the watchlist and the tabs anew.
+with top:
+    header()
 
 # ── chart and rail ─────────────────────────────────────────────────────────
 workspace = st.container(key="workspace")
@@ -2223,8 +2231,6 @@ with rail:
                 K.note("There are no quotes just now.")
 
     watch()
-    if _change:
-        wear(_to)
     unquoted = sum(tk not in load_quotes(tickers) for tk in tickers)
     with K.panel("details", "Symbol", context=ticker if not FORMULA else ""):
         # the command bar's facts, where a tablet or a phone has no room for them there (terminal.css hides the box on a desktop)
@@ -2240,8 +2246,8 @@ with rail:
 # removed: removing it would change the row of tabs and throw the viewer back to the first one at every such symbol.
 run.step(95, "Drawing the Desk", f"{ss.get('desk_open', 'Overview').lower()}; the other tabs are drawn when opened")
 with st.container(key="desk"):
-    if (meta.get("instrumentType") or "").upper() != "EQUITY":
-        st.html('<style>.st-key-desk [data-baseweb="tab-list"] button[data-baseweb="tab"]:nth-of-type(2){display:none}</style>')
+    st.html('<style>.st-key-desk [data-baseweb="tab-list"] button[data-baseweb="tab"]:nth-of-type(2){display:' +
+            ("flex" if (meta.get("instrumentType") or "").upper() == "EQUITY" else "none") + '}</style>')
     TABS = ("Overview", "Financials", "Risk", "News", "Data", "Forecast", "Plan", "Audit", "Signals")
     tabs = st.tabs(list(TABS))
 # The Overview's inputs: daily bars for performance (whatever the interval), and Yahoo's statistics for stocks and funds. Each is

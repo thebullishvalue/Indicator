@@ -12,6 +12,25 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.33.0] — 2026-12-29
+How the page moves: from one look, one symbol and one formula to the next.
+### Fixed
+- **The page froze for good** a few seconds after a long formula was opened. Two copies of the watchlist, the old and the new, each put the tab's title back whenever the other
+  changed it, without end.
+- The page's styles were taken off for a moment at some clicks, and everything dropped by 80 px and came back.
+- The chart, the watchlist and the tabs were built anew whenever a note above the chart came or went.
+- The chart paled at once at every click and came back half a second later.
+- A symbol opened after giving up a long formula waited behind that formula's requests to Kite: 3.5 s, from 9.9 s.
+### Added
+- **A long formula says how far it is**: "Adding up 30 symbols, 12 of 30 in", with **Cancel**, which brings the last chart back.
+- A formula that cannot be opened names the symbol without prices.
+### Changed
+- **Paper and Slate change at the click**, the page, the charts and the lists in one frame, on every layout. The charts in their own colours fade in when they are ready.
+- **A click is answered sooner**: Streamlit cleared the whole server's memory after each run, 0.2 s in which live prices stood still too. Python now does it as it needs to.
+- A new chart fades in over the old one. The old one pales only when the wait is longer than half a second, and the bar at the top goes when the chart is there.
+- **Thirty symbols from Yahoo open in about 3 s**, from 8 to 9. With Kite the chart still takes the 10 s its limit asks, and the tabs under it are done after 20 s, from 31.
+- What there is to know of a chart's data is one word in the header, **1 note** or **1 warning**; a click opens it. The header has one height for every symbol.
+
 ## [Terminal 1.32.0] — 2026-12-29
 Building a formula, and finding one contract of a future.
 ### Added

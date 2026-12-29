@@ -161,8 +161,12 @@ html body .st-key-srch_hits.st-key-srch_hits.st-key-srch_hits.st-key-srch_hits.s
 html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px !important; right: 16px !important; }
 @media (max-width: 640px) { html body [data-testid="stToastContainer"] { left: 8px !important; right: 8px !important; bottom: 8px !important; } }
 
-/* ── Notices: the chart's data conditions, under the chrome ─────────────── */
-.st-key-notices [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
+/* ── Notices: the chart's data conditions, behind a word in the header ──── */
+.cb-status { display: flex; align-items: center; gap: 6px; }
+.cb-note { cursor: pointer; } .cb-note:hover, .cb-note[aria-expanded="true"] { border-color: currentColor; }
+.cb-note-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.an-note { position: fixed; z-index: 999980; width: min(440px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--surface-1);
+  border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); }
 .notices { display: flex; flex-direction: column; gap: 6px; }
 /* Streamlit pulls the block after a piece of markdown 16px up; in a desk tab or a dialog a box gives
    that back and keeps the gap of the blocks round it */
@@ -384,6 +388,16 @@ html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructi
 [data-testid="stTabs"] [data-baseweb="tab-panel"] [data-testid="stHorizontalBlock"] { gap: 12px !important; }
 [data-testid="stTabs"] [data-baseweb="tab-panel"] [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { gap: 12px !important; }
 
+/* One height for the header, whatever the symbol: it was one row for a short name and two for a longer one, and every change between
+   them moved the whole page by 62 px. The facts that find no room give way, the last first. */
+@media (min-width: 1101px) {
+  .command-bar .cb-in { flex-wrap: nowrap; height: 62px; }
+  .command-bar .cb-head { flex: 0 1 auto; max-width: 66%; height: 63px; }
+  .command-bar .cb-instrument { flex: 0 1 auto; }
+  .command-bar .cb-facts { flex: 1 1 0; display: flex; flex-wrap: wrap; height: 63px; border-top: 0; margin-left: 0; }
+  .command-bar .cb-meta { flex: 1 0 auto; height: 63px; box-sizing: border-box; border-top: 0; justify-content: center; white-space: nowrap; }
+  .command-bar .cb-instrument > .sym { -webkit-line-clamp: 1; word-break: break-all; }
+}
 /* a formula of many symbols: two lines of it, the whole on hover */
 .cb-instrument > .sym { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .cb-instrument > .sym > .phrase { display: inline; }
@@ -788,7 +802,26 @@ html body [data-testid="stDialog"] button[data-testid^="stBaseButton"]:disabled 
 /* ── from one chart to the next (bridge/palette.js, hold): the chart you leave goes quiet, and stays until the next has painted ── */
 .st-key-chartframe, .st-key-chartgrid [class*="st-key-pane"] { position: relative; }
 .an-hold { position: absolute; z-index: 3; overflow: hidden; pointer-events: none; background: var(--surface-1); transform: translateZ(0); }
-iframe.an-dim { opacity: .5; transition: opacity 120ms linear 140ms; }
+/* only a wait that is felt: most changes are done in half a second, and a chart that paled and came back in that time read as a flicker */
+iframe.an-dim { opacity: .55; }
+/* outweighs theme.css's rule for a page at work ([data-stale]: no transitions), under which the wait was skipped and the chart paled at once */
+html body .stApp iframe.an-dim.an-dim { transition: opacity 240ms linear 520ms !important; }
+.an-hold.an-off { opacity: 0; transition: opacity 150ms ease-out; }
+.st-key-desk.an-late [data-baseweb="tab-panel"] { opacity: .5; }
+/* a long formula while its symbols come in (app.py, adding): over the chart that waits, in the middle of it */
+.an-sum-in { position: fixed; z-index: 60; top: 42vh; left: calc((100vw - 364px) / 2); transform: translateX(-50%); width: min(320px, calc(100vw - 48px)); box-sizing: border-box;
+  display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: baseline; padding: 14px 16px; background: var(--surface-1); border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); color: var(--ink); }
+.an-sum-in span { font-family: var(--mono); font-size: var(--fs-xs); color: var(--ink-secondary); }
+.an-sum-in i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
+.an-sum-in u { display: block; height: 100%; background: var(--accent); transition: width 200ms linear !important; }
+.an-sum-in .an-stop { grid-column: 1 / -1; justify-self: end; min-height: 32px; padding: 0 12px; font: 600 var(--fs-xs) var(--sans); color: var(--ink); background: var(--surface-2); border: 1px solid var(--line-strong);
+  border-radius: var(--r-md); cursor: pointer; } .an-sum-in .an-stop:hover { border-color: var(--accent); }
+@media (max-width: 1100px) { .an-sum-in { left: 50vw; } }
+/* drawn in the other look, until its own arrives (tone): white becomes the page's graphite and back; the hues stay */
+iframe.an-to-slate { filter: invert(.885) hue-rotate(180deg); }
+iframe.an-to-paper { filter: invert(1) hue-rotate(180deg) brightness(1.15); }
+@media (prefers-reduced-motion: reduce) { .an-hold.an-off { transition: none; } html body .stApp iframe.an-dim.an-dim { transition-duration: 0s !important; } }
 
 html.an-cut *:not(iframe) { transition: none !important; }
 

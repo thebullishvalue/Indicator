@@ -63,7 +63,7 @@
   }
   window.addEventListener('message', (ev) => {
     if (ev.source !== window.parent || !ev.data || ev.data.type !== 'streamlit:render') return;
-    a = ev.data.args; tk = a.tokens; document.documentElement.style.setProperty('--acc', tk.accent);
+    a = ev.data.args; tk = a.tokens; document.documentElement.style.setProperty('--acc', tk.accent); window.__anumaanLook = tk.bg === '#FFFFFF' ? 'Paper' : 'Slate'; try { window.parent.__anumaanDesk.tone(window.frameElement); } catch (e) { /* before the page's own script */ }
     draw();
     send('streamlit:setFrameHeight', { height: Math.min(a.cap, document.querySelector('table').offsetHeight + 14) });
   });

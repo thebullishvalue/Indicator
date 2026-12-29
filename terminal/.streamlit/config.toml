@@ -38,3 +38,8 @@ showErrorDetails = true
 folderWatchBlacklist = ["**"]
 # A page is mostly text and shrinks to a quarter on the way (docs/VISION.md, 32). Off by default in Streamlit.
 enableWebsocketCompression = true
+
+[runner]
+# Streamlit clears the memory after every run by default: with this app's bars and tables that is 0.2 s in which the whole server stands still,
+# the live prices too, several times a click. Python clears it by itself as it fills (docs/VISION.md, 52).
+postScriptGC = false

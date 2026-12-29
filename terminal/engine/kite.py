@@ -450,6 +450,7 @@ _KLOCK = threading.Lock()
 _WANTED: dict = {}                          # key -> how many are waiting for it that somebody asked for
 _ONE: dict = {}                             # key -> the lock of whoever is asking for it now
 _POOL = ThreadPoolExecutor(6, thread_name_prefix="anumaan-candles")
+_BEHIND = ThreadPoolExecutor(6, thread_name_prefix="anumaan-ahead")      # requests that give way have threads of their own: six of them waiting held every thread, and a click behind them
 
 
 def _frame(candles: list) -> pd.DataFrame:
@@ -471,7 +472,7 @@ def _spans(token: int, interval: str, end: pd.Timestamp, days: int, span: int, c
     """The candles of the `days` before `end`, in as many requests as Kite's longest span makes of them."""
     # each earlier request runs to the end of its last day: cut at the present hour, that day lost whatever traded later in it
     ends = [end if k == 0 else (end - pd.Timedelta(days=k)).normalize() + pd.Timedelta(hours=23, minutes=59) for k in range(0, days, span)]
-    parts = [_POOL.submit(_ask, token, interval, max(e - pd.Timedelta(days=span - 1), end - pd.Timedelta(days=days)).normalize(), e, cont, ahead) for e in ends]
+    parts = [(_BEHIND if ahead else _POOL).submit(_ask, token, interval, max(e - pd.Timedelta(days=span - 1), end - pd.Timedelta(days=days)).normalize(), e, cont, ahead) for e in ends]
     got = [g for p in parts if len(g := p.result())]
     if not got:
         return _frame([])
