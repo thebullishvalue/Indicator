@@ -608,8 +608,9 @@
     lastListeners.forEach(f => f());
     if (!el.matches(':hover')) paintLegend();
   }
+  let lineUp = () => false;                          // Kite's trades reach this page; where they cannot (a firewall), it follows the minute's quotes
   if (lv) {
-    try { new BroadcastChannel('anumaan.live').onmessage = (ev) => { const d = ev.data || {}; if (d.sess === lv.sess && d.q && !title.kite && inSession() && lastIsOpen()) setLast(d.q[title.ticker]); }; } catch (e) { /* no channel */ }
+    try { new BroadcastChannel('anumaan.live').onmessage = (ev) => { const d = ev.data || {}; if (d.sess === lv.sess && d.q && !(title.kite && lineUp()) && inSession() && lastIsOpen()) setLast(d.q[title.ticker]); }; } catch (e) { /* no channel */ }
     const ASK = 'anumaan.asked', born = Date.now();
     const ask = (gap) => {
       try {
@@ -622,7 +623,7 @@
       } catch (e) { /* a page that is not ours */ }
     };
     setInterval(() => {
-      if (!title.active || title.kite) return;
+      if (!title.active || (title.kite && lineUp())) return;
       if (inSession() && !lastIsOpen() && secs() > lv.t + lv.sec + 20) ask(Math.max(60, Math.min(300, lv.sec)));
       else if (lv.s && secs() > lv.s[1] + 8 * 3600 && Date.now() - born > 1800e3) ask(1800);      // left open overnight: the next session's times
     }, 10000);
@@ -646,13 +647,13 @@
   // the bars it has read (p.read); every half minute, and just after each bar closes, the terminal reads it again on the
   // newest bars, and the answer is laid into the same chart: the view, the drawings and an open menu stay.
   const growers = [], others = [];
-  function refeed(was) {
-    const ts = chart.timeScale(), r = ts.getVisibleLogicalRange(), d = p.bars.length - was;
+  function refeed(was, gone = 0) {                   // was: how many bars there were; gone: how many of the oldest have left
+    const ts = chart.timeScale(), r = ts.getVisibleLogicalRange(), d = p.bars.length - was + gone;
     n = p.bars.length; byTime = new Map(p.times.map((t, i) => [t, i])); coneCache = [null, null];
     growers.forEach(f => f());
     fed.forEach((data, sr) => { try { sr.setData(clip(dataOf(data))); } catch (e) { fed.delete(sr); } });
     if (markersApi) markersApi.setMarkers(markersNow());
-    if (r) { const k = r.to >= was - 1 ? d : 0; ts.setVisibleLogicalRange({ from: r.from + k, to: r.to + k }); }     // the last bar in view stays where it was
+    if (r) { const k = (r.to >= was - 1 ? d : 0) - gone; if (k || r.to >= was - 1) ts.setVisibleLogicalRange({ from: r.from + k, to: r.to + k }); }     // the last bar in view stays where it was
     paintTable(); paintLegend(hovered);
   }
   let hovered;
@@ -669,10 +670,16 @@
       p.future = p.future.map((_, k) => b.time + step * (k + 1));
     }
   }
+  // a bar as the exchange's history has it, over the one the trades made here: it is the word on a bar that has closed, but on the
+  // bar being made it can be some seconds behind, and must not take back a high or a low
+  function lay(i, b, v) {
+    const o = p.bars[i], open = i === p.bars.length - 1 && o && o.time === b.time;
+    put(i, open ? { time: b.time, open: b.open, high: Math.max(b.high, o.high), low: Math.min(b.low, o.low), close: b.close } : b, open ? Math.max(v, p.vols[i].value || 0) : v);
+  }
   if (title.kite && lv) {
     const kt = title.kite, sec = lv.sec, me = title.ticker, DAY = 86400;
     const chan = (() => { try { return new BroadcastChannel('anumaan.live'); } catch (e) { return null; } })();
-    let up = false, base = null, lastV = null, lastQ = null, heardAt = 0, seq = 0, waits = {}, readAt = 0, dueAt = Infinity, traded = false, raf = 0, held = false, pageAt = Date.now();
+    let up = false, base = null, lastV = null, lastQ = null, heardAt = 0, seq = 0, waits = {}, readAt = 0, dueAt = Infinity, traded = false, raf = 0, held = false, pageAt = Date.now(), dayAt = null;
     const post = (m) => chan && chan.postMessage(Object.assign({ sess: lv.sess }, m));
     const ask = (m, f) => { const id = (title.pane ?? '') + me + ++seq + ':' + Date.now(); waits[id] = f; setTimeout(() => { delete waits[id]; }, 25000); post({ ask: Object.assign({ id }, m) }); };
     const startOf = (w) => {
@@ -682,6 +689,7 @@
       if (title.tf === 'M') { const d = new Date(day * 1000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000; }
       return day;
     };
+    lineUp = () => up;
     isLive = () => up && lastQ !== null && (Date.now() - heardAt < 120000 || inSession());
     const drawLast = () => {
       raf = 0;
@@ -707,6 +715,8 @@
         refeed(i0 + 1);
       }
       const i = p.bars.length - 1, b = p.bars[i], had = p.vols[i].value || 0;
+      if (!p.intraday && dayAt !== null && day(w) !== dayAt && at === t0 && title.tf !== 'D') base = -had;    // a week's or a month's bar: the volume counts from nought each day
+      dayAt = day(w);
       if (base === null && v) base = v - had;
       if (title.tf === 'D' && o) { b.open = o; b.high = Math.max(h, px); b.low = Math.min(l, px); }
       else { const inDay = !p.intraday && o; b.high = Math.max(b.high, px, inDay ? h : px); b.low = Math.min(b.low, px, inDay ? l : px); }
@@ -726,7 +736,7 @@
         const at = p.bars.length;
         a.b.forEach(([t, o, h, l, c, v]) => {
           let i = byTime.has(t) ? byTime.get(t) : t > p.times[p.times.length - 1] ? p.times.length : -1;
-          if (i >= 0) put(i, { time: t, open: o, high: h, low: l, close: c }, v || (p.vols[i] || {}).value || 0);
+          if (i >= 0) lay(i, { time: t, open: o, high: h, low: l, close: c }, v || (p.vols[i] || {}).value || 0);
         });
         lv.t += p.times[p.times.length - 1] - p.times[at - 1];
         refeed(at); settle(a.v);
@@ -734,6 +744,7 @@
       });
     };
     // the script on the newest bars, laid into this chart
+    const byT = (t) => p.times.lastIndexOf(t);
     const readAgain = () => {
       dueAt = Infinity; readAt = Date.now(); traded = false;
       ask({ read: kt.read }, async (a) => {
@@ -742,13 +753,14 @@
           const raw = Uint8Array.from(atob(a.p), c => c.charCodeAt(0));
           const q = unpack(JSON.parse(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).text()));
           if (cut !== null || q.times[q.times.length - 1] < p.times[p.times.length - 1] - (p.intraday ? sec : 0)) return;
-          const was = p.bars.length, t0 = p.times[was - 1];
+          const was = p.bars.length, t0 = p.times[was - 1], ours = p.bars.map((b, i) => [b, p.vols[i].value || 0]).filter(x => x[0].time >= q.times[q.times.length - 1]);
           // the reading keeps the newest 5,000 bars: a first bar that has left moves every index by one
           const gone = Math.max(0, p.times.indexOf(q.times[0])), cmp_ = p.compare;
-          (cmp_ || []).forEach(c => { c.c.splice(0, gone); while (c.c.length < q.bars.length) c.c.push(c.c[c.c.length - 1]); c.c.length = q.bars.length; });
+          (cmp_ || []).forEach(c => { c.c.splice(0, gone); while (c.c.length < q.bars.length) c.c.push(c.c[c.c.length - 1]); c.c.length = q.bars.length; if (a.m && a.m[c.t] && a.m[c.t].length === c.c.length) a.m[c.t].forEach((x, i) => { c.c[i] = x; }); });
           Object.assign(p, q, { compare: cmp_ });
+          ours.forEach(([b, v]) => { const i = byT(b.time); if (i >= 0) { const o = p.bars[i]; put(i, { time: b.time, open: o.open, high: Math.max(o.high, b.high), low: Math.min(o.low, b.low), close: o.close }, Math.max(v, p.vols[i].value || 0)); } else put(p.bars.length, b, v); });
           lv.t += p.times[p.times.length - 1] - t0;
-          refeed(was - gone); settle(a.v);
+          refeed(was, gone); settle(a.v);
         } catch (e) { console.error(e); }
       });
     };
@@ -756,7 +768,7 @@
       const d = ev.data || {};
       if (d.sess !== lv.sess) return;
       if (d.up !== undefined && d.up !== up) { up = d.up; if (up) catchUp(); paintLegend(hovered); }
-      if (d.k) { d.k.forEach(q => { if (q[0] === me) { if (q[2] !== (lastQ || [])[2]) heardAt = Date.now(); trade(q); } }); others.forEach(f => f(d.k)); }
+      if (d.k) { d.k.forEach(q => { if (q[0] === me) { if (q[2] !== (lastQ || [])[2] && Math.abs(Date.now() / 1000 + 19800 - q[2]) < 120) heardAt = Date.now(); trade(q); } }); others.forEach(f => f(d.k)); }
       if (d.a && waits[d.a.id]) { const f = waits[d.a.id]; delete waits[d.a.id]; f(d.a); }
     };
     cutListeners.push((k) => { if (k === null && up) catchUp(); });
@@ -770,7 +782,7 @@
         textColor: () => '#FFFFFF', backColor: () => { const b = p.bars[p.bars.length - 1]; return b.close >= b.open ? K.candleUp : K.candleDown; } }] };
     onMain(s => s.attachPrimitive(clock));
     setInterval(() => {
-      const now = Date.now(), w = now / 1000 + 19800, end = p.times[p.times.length - 1] + sec, go = p.intraday && isLive() ? Math.ceil(end - w) : -1;
+      const now = Date.now(), w = now / 1000 + 19800, t0 = p.times[p.times.length - 1], end = Math.min(t0 + sec, t0 - t0 % DAY + kt.z), go = p.intraday && isLive() ? Math.ceil(end - w) : -1;
       const two = (x) => String(x).padStart(2, '0'), txt = go > 0 && go <= sec ? (go >= 3600 ? Math.floor(go / 3600) + ':' + two(Math.floor(go % 3600 / 60)) : two(Math.floor(go / 60))) + ':' + two(go % 60) : '';
       if (txt !== left) { left = txt; if (clock.req) clock.req(); }
       if (!up || cut !== null || held || !seen() || (window.AN && window.AN.drawing && window.AN.drawing())) return;

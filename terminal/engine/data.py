@@ -795,6 +795,8 @@ def name_of(ticker: str) -> tuple[str, str]:
 def mintick_of(meta: dict, df: pd.DataFrame) -> float:
     """syminfo.mintick: Yahoo's price hint (decimal places), else read off the prices. A hint too coarse to tell one price
     from the next (Shiba Inu at 0.000003, hint 5) is not used."""
+    if meta.get("tick"):                    # the contract's own, from Kite's list
+        return float(meta["tick"])
     px = float(np.nanmedian(df["close"].iloc[-250:])) if len(df) else 1.0
     ph = meta.get("priceHint")
     if isinstance(ph, (int, float)) and ph >= 0 and 10.0 ** (-int(ph)) <= 0.02 * px:

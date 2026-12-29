@@ -52,6 +52,8 @@
     const s = JSON.stringify({ sub: conf.subs });
     if (ws && ws.readyState === 1 && s !== sub) { sub = s; ws.send(s); }
   }
+  // the page draws its bar again each minute, on a quote up to a minute old: the last trade is put back
+  setInterval(() => { if (up && conf && last[conf.active]) heads([last[conf.active]]); }, 500);
   window.AnumaanLive = {
     set(c, s) {
       const other = !!c !== !!conf || (c && (c.key !== conf.key || c.port !== conf.port)) || s !== sess;

@@ -477,7 +477,8 @@ def bars(ticker: str, tfk: str, fresh: float = 20.0) -> tuple[pd.DataFrame, dict
         df = candles(x, "D", fresh)
         if q and q.get("o") and q.get("at") and len(df):              # today's bar, where Kite's history does not have it yet
             day = pd.Timestamp(q["at"], unit="s", tz="UTC").tz_convert(TZ).normalize()
-            if day > df.index[-1] and day.dayofweek < 5:
+            # before the open Kite still gives the last session's prices, stamped with this morning's time
+            if day > df.index[-1] and day.dayofweek < 5 and q["at"] >= hours(x["ex"], day)[0].timestamp():
                 df = pd.concat([df, pd.DataFrame(dict(open=float(q["o"]), high=float(q["h"]), low=float(q["l"]), close=float(q["p"]), volume=float(q.get("v") or 0)),
                                                  index=pd.DatetimeIndex([day]).as_unit("ns"))])
         if tfk != "D":
@@ -492,7 +493,7 @@ def bars(ticker: str, tfk: str, fresh: float = 20.0) -> tuple[pd.DataFrame, dict
     index = x["seg"] == "INDICES"
     kind = "INDEX" if index else "FUTURE" if x["kind"] == "FUT" else "OPTION" if x["kind"] in ("CE", "PE") else "EQUITY"
     nm = nse_names().get(x["sym"], ("", 0))[0] if x["ex"] in ("NSE", "BSE") else describe(ticker)
-    return df, dict(source="Kite", priceHint=decimals(ticker) or 2, exchangeName=x["ex"], fullExchangeName=EXCHANGE.get(x["ex"], x["ex"]),
+    return df, dict(source="Kite", priceHint=len(f"{x['tick']:.6f}".rstrip("0").partition(".")[2]) if only(ticker) else 2, tick=x["tick"] if only(ticker) else None, exchangeName=x["ex"], fullExchangeName=EXCHANGE.get(x["ex"], x["ex"]),
                     longName=nm or nice(x["name"]) or x["sym"], currency="INR", exchangeTimezoneName=TZ, instrumentType=kind, lot=x["lot"],
                     regularMarketTime=seen if seen is not None else (df.index[-1] if len(df) and tfk not in ("D", "W", "M") else None),
                     currentTradingPeriod={"regular": {"start": a, "end": b}}, barsFrom="kite")
@@ -555,6 +556,8 @@ class Feed:
         self.on: frozenset[int] = frozenset()       # what the running stream was started with
         self.want: frozenset[int] = frozenset()
         self.proc = None
+        self.last = None                            # the stream started last: `proc` once it speaks
+        self.next = 0.0                             # not started again before this (monotonic), after one that failed
         self.heard = 0.0                            # when the last tick came (monotonic)
         self.hands: list = []                       # called with each tick
         self.wake = threading.Event()
@@ -603,8 +606,8 @@ class Feed:
                 continue
             if LINK.look() != "on":
                 continue
-            if not alive and self.fails:
-                time.sleep(min(30, 2 ** self.fails))
+            if time.monotonic() < self.next:
+                continue
             self._start(want if not alive else want | (self.on if len(self.on) < 400 else frozenset()))
 
     def _start(self, tokens: frozenset[int]) -> None:
@@ -620,9 +623,11 @@ class Feed:
             self.fails += 1
             console.event("source", "failed", "Kite's ticks", once=f"kitet|{e}", why=str(e))
             return
-        old, spoke = self.proc, threading.Event()
+        old, spoke, self.last = self.proc, threading.Event(), p
         threading.Thread(target=self._read, args=(p, spoke), daemon=True, name="anumaan-tick-reader").start()
         spoke.wait(6 if old is not None and old.poll() is None else 0.5)
+        if p.poll() is not None:                     # it ended at once: the one before goes on, if there is one
+            return
         self.proc, self.on = p, tokens
         if old is not None:
             _end(old)
@@ -639,7 +644,7 @@ class Feed:
             if not px:
                 continue
             spoke.set()
-            self.fails, self.heard = 0, time.monotonic()
+            self.fails, self.next, self.heard = 0, 0.0, time.monotonic()
             was = LAST.get(token) or {}
             q = LAST[token] = dict(p=px, c=k.get("close") or was.get("c") or 0, v=k.get("volume"), o=k.get("open"), h=k.get("high"), l=k.get("low"),
                                    at=k.get("last_trade_time") or k.get("exchange_time") or int(time.time()), got=self.heard)
@@ -649,9 +654,9 @@ class Feed:
                 except Exception:  # noqa: BLE001 - one listener's trouble is not the feed's
                     pass
         p.wait()
-        spoke.set()
-        if p is self.proc and not self.ended:
+        if p in (self.proc, self.last) and self.want and not self.ended:
             self.fails += 1
+            self.next = time.monotonic() + min(60, 2 ** self.fails)
             try:
                 why = json.loads(tail).get("error", {}).get("message", "")
             except ValueError:
@@ -659,7 +664,7 @@ class Feed:
             if _signed_out("", why):
                 LINK.lost("signed out", why)
             console.event("source", "failed", "Kite's ticks", once=f"kitet|{why}", why=why or f"the stream ended ({p.returncode})")
-            self.wake.set()
+        spoke.set()
 
 
 def _end(p) -> None:

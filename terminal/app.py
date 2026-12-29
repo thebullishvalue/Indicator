@@ -198,6 +198,11 @@ def load_daily(ticker: str):
     for decades, and a chart still opens from the kept history when Yahoo refuses."""
     if (got := D.from_kite(ticker, "D")) is not None:         # Kite's prices are the account holder's: never written to the store
         return got
+    return yahoo_daily(ticker)
+
+
+@st.cache_data(ttl=300, show_spinner=False, max_entries=300)
+def yahoo_daily(ticker: str):
     kept = STORE.bars_get("1d", ticker)
     df, meta, keep, how = D.daily_from(ticker, kept)
     if keep is not None:
@@ -221,7 +226,7 @@ def load_bars(ticker: str, tfk: str):
         df, meta = D.fetch(ticker, tf_)
     keep = {k: meta.get(k) for k in ("priceHint", "exchangeName", "fullExchangeName", "longName", "shortName", "currency",
                                      "exchangeTimezoneName", "instrumentType", "builtFrom", "patched", "misprints", "filled", "regularMarketTime",
-                                     "currentTradingPeriod", "kept", "barsFrom", "source")}
+                                     "currentTradingPeriod", "kept", "barsFrom", "source", "tick")}
     keep["fetchedAt"] = pd.Timestamp.now(tz="UTC")
     if ticker in D.nse_funds():
         keep["instrumentType"] = "ETF"
@@ -474,7 +479,10 @@ def known_as(tk: str) -> tuple[str, str]:
 # ── the Board: the script's reading of a whole list at once ────────────────
 @st.cache_data(ttl=600, show_spinner=False, max_entries=400)
 def board_row(ticker: str, inputs: tuple, refresh_n: int) -> dict:
-    return BD.row(load_bars(ticker, "D")[0], P.Inputs(**dict(inputs)))
+    # Kite answers three requests a second and a daily history takes five: a list of fifty would be a minute and a half. The history is
+    # Yahoo's and the store's, as without Kite, and the price it is read at is the quote's, which is Kite's.
+    df = load_bars(ticker, "D")[0] if KT.only(ticker) else yahoo_daily(ticker)[0].iloc[-P.CALC_BARS:]
+    return BD.row(df, P.Inputs(**dict(inputs)))
 
 
 @dialog("Board", width="large")
@@ -684,7 +692,7 @@ flush_notes()
 
 def refresh_data() -> None:
     usage.event("session", "reset", by="Refresh")
-    for f in (load_bars, load_daily, load_avail, load_quotes, load_intrabars, load_actions, load_news):
+    for f in (load_bars, load_daily, yahoo_daily, load_avail, load_quotes, load_intrabars, load_actions, load_news):
         f.clear()
     ahead().clear()
     KT.forget()
@@ -693,7 +701,7 @@ def refresh_data() -> None:
 
 
 if ss.pop("kite_moved", False):
-    for f_ in (load_bars, load_daily, load_avail, load_quotes, load_intrabars, load_search, typed):
+    for f_ in (load_bars, load_daily, yahoo_daily, load_avail, load_quotes, load_intrabars, load_search, typed):
         f_.clear()
     notify("Kite is connected: prices are live." if KITE else "Kite is not connected: prices are Yahoo's, delayed, where Yahoo has the symbol.", "ok" if KITE else "warn")
 
@@ -1046,6 +1054,7 @@ def _on_bridge(msg: dict) -> None:
             tk_ = D.resolve(ss.symbol)[1]
             load_bars.clear(tk_, ss.tf)
             load_daily.clear(tk_)
+            yahoo_daily.clear(tk_)
             again = True
         elif c.get("cmd") == "source":               # Kite was lost: drawn again on Yahoo's prices
             again = again or KT.on() != KITE
@@ -1701,13 +1710,13 @@ def live_of(d_, m_: dict, sec: int) -> dict:
     return dict(t=int(d_.index[-1].timestamp()), sec=sec, s=s_, sess=ss.sess, made=int(time.time()))
 
 
-def kite_of(tk: str, tfk: str, m_: dict) -> dict | None:
+def kite_of(tk: str, tfk: str, m_: dict, cmp_: list) -> dict | None:
     """What a chart on Kite's prices needs to grow by itself: the session's hours on its clock, and how to have the script read again."""
     if m_.get("source") != "Kite" or not KITE:
         return None
     r = m_["currentTradingPeriod"]["regular"]
     at = lambda t: t.hour * 3600 + t.minute * 60      # noqa: E731
-    return dict(a=at(r["start"]), z=at(r["end"]), read=LV.LINE.remember(dict(t=tk, tf=tfk, inputs=ss.inputs, dark=dark, app=dark_app, vol=ss.volume)))
+    return dict(a=at(r["start"]), z=at(r["end"]), read=LV.LINE.remember(dict(t=tk, tf=tfk, inputs=ss.inputs, dark=dark, app=dark_app, vol=ss.volume, cmp=[c["t"] for c in cmp_])))
 
 
 def engine_failed(stage: str, exc: Exception) -> None:
@@ -1940,7 +1949,7 @@ def draw_chart(i: int, h: int, pl: str, cmp_: list, nm: str, tk: str, sym: str, 
     says which is: chart.js), so making a chart active does not load it again: its view, tool and replay stay."""
     t_ = dict(name=nm, tf=tfk, exchange=ex, watermark=f"{nm}, {tfk}", ticker=tk, symbol=sym, alerts=alerts_for(tk),
               pane=i if multi else None, sync=ss.sync, sess=ss.sess, live=live_of(d_, m_, D.TIMEFRAMES[tfk].sec),
-              tz=m_.get("exchangeTimezoneName") or "UTC", kite=kite_of(tk, tfk, m_))
+              tz=m_.get("exchangeTimezoneName") or "UTC", kite=kite_of(tk, tfk, m_, cmp_))
     ws_ = chart_ws(tk)
     if t_["kite"]:
         # A chart on live prices keeps itself current in its frame. The page around it is drawn again now and then: the frame is

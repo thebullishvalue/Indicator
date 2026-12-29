@@ -50,8 +50,8 @@ def _spec(text: str) -> dict:
     return json.loads(text)
 
 
-def read_again(text: str) -> tuple[str, float]:
-    """The payload of a chart on Kite's newest bars, and the day's volume its last bar already counts."""
+def read_again(text: str) -> tuple[str, float, dict]:
+    """The payload of a chart on Kite's newest bars, the day's volume its last bar already counts, and the compared symbols' closes."""
     s = _spec(text)
     tk, tfk, inputs = s["t"], s["tf"], s["inputs"]
     x = KT.instrument(tk)
@@ -68,7 +68,28 @@ def read_again(text: str) -> tuple[str, float]:
         except Exception:  # noqa: BLE001 - the profile from the bars' own ranges, as on the page
             pass
     return drawing(df, P.run(df, inp), meta, ib, inputs, tfk, s["dark"], s["app"], s["vol"], D.mintick_of(meta, df),
-                   D.decimals_of(tk, float(df.close.iloc[-1])))[2], seen
+                   D.decimals_of(tk, float(df.close.iloc[-1])))[2], seen, {c: got for c in s.get("cmp") or [] if (got := _closes(c, tfk, df.index))}
+
+
+_YAHOO: dict = {}          # (ticker, interval) -> (asked at, bars): a compared symbol Kite does not have
+
+
+def _closes(tk: str, tfk: str, index) -> list | None:
+    """A compared symbol's closes on a chart's bars, as the page works them out; None leaves the line as it is."""
+    try:
+        if KT.serves(tk):
+            df = KT.bars(tk, tfk)[0]
+        else:
+            at, df = _YAHOO.get((tk, tfk), (0.0, None))
+            if time.monotonic() - at > 300 or not at:
+                df = D.fetch(tk, D.TIMEFRAMES[tfk])[0]
+                _YAHOO[(tk, tfk)] = (time.monotonic(), df)
+                while len(_YAHOO) > 40:
+                    _YAHOO.pop(next(iter(_YAHOO)))
+        got = D.align_close(index, df, D.TIMEFRAMES[tfk].sec < 86400)
+        return [None if c is None or c != c else float(c) for c in got] if sum(c is not None for c in got) > 1 else None
+    except Exception:  # noqa: BLE001 - the chart itself is what matters
+        return None
 
 
 def _clock(at: float) -> int:
@@ -144,7 +165,11 @@ class Line:
             KT.LINK.hands.append(line.off)
             console.event("source", "ok", "live prices", once="kite|line", port=port)
             ready.set()
-            await self.end.wait()
+            while True:                                        # a new day can mean a new nearest contract: what is watched is named again
+                try:
+                    return await asyncio.wait_for(self.end.wait(), 60)
+                except asyncio.TimeoutError:
+                    line.watch()
 
         async def whole() -> None:
             self.end = asyncio.Event()
@@ -229,7 +254,7 @@ class Line:
         out = {"id": m.get("id")}
         try:
             if m.get("read"):
-                out["p"], out["v"] = read_again(self.readings[m["read"]])
+                out["p"], out["v"], out["m"] = read_again(self.readings[m["read"]])
             else:
                 t, tfk = str(m["tail"]), m.get("tf")
                 x = KT.instrument(t)

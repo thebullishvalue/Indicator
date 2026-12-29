@@ -144,6 +144,47 @@ def test_when_kite_is_lost_its_own_symbols_stand_and_the_rest_are_yahoos(kite):
     assert D.availability("MCX:GOLD1!")["D"] == "" and D.availability("MCX:GOLD1!")["5m"]
 
 
+def test_a_stream_that_keeps_ending_is_not_hurried(kite, monkeypatch):
+    """1.29.1: one that ended at once was started again every two seconds."""
+    started = []
+    real = KT.subprocess.Popen
+
+    def popen(args, **k):
+        if "stream" in args:
+            started.append(time.monotonic())
+            args = [sys.executable, "-c", "raise SystemExit(1)"]
+        return real(args, **k)
+    monkeypatch.setattr(KT.subprocess, "Popen", popen)
+    KT.FEED.watch({700})
+    time.sleep(9)
+    assert 2 <= len(started) <= 3 and KT.FEED.fails == len(started) and KT.FEED.proc is None
+
+
+def test_the_morning_before_the_open_makes_no_bar(kite, monkeypatch):
+    """1.29.1: before 09:15 Kite gives yesterday's prices with this morning's time."""
+    df = KT.candles(KT.instrument("INFY.NS"), "D")
+    day = df.index[-1] + pd.offsets.BDay(1)
+    q = dict(p=110.0, o=100, h=111, l=99, c=100.0, v=5, got=time.monotonic())
+    for at, more in (("08:50", 0), ("09:16", 1)):
+        KT.LAST[408065] = dict(q, at=int((day + pd.Timedelta(f"{at}:00")).timestamp()))
+        assert len(KT.bars("INFY.NS", "D", 1e9)[0]) == len(df) + more
+
+
+def test_a_contract_moves_in_its_own_steps(kite):
+    df, meta = KT.bars("MCX:GOLD1!", "D")
+    assert D.mintick_of(meta, df) == 1.0 and D.mintick_of(KT.bars("INFY.NS", "D")[1], df) == 0.01
+
+
+def test_a_compared_line_comes_with_the_reading(kite, monkeypatch):
+    from ui import live as LV
+    from engine import anumaan as P
+    monkeypatch.setattr(LV.D, "fetch", lambda t, tf: (KT.bars("INFY.NS", "D")[0], {}))
+    LV._YAHOO.clear()
+    text = json.dumps(dict(t="MCX:GOLD1!", tf="D", inputs=P.Inputs().as_dict(), dark=False, app=False, vol=True, cmp=["AAPL", "INFY.NS"]))
+    packed, seen, more = LV.read_again(text)
+    assert packed and set(more) == {"AAPL", "INFY.NS"} and len(more["AAPL"]) == min(P.CALC_BARS, len(KT.bars("MCX:GOLD1!", "D")[0]))
+
+
 def test_only_reading_commands_are_ever_run():
     import ast
     src = (ROOT / "engine" / "kite.py").read_text(encoding="utf-8")

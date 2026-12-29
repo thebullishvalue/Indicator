@@ -12,6 +12,20 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.29.1] — 2026-12-29
+A second look at the live prices of 1.29.0. All of this is where Kite is connected.
+### Fixed
+- **The view stays put.** Each new bar pushed the chart one bar to the left, and a view scrolled back slid by one: 60 bars in an hour of the 1-minute chart.
+- **A compared symbol Kite does not have** stood still on a live chart, and any compared line was flat over the time the line was down. They come with each reading.
+- **Where the live line cannot reach the page** (a firewall, a phone), the chart follows the quotes each minute as it did before. It stood still.
+- **The Board opens in seconds.** It asked Kite for twenty years of every symbol, about two seconds each. Shares and indices are read on Yahoo's history at Kite's price.
+- **The bar being made keeps its high and low** when Kite's history is some seconds behind the trades.
+- **No daily bar before the market opens,** made of yesterday's prices.
+- A week's and a month's volume goes on counting on the next day. The time left in a day's last bar runs to the close. The price at the top of the page no longer steps
+  back for a moment each minute. "Live" is not shown for a last trade that is hours old. The volume profile moves in the contract's own steps.
+- A stream that keeps ending is tried again after longer and longer waits, up to a minute, instead of every two seconds.
+- On the day a futures contract expires, a terminal left open goes on to the next one.
+
 ## [Terminal 1.29.0] — 2026-12-29
 ### Added
 - **Live prices from Zerodha's Kite, trade by trade.** Where the terminal runs on your own computer beside a signed-in

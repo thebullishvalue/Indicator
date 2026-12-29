@@ -226,6 +226,10 @@ computer live prices without a paid plan.
 
 At about 300 trades a second over 13 symbols the page kept 50 frames a second.
 
+**1.29.1, looked at again.** 37 was not met over an hour: every new bar moved the view by one. It is now held through new bars and readings, both at the last bar
+and scrolled back. Tried with trades stamped for the next day: before the open, the first trade, a gap, the last minute, after the close, a new week. The page with its
+live line blocked follows the minute's quotes. A new bar takes the page 70 ms.
+
 Measured with the real Kite CLI 0.3.2 against a stand-in for Zerodha's servers that speaks their formats, on one machine. **Not measured:** a real Zerodha
 account, for which `scripts/kite_check.py` was written. Not done: market depth, which the stream carries and no part of the terminal shows.
 
