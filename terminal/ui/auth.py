@@ -162,6 +162,8 @@ def render_sign_in(product: str) -> None:
     """The name and the form, and nothing else. The right password reruns the page, which then opens the terminal."""
     ss, pw = st.session_state, configured_password() or ""
     with st.container(key="gate"):
+        # What the page keeps outside Streamlit's own part (the search, a phone's bar, the line at the top) is out of sight while this form stands
+        st.html("<style>:is(.an-pal, .an-dock, .an-busy) { display: none !important; }</style>")
         st.markdown(f'<div class="nav-brand"><div class="mark">{product.upper()[:3]}<span class="accent-ink">{product.upper()[3:]}</span></div>'
                     '<div class="tagline"><span>अनुमान</span> <span>· Chart Terminal</span></div></div>', unsafe_allow_html=True)
         with st.form("signin", border=True):

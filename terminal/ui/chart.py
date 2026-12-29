@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from engine.palette import (A_FAINT, A_FIRM, A_QUIET, A_SOLID, A_WARM, from_gradient, rgba)
+from engine.palette import (A_FAINT, A_FIRM, A_QUIET, A_SOLID, A_WARM, ramp, rgba)
 from engine.table import words
 
 STATIC = Path(__file__).parent / "static"
@@ -41,6 +41,8 @@ def _times(index: pd.DatetimeIndex) -> list[int]:
 def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bool, tokens: dict, tf_sec: int,
             decimals: int, mintick: float, show_volume: bool = True, table_rows: list | None = None) -> dict:
     s, inp = e["series"], e["inputs"]
+    s = {k: x.tolist() if isinstance(x, np.ndarray) else x for k, x in s.items()}       # read value by value below: a list is several times quicker than an array
+    vp = {**vp, "vwap": np.asarray(vp["vwap"]).tolist() if vp.get("vwap") is not None else None}
     n = len(df)
     H = inp.H
     times = _times(df.index)
@@ -49,82 +51,56 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
     o, h, l, c, v = (df[k].to_numpy(float) for k in ("open", "high", "low", "close", "volume"))
     vSur, vPrf = inp.pane == "Surprise", inp.pane == "Proof"
 
-    vols = [dict(time=times[i], value=_num(v[i]) or 0.0, color=(tokens["vol_up"] if c[i] >= o[i] else tokens["vol_down"])) for i in range(n)]
+    # Each series is (values, colours or None), one of each a bar, None where nothing is drawn: the browser puts the times back (chart.js, unpack).
+    vols = ([_num(x) or 0.0 for x in v.tolist()], [tokens["vol_up"] if up else tokens["vol_down"] for up in (c >= o).tolist()])
+    none = ([None] * n, None)
 
     def line(arr, on=True, shift=0):
-        out = []
-        for i in range(n):
-            j = i - shift
-            val = _num(arr[j]) if (on and 0 <= j < n) else None
-            out.append(dict(time=times[i], value=val) if val is not None else dict(time=times[i]))
-        return out
+        return ([None] * min(shift, n) + [_num(x) for x in arr[:max(0, n - shift)]], None) if on else none
 
     # ── 8 · THE PANE: columns, band, tapes ────────────────────────────────────
     u, T, trRaw, settled, mU, mD = s["u"], s["T"], s["trRaw"], s["settled"], s["mU"], s["mD"]
-    cols, bandU, bandD = [], [], []
-    tT, tL, tR, tM = [], [], [], []
-    for i in range(n):
+    nan, UP, DN, NEUT, GOLD = math.isnan, pal["UP"], pal["DN"], pal["NEUT"], pal["GOLD"]
+    warm, faint = rgba(NEUT, A_WARM), rgba(NEUT, A_FAINT)
+
+    def column(i):
         ui = u[i]
-        with_ = (not math.isnan(ui)) and ((ui >= 0 and trRaw[i] == 2) or (ui < 0 and trRaw[i] == 0))
-        hue = (pal["UP"] if ui >= 0 else pal["DN"]) if with_ else pal["NEUT"]
         if not settled[i]:
-            col = rgba(pal["NEUT"], A_WARM)
-        elif mU[i] or mD[i]:
-            col = rgba(hue if with_ else pal["TEXT"], A_SOLID)
-        else:
-            col = rgba(hue, A_QUIET if with_ else A_FAINT)
-        if vSur and not math.isnan(ui):
-            cols.append(dict(time=times[i], value=max(-CLIP, min(CLIP, ui)), color=col))
-        else:
-            cols.append(dict(time=times[i]))
-        bu, bd = s["bU"][i], s["bD"][i]
-        bandU.append(dict(time=times[i], value=min(bu, CLIP)) if vSur and not math.isnan(bu) else dict(time=times[i]))
-        bandD.append(dict(time=times[i], value=max(-bd, -CLIP)) if vSur and not math.isnan(bd) else dict(time=times[i]))
-        # tapes
-        Ti = T[i]; tAbs = abs(Ti) if not math.isnan(Ti) else NAN_; tHue = pal["UPD"] if (not math.isnan(Ti) and Ti >= 0) else pal["DND"]
-        if math.isnan(Ti):
-            ct = rgba(pal["NEUT"], A_WARM)
-        elif tAbs < 0.5:
-            ct = from_gradient(tAbs, 0.0, 0.5, (tHue, A_WARM), (tHue, A_QUIET))
-        else:
-            ct = from_gradient(tAbs, 0.5, 1.5, (tHue, 30), (tHue, A_SOLID))
-        lx = s["ladX"][i]; lHue = pal["UP"] if (not math.isnan(lx) and lx >= 0) else pal["DN"]; lN = s["ladN"][i]
-        if not s["ladOk"][i]:
-            cl = rgba(pal["NEUT"], A_WARM)
-        elif lN >= 3:
-            cl = rgba(lHue, A_SOLID)
-        elif lN >= 1:
-            cl = rgba(lHue, 72)
-        else:
-            cl = from_gradient(abs(lx), 0.0, 1.0, (lHue, A_WARM), (lHue, 82))
-        prk, rr = s["prk"][i], s["regRaw"][i]
-        if not s["regOk"][i]:
-            cr = rgba(pal["NEUT"], A_WARM)
-        elif rr == 2:
-            cr = from_gradient(prk, 200 / 3, 100.0, (pal["GOLD"], A_FIRM), (pal["GOLD"], A_SOLID))
-        elif rr == 1:
-            cr = from_gradient(prk, 100 / 3, 200 / 3, (pal["GOLD"], A_QUIET), (pal["GOLD"], 55))
-        else:
-            cr = from_gradient(prk, 0.0, 100 / 3, (pal["GOLD"], 95), (pal["GOLD"], 86))
-        rm, rs = s["rMom"][i], s["rmS"][i]
-        if math.isnan(rm):
-            cm = rgba(pal["NEUT"], A_WARM)
-        elif rs == 2:
-            cm = from_gradient(abs(rm), 0.10, 0.40, (pal["GOLD"], A_QUIET), (pal["GOLD"], A_FIRM))
-        elif rs == 0:
-            cm = from_gradient(abs(rm), 0.10, 0.40, (pal["NEUT"], A_QUIET), (pal["NEUT"], 50))
-        else:
-            cm = rgba(pal["NEUT"], A_FAINT)
-        on = vSur and inp.tapes
-        tT.append(dict(time=times[i], value=TAPE_Y + TAPE_H, color=ct) if on else dict(time=times[i]))
-        tL.append(dict(time=times[i], value=OUT_Y + OUT_H, color=cl) if on else dict(time=times[i]))
-        tR.append(dict(time=times[i], value=-TAPE_Y + TAPE_H, color=cr) if on else dict(time=times[i]))
-        tM.append(dict(time=times[i], value=-OUT_Y + OUT_H, color=cm) if on else dict(time=times[i]))
+            return warm
+        with_ = (not nan(ui)) and ((ui >= 0 and trRaw[i] == 2) or (ui < 0 and trRaw[i] == 0))
+        hue = (UP if ui >= 0 else DN) if with_ else NEUT
+        if mU[i] or mD[i]:
+            return rgba(hue if with_ else pal["TEXT"], A_SOLID)
+        return rgba(hue, A_QUIET if with_ else A_FAINT)
+    on = [vSur and not nan(x) for x in u]
+    cols = ([max(-CLIP, min(CLIP, x)) if k else None for x, k in zip(u, on)], [column(i) if k else None for i, k in enumerate(on)])
+    bandU = ([min(x, CLIP) if vSur and not nan(x) else None for x in s["bU"]], None)
+    bandD = ([max(-x, -CLIP) if vSur and not nan(x) else None for x in s["bD"]], None)
+    tT = tL = tR = tM = none
+    if vSur and inp.tapes:
+        soft = {k: ramp(0.0, 0.5, (pal[k], A_WARM), (pal[k], A_QUIET)) for k in ("UPD", "DND")}
+        firm = {k: ramp(0.5, 1.5, (pal[k], 30), (pal[k], A_SOLID)) for k in ("UPD", "DND")}
+        rung = {k: ramp(0.0, 1.0, (k, A_WARM), (k, 82)) for k in (UP, DN)}
+        hot, mid_, cool = (ramp(200 / 3, 100.0, (GOLD, A_FIRM), (GOLD, A_SOLID)), ramp(100 / 3, 200 / 3, (GOLD, A_QUIET), (GOLD, 55)),
+                           ramp(0.0, 100 / 3, (GOLD, 95), (GOLD, 86)))
+        rise, fall = ramp(0.10, 0.40, (GOLD, A_QUIET), (GOLD, A_FIRM)), ramp(0.10, 0.40, (NEUT, A_QUIET), (NEUT, 50))
 
-    proofF = [dict(time=times[i], value=100.0 * math.log(s["eqF"][i])) if (vPrf and e["last"]["nP"] > 0) else dict(time=times[i]) for i in range(n)]
-    proofH = [dict(time=times[i], value=100.0 * math.log(s["eqH"][i])) if (vPrf and e["last"]["nP"] > 0) else dict(time=times[i]) for i in range(n)]
+        def trend(x):
+            return warm if nan(x) else (soft if abs(x) < 0.5 else firm)["UPD" if x >= 0 else "DND"](abs(x))
 
-    # ── on the price chart ───────────────────────────────────────────────────
+        def ladder(ok, x, k):
+            hue = UP if (not nan(x) and x >= 0) else DN
+            return warm if not ok else rgba(hue, A_SOLID) if k >= 3 else rgba(hue, 72) if k >= 1 else rung[hue](abs(x))
+        tT = ([TAPE_Y + TAPE_H] * n, [trend(x) for x in T])
+        tL = ([OUT_Y + OUT_H] * n, [ladder(*x) for x in zip(s["ladOk"], s["ladX"], s["ladN"])])
+        tR = ([-TAPE_Y + TAPE_H] * n, [warm if not ok else (hot if r == 2 else mid_ if r == 1 else cool)(k) for ok, r, k in zip(s["regOk"], s["regRaw"], s["prk"])])
+        tM = ([-OUT_Y + OUT_H] * n, [warm if nan(x) else rise(abs(x)) if k == 2 else fall(abs(x)) if k == 0 else faint for x, k in zip(s["rMom"], s["rmS"])])
+
+    proof = vPrf and e["last"]["nP"] > 0
+    proofF = ([100.0 * math.log(x) for x in s["eqF"]], None) if proof else none
+    proofH = ([100.0 * math.log(x) for x in s["eqH"]], None) if proof else none
+
+    # ── on the price chart ──────────────────────────────────────────────
     landU = line(s["upper"], inp.land, shift=H)
     landD = line(s["lower"], inp.land, shift=H)
     stopLh = line(s["stopL"], inp.trail)
@@ -183,18 +159,21 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
                      dict(x=t + 1, y=-(TAPE_Y + OUT_Y) / 2.0, text=f"RISK {W['regTxt']}\nMOMENTUM {W['rmWord']}",
                           color=("#F0C766" if dark else "#664A00") if (s["regRaw"][t] == 2 or s["rmS"][t] == 2) else ink["axis"])]
 
-    status_col = cols[-1].get("color", rgba(pal["NEUT"], A_WARM)) if cols else None
+    status_col = (cols[1][-1] or warm) if n else None
     colours: dict[str, int] = {}
 
     nd = max(3, decimals + 1)            # one digit more than is shown; the rest was weight on the wire
 
-    def pack(objs):
-        """[{time, value, color?}] -> {"v": [...], "c": [...]} with colours as indices into one shared list."""
-        v = [None if o.get("value") is None else round(o["value"], nd) for o in objs]
-        if any("color" in o for o in objs):
-            c_ = [colours.setdefault(o["color"], len(colours)) if "color" in o else None for o in objs]
-            return dict(v=v, c=c_)
-        return dict(v=v)
+    def pack(series):
+        """(values, colours) -> {"v": [...], "c": [...]} with colours as indices into one shared list."""
+        v, c = series
+        v = [None if x is None else round(x, nd) for x in v]
+        if c is None or not any(c):
+            return dict(v=v)
+        for x in dict.fromkeys(c):
+            if x is not None:
+                colours.setdefault(x, len(colours))
+        return dict(v=v, c=[None if x is None else colours[x] for x in c])
     status = dict(value=_num(u[t]) if n else None, color=status_col)
     packed = {k: pack(x) for k, x in dict(cols=cols, bandU=bandU, bandD=bandD, tT=tT, tL=tL, tR=tR, tM=tM, proofF=proofF, proofH=proofH,
                                          landU=landU, landD=landD, stopLh=stopLh, stopSh=stopSh, midl=midl, vwap=vwap).items()}
@@ -223,7 +202,12 @@ BASE = "component/ui.components.anumaan_chart/"        # where Streamlit serves 
 def pack(p: dict) -> str:
     """The payload as gzip in base64: a third of its size on the line, and a tenth of it in the server's memory. The same payload
     gives the same text, so a chart that has not changed is not loaded again."""
-    return base64.b64encode(gzip.compress(json.dumps(_clean(p), allow_nan=False, default=_json_default, separators=(",", ":")).encode(), 4, mtime=0)).decode()
+    put = lambda x: json.dumps(x, allow_nan=False, default=_json_default, separators=(",", ":"))      # noqa: E731
+    try:
+        text = put(p)
+    except ValueError:                 # a NaN among them: written as null, which takes a walk through every value
+        text = put(_clean(p))
+    return base64.b64encode(gzip.compress(text.encode(), 4, mtime=0)).decode()
 
 
 @functools.lru_cache(maxsize=2)
@@ -248,7 +232,11 @@ BOOT = """(async () => {
     A.p = Object.assign(JSON.parse(text), { compare: A.compare }); delete A.pack;
     code.forEach((t, i) => { const css = A.code[i].endsWith('.css'); if (!css) return; const e = document.createElement('style'); e.textContent = t; document.head.appendChild(e); });
     code.forEach((t, i) => { if (A.code[i].endsWith('.css')) return; const e = document.createElement('script'); e.textContent = t + '\\n//# sourceURL=' + A.code[i]; document.body.appendChild(e); });
+    addEventListener('pagehide', () => { try { P.__anumaanDesk.hold(window); } catch (e) { /* no picture: the frame is blank until the next chart */ } });
+    // painted: the picture of the last chart comes off (bridge/palette.js, hold). A page in the background paints nothing until it is looked at.
+    let k = 0; const on = () => { if (++k < 4) return requestAnimationFrame(on); try { P.__anumaanDesk.painted(window); } catch (e) { /* no page */ } }; on();      // the chart settles its price scale's width in its first two frames
   } catch (e) {
+    try { P.__anumaanDesk.painted(window); } catch (e_) { /* no page */ }
     const d = document.createElement('div'); d.className = 'nochart';
     d.textContent = typeof DecompressionStream === 'undefined' ? 'This browser is too old to draw the chart: it needs one from 2023 or later.' : 'The chart could not be loaded. ';
     if (typeof DecompressionStream !== 'undefined') { const b = document.createElement('button'); b.textContent = 'Try again'; b.onclick = () => P.location.reload(); d.appendChild(b); }

@@ -78,5 +78,6 @@ def test_with_no_password_it_runs_open(monkeypatch):
 
 def test_signing_out_leaves_nothing_of_the_terminal_on_the_page():
     """The search, the shortcuts and a phone's bar are put on the page's body, which Streamlit does not clear."""
-    assert "body:has(.st-key-gate) :is(.an-pal, .an-dock, .an-busy) { display: none !important; }" in (ROOT / "ui" / "terminal.css").read_text(encoding="utf-8")
+    gate = (ROOT / "ui" / "auth.py").read_text(encoding="utf-8").split("def render_sign_in")[1]
+    assert "<style>:is(.an-pal, .an-dock, .an-busy) { display: none !important; }</style>" in gate
     assert "if ($('.st-key-gate')) return;" in (ROOT / "ui" / "static" / "bridge" / "palette.js").read_text(encoding="utf-8")

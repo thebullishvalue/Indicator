@@ -98,7 +98,7 @@ html body .st-key-toolbar .st-key-tb_actions { flex-wrap: nowrap !important; gap
   border: 1px solid var(--line); border-radius: var(--r-md); }
 html body .st-key-toolbar .st-key-tb_actions > * { width: auto !important; min-width: 0 !important; flex: 0 0 auto; }
 html body .st-key-toolbar .st-key-tb_actions [data-testid="stElementContainer"], html body .st-key-toolbar .st-key-tb_actions [data-testid="stButton"],
-html body .st-key-toolbar .st-key-tb_actions [data-testid="stButton"] *:has(> button) { height: 26px !important; }
+html body .st-key-toolbar .st-key-tb_actions [data-testid="stButton"] div:not(button div) { height: 26px !important; }
 html body .st-key-toolbar .st-key-tb_actions [data-testid="stButton"] button { height: 26px !important; min-height: 0 !important;
   min-width: 30px; padding: 0 8px !important; justify-content: center; gap: 4px;
   background: transparent !important; border: none !important; border-radius: 4px !important; box-shadow: none !important; }
@@ -213,10 +213,10 @@ html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px 
   padding: 0 !important; gap: 0 !important; overflow: hidden; transition: border-color .12s; }
 .st-key-chartgrid [class*="st-key-pane"]:hover { border-color: var(--line-strong); }
 /* #an-pane names the active chart (app.py); a click on a chart moves it at once (chart.js), before the page answers */
-body:has(#an-pane.i0) .st-key-chartgrid .st-key-pane0,
-body:has(#an-pane.i1) .st-key-chartgrid .st-key-pane1,
-body:has(#an-pane.i2) .st-key-chartgrid .st-key-pane2,
-body:has(#an-pane.i3) .st-key-chartgrid .st-key-pane3 {
+.st-key-chartgrid:has(#an-pane.i0) .st-key-pane0,
+.st-key-chartgrid:has(#an-pane.i1) .st-key-pane1,
+.st-key-chartgrid:has(#an-pane.i2) .st-key-pane2,
+.st-key-chartgrid:has(#an-pane.i3) .st-key-pane3 {
   border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .st-key-chartgrid [data-testid="stElementContainer"] { margin: 0 !important; height: auto !important; flex: 0 0 auto !important; }
 .st-key-chartgrid iframe { display: block; border: 0; }
@@ -553,7 +553,7 @@ html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructi
 @media (pointer: coarse) {
   html body .st-key-toolbar .st-key-tb_actions { height: 40px; min-height: 40px; }
   html body .st-key-toolbar .st-key-tb_actions [data-testid="stElementContainer"], html body .st-key-toolbar .st-key-tb_actions [data-testid="stButton"],
-  html body .st-key-toolbar .st-key-tb_actions [data-testid="stButton"] *:has(> button),
+  html body .st-key-toolbar .st-key-tb_actions [data-testid="stButton"] div:not(button div),
   html body .st-key-toolbar .st-key-tb_actions [data-testid="stButton"] button { height: 34px !important; }
   html body .st-key-toolbar .st-key-tb_actions [data-testid="stButton"] button { min-width: 36px; }
 }
@@ -703,7 +703,7 @@ html body [data-testid="stDialog"] [role="dialog"]:has(.board-dialog) { width: m
 [data-testid="stElementContainer"]:has(.an-notify-state:not(.has-word)) { display: none; }        /* nothing to say: no box */
 
 /* a phone: the symbol keeps room for its name. Refresh gives way: the page renews itself, and the search has it by name */
-@media (max-width: 640px) { html body .st-key-toolbar .st-key-tb_actions > *:has(.st-key-tb_refresh), html body .st-key-toolbar .st-key-tb_actions .st-key-tb_refresh { display: none !important; } }
+@media (max-width: 640px) { html body .st-key-toolbar .st-key-tb_actions .st-key-tb_refresh { display: none !important; } }
 /* a form's own notes are read, not glanced at: one step darker than the family's faint caption */
 [data-testid="stDialog"] [data-testid="stCaptionContainer"] { opacity: 1 !important; }
 [data-testid="stDialog"] [data-testid="stCaptionContainer"] p { color: var(--ink-secondary) !important; }
@@ -759,5 +759,20 @@ html body [data-testid="stDialog"] button[data-testid^="stBaseButton"]:disabled 
 .st-key-gate [data-baseweb="base-input"]:focus-within { border-color: var(--accent) !important; }
 .st-key-gate [data-baseweb="base-input"] input { border: none !important; background: transparent !important; box-shadow: none !important; outline: none !important; }
 .st-key-gate [data-baseweb="base-input"] button { color: var(--ink-tertiary) !important; }
-/* the search, the shortcuts and a phone's bar hang on the page's body, outside Streamlit's tree: signing out leaves them there */
-body:has(.st-key-gate) :is(.an-pal, .an-dock, .an-busy) { display: none !important; }
+/* the search, the shortcuts and a phone's bar hang on the page's body, outside Streamlit's tree: signing out leaves them there, and the
+   sign-in form hides them (ui/auth.py, render_sign_in) */
+
+/* ── from one chart to the next (bridge/palette.js, hold): the chart you leave goes quiet, and stays until the next has painted ── */
+.st-key-chartframe, .st-key-chartgrid [class*="st-key-pane"] { position: relative; }
+.an-hold { position: absolute; z-index: 3; overflow: hidden; pointer-events: none; background: var(--surface-1); transform: translateZ(0); }
+iframe.an-dim { opacity: .5; transition: opacity 120ms linear 140ms; }
+
+html.an-cut *:not(iframe) { transition: none !important; }
+
+/* A tab's button is pressed by the page as the tab opens; it is only seen if that did not happen. */
+[class*="st-key-opentab_"] { min-height: 320px; animation: an-late 0s linear 1.5s both; }
+@keyframes an-late { from { opacity: 0; } to { opacity: 1; } }
+
+/* No rule here may start its :has() from the page itself (body:has, html:has) or from any element (*:has): the browser then has to read
+   the whole page's styles again at every change anywhere in it, a price in the list included: 24 ms instead of under 1, and a tab
+   with charts measures its labels dozens of times. tests/test_speed.py holds the line. */

@@ -66,10 +66,11 @@
   const dec = p.decimals;
   // the family's sign: a figure that rounds to zero carries none
   const signed = (x, f) => { const s = f(Math.abs(x)); return (/[1-9]/.test(s) ? (x > 0 ? '+' : '\u2212') : '') + s; };
+  const nf = (k) => new Intl.NumberFormat('en-US', { minimumFractionDigits: k, maximumFractionDigits: k }), NF = nf(dec), NF2 = nf(2);      // made once: the scales ask for thousands of figures
   const fmtPx = (x) => (x === null || x === undefined || Number.isNaN(x)) ? '—' :
-    Number(x).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }).replace('-', '\u2212');   // the family's minus
+    NF.format(x).replace('-', '\u2212');   // the family's minus
   // each scale in its own figures: prices in the symbol's decimals, the script's and the studies' panes in two
-  const fmt2 = (x) => { const s = Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return (x < 0 && /[1-9]/.test(s) ? '\u2212' : '') + s; };
+  const fmt2 = (x) => { const s = NF2.format(Math.abs(x)); return (x < 0 && /[1-9]/.test(s) ? '\u2212' : '') + s; };
   const priceFmt = { type: 'custom', minMove: p.mintick, formatter: fmtPx }, paneFmt = { type: 'custom', minMove: 0.01, formatter: fmt2 };
   const fmtVol = (v) => v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(2) + 'K' : v.toFixed(0);
 
@@ -730,6 +731,12 @@
     }
     const again = () => { if (lastQ) trade(lastQ); };
     const settle = (v) => { base = v ? v - (p.vols[p.bars.length - 1].value || 0) : null; if (v) lastV = Math.max(lastV || 0, v); if (title.tf === 'D') base = 0; again(); };
+    // no new bar, only the last ones as the exchange has them now: those are drawn again, not all five thousand
+    const few = (from) => {
+      try { const m = mainData(chartType); for (let i = from; i < p.bars.length; i++) { candles.update(m[i], true); if (vol) vol.update(p.vols[i], true); } } catch (e) { refeed(p.bars.length); return; }
+      lastListeners.forEach(f => f());
+      paintTable(); paintLegend(hovered);
+    };
     // the bars since the last one here: on opening, after the line was down, after a replay
     const catchUp = () => {
       const was = p.bars.length, since = p.times[Math.max(0, was - 2)];
@@ -741,7 +748,8 @@
           if (i >= 0) lay(i, { time: t, open: o, high: h, low: l, close: c }, v || (p.vols[i] || {}).value || 0);
         });
         lv.t += p.times[p.times.length - 1] - p.times[at - 1];
-        refeed(at); settle(a.v);
+        if (p.bars.length > at) refeed(at); else few(Math.max(0, was - 2));
+        settle(a.v);
         if (p.bars.length > at || Date.now() / 1000 - lv.made > 20) dueAt = Date.now();
       });
     };

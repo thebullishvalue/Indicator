@@ -12,6 +12,23 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.30.0] — 2026-12-29
+Speed: every click, with Kite and without it.
+### Changed
+- **A symbol, an interval or a theme changes in about a second**, a third to two thirds quicker than before. A symbol not seen before takes about a second and a half.
+- **The old chart stays until the new one has painted.** It goes quiet at the click. There was a blank box in its place for most of a second.
+- **A tab of the desk is drawn when it is opened**, or as the pointer rests on its name. All nine used to be drawn at every change of symbol, eight of them out of sight,
+  which took longer than the chart. Changing something inside a tab draws that tab again and not the page.
+- **Fewer requests to Kite.** As many days as the chart needs and no more, by each market's hours; a longer history adds what is missing to the one kept. A daily chart's
+  profile took 5.6 s of hourly candles and takes 0.1 s.
+- A change of theme reaches the page and the watchlist together.
+### Added
+- With Kite, **the bars are asked for as the pointer rests** on a symbol in the watchlist or on an interval. Such a request gives way to every one somebody waits for.
+### Fixed
+- One rule in the page's styles had the browser read all of them again at every change on the page, 24 ms each time. It is now 0.1 ms.
+- Longer histories from Kite had a hole at each join of two requests: the bars after the present time of day, on that one day.
+- A slow symbol no longer holds up the one clicked after it.
+
 ## [Terminal 1.29.3] — 2026-12-29
 A fourth look at the live prices, where Kite is connected.
 ### Fixed

@@ -239,6 +239,29 @@ Finished bars matched the exchange's in 177 looks of 177.
 ([Zerodha's notice](https://zerodha.com/marketintel/bulletin/459705/revision-in-commodity-market-trading-hours-from-november-02-2026)), by date. An alert on a spike of
 one trade is told in 0.5 s. A replay of 20 seconds on a live chart did not move, and the chart was whole again after it.
 
+**1.30.0, speed.** Click to painted chart, and to a page ready for the next click, in milliseconds. One run each on the same machine with four
+cores and no graphics card, so a figure can be off by a few hundred:
+
+| With Kite | 1.29.3 | 1.30.0 |
+|---|---|---|
+| First page | 4,080 / 13,640 | 2,125 / 4,927 |
+| A new symbol (four of them) | 1,699 to 5,624 / 4,893 to 6,405 | 1,436 to 1,750 / 2,612 to 2,884 |
+| A symbol seen before | 1,570 and 2,087 / 2,126 and 2,560 | 986 and 1,193 / 1,045 and 1,261 |
+| 15 minutes, new · 5 minutes, again · daily, new | 1,779 · 1,343 · 2,871 | 1,083 · 865 · 956 |
+| Slate · Paper | 2,417 · 1,477 | 959 · 903 |
+| **On Yahoo:** a new symbol (two) · seen before · daily, new | 3,984 and 2,723 · 1,621 · 3,761 | 1,721 and 1,707 · 840 · 1,135 |
+
+| | Principle | Source | 1.29.3 | Target | 1.30.0, measured |
+|---|---|---|---|---|---|
+| 41 | **Something answers within 0.1 s, the chart within 1 s** | Response times [5] | 1.6 to 2.1 s for a symbol seen before | Under 1 s | **Partly.** 0.8 to 1.2 s. A new symbol is 1.4 to 1.8 s |
+| 42 | **Never an empty box** | Principle 3 | The chart's frame blank for 0.8 s | The old chart until the new one paints | **Met**, in one chart and in four, both themes |
+| 43 | **Do the work somebody is looking at** | Principle 32 | 1,510 of the server's 1,760 ms went on tabs out of sight, and nine charts in the browser | Only the open tab | **Met.** A tab opens in 0.05 to 0.25 s; the first Risk of a symbol takes 1.3 s, for its long history |
+| 44 | **A change costs what it changes** | MDN on `:has()`: do not anchor it on the body [23] | 24 ms for any change on the page | Under 1 ms | **Met.** 0.1 ms |
+| 45 | **Ask before the click** | A pointer that rests 65 ms is a click half of the time [24] | | The bars there at the click | **Met.** 6 ms to load them, for 200 to 600 |
+
+What a tab costs is now paid when it is opened: a tab was there at once before. The numbers in every chart are the ones 1.29.3 drew, compared value by value.
+`tests/test_speed.py` holds 43 to 45.
+
 Measured with the real Kite CLI 0.3.2 against a stand-in for Zerodha's servers that speaks their formats, on one machine. **Not measured:** a real Zerodha
 account, for which `scripts/kite_check.py` was written. Not done: market depth, which the stream carries and no part of the terminal shows.
 
@@ -264,10 +287,13 @@ account, for which `scripts/kite_check.py` was written. Not done: market depth, 
 [20]: https://developer.mozilla.org/en-US/docs/Web/API/DecompressionStream
 [21]: https://github.com/zerodha/kite-cli
 [22]: https://kite.trade/docs/connect/v3/websocket/
+[23]: https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:has
+[24]: https://instant.page/
 
 Sources: TradingView's shortcuts [1], NSE's securities list [2], Bloomberg on its Terminal [3] and on consistency [4], Nielsen Norman
 Group on response times [5], Streamlit's fragments [6], Lightweight Charts [7], Baymard on the Back button [8], TradingView's
 watchlist table [9], WCAG on contrast [10], web.dev on layout shift [11], Nielsen Norman Group on
 progressive disclosure [12], Lightweight Charts' scrolling [13], Streamlit Community Cloud's limits [14], Yahoo's exchanges [15], WCAG on
 keyboard traps [16], Lighthouse's slow line [17], web.dev on being offline [18], Material on a bar of destinations [19], MDN on
-decompression in the browser [20], Zerodha's Kite CLI [21] and its stream of prices [22].
+decompression in the browser [20], Zerodha's Kite CLI [21] and its stream of prices [22], MDN on
+`:has()` [23], instant.page on hovering [24].

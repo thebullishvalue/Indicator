@@ -155,7 +155,20 @@ def app_footer() -> None:
                 unsafe_allow_html=True)
 
 
-theme.inject_css("light" if auth.look(ss.appearance) == "Paper" else "dark")
+_look = st.empty()
+
+
+def wear(look: str) -> None:
+    """The page's styles, in one of the two looks. A change of look is put on beside the new watchlist and the new chart, not ahead of
+    them: the page used to turn dark a third of a second before the list did, whose rows could not be read in between."""
+    with _look:
+        theme.inject_css("light" if look == "Paper" else "dark")
+    ss.look_on = look
+
+
+_to = auth.look(ss.appearance)
+_change = auth.signed_in() and ss.get("look_on") not in (None, _to)
+wear(ss.look_on if _change else _to)
 theme.turn_guard()
 
 # ── the way in ─────────────────────────────────────────────────────────────
@@ -233,6 +246,29 @@ def load_bars(ticker: str, tfk: str):
     return df.iloc[-P.CALC_BARS:], keep
 
 
+@st.cache_data(ttl=300, show_spinner=False, max_entries=300)
+def load_year(ticker: str) -> pd.DataFrame:
+    """A year of daily bars for the 52-week range: one short request to Kite, where the whole history takes four. The tabs that read
+    all of it ask for the rest when they are drawn."""
+    got = D.from_kite(ticker, "D", days=D.YEAR)
+    return got[0] if got is not None else load_bars(ticker, "D")[0]
+
+
+def patiently(fn, *a):
+    """fn(*a), a cached request that can take seconds, waited for beside the page: a viewer who asks for another chart meanwhile is
+    not kept until this one's answer has come. It arrives in the cache all the same."""
+    from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
+    t = threading.Thread(target=_quietly, args=(fn, *a), daemon=True)
+    add_script_run_ctx(t, get_script_run_ctx()).start()
+    t.join(0.05)
+    while t.is_alive():
+        if moved_on():
+            run.stop("another chart was asked for")
+            st.rerun()
+        t.join(0.05)
+    return fn(*a)
+
+
 def moved_on() -> bool:
     """True when the viewer has already asked for another chart, from the search or the watchlist. Streamlit keeps a
     fragment's request waiting until the page has run to its end (ScriptRequests.on_scriptrunner_yield, 1.52.2, which
@@ -241,6 +277,8 @@ def moved_on() -> bool:
         from streamlit.runtime.scriptrunner import get_script_run_ctx
         req = get_script_run_ctx().script_requests
         data = req._rerun_data if req._state.name == "RERUN" else None
+        if data and not data.fragment_id_queue:           # the interval, the theme, Refresh: the whole page is asked for again
+            return True
         for w in (data.widget_states.widgets if data and data.widget_states else ()):
             if w.WhichOneof("value") != "json_value" or '"nonce"' not in w.json_value:
                 continue
@@ -1502,7 +1540,7 @@ SRC = "Kite" if KT.serves(ticker) else "Yahoo"       # whose bars this chart ask
 run.step(5, "Looking Up the Symbol", f"{name} · {ticker} · which intervals {SRC} has")
 if run.on:                             # a new chart: its bars and the profile's are asked for while the intervals are checked
     from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
-    D.ask_intrabars(ticker, D.TIMEFRAMES[ss.tf])
+    D.ask_intrabars(ticker, D.TIMEFRAMES[ss.tf], ss.inputs.get("vp_naked_age", 250))
     add_script_run_ctx(threading.Thread(target=_quietly, args=(load_bars, ticker, ss.tf), daemon=True), get_script_run_ctx()).start()
 try:
     avail = load_avail(ticker)
@@ -1634,7 +1672,7 @@ dark = inp.theme == "Dark" or (inp.theme == "Auto" and dark_app)
 
 run.step(15, "Loading Bars", f"{name} · {ss.tf} · up to {P.CALC_BARS:,} bars from {SRC}")
 try:
-    df, meta = load_bars(ticker, ss.tf)
+    df, meta = patiently(load_bars, ticker, ss.tf)
     err = ""
 except Exception as exc:  # network, or Yahoo refusing the request
     df, meta, err = pd.DataFrame(), {}, f"{type(exc).__name__}: {exc}"
@@ -1671,6 +1709,7 @@ if df is None or len(df) < 30:
     run.stop(err[:120] if err else f"{n_got} bars for {ss.symbol}; no chart", "fail")
     usage.page("Chart", _t0, failed=err[:120] or f"{n_got} bars")
     flush_notes()
+    wear(_to)
     st.stop()
 
 ss.last_good = ss.symbol
@@ -1740,6 +1779,7 @@ def engine_failed(stage: str, exc: Exception) -> None:
     usage.page("Chart", _t0, failed=f"{type(exc).__name__}: {str(exc)[:120]}")
     K.box(f"{msg}. Try another symbol, or Defaults in Settings.", "error")
     flush_notes()
+    wear(_to)
     st.stop()
 
 
@@ -1827,7 +1867,7 @@ profile_txt = (f"the {ib_info.get('yf_ltf')} bars inside each one" if ib_info.ge
 def day_facts(price: float | None = None) -> list[tuple[str, str]]:
     """The day's range, the year's and the day's volume, from daily bars whatever the chart's interval, and stretched to
     the price beside them, which is newer than the bars."""
-    d = df if ss.tf == "D" else load_bars(ticker, "D")[0]
+    d = df if ss.tf == "D" else load_year(ticker)
     if d is None or d.empty:
         return []
     yr, day = d[d.index > d.index[-1] - pd.DateOffset(years=1)], d.iloc[-1]
@@ -2040,6 +2080,13 @@ with rail:
     @st.fragment(run_every=60)
     def watch() -> None:
         """The watchlist, on its own clock: its quotes each minute, which the charts' last bars follow."""
+        # a click opens its symbol before the list is made again: making it took longer than the run that follows
+        c = ss.get("watchlist")
+        if isinstance(c, dict) and c.get("kind") == "open" and c.get("nonce") != ss.get("watch_nonce"):
+            sym = D.clean_symbol(c.get("symbol"))
+            if sym and D.resolve(sym)[1] != ticker:
+                ss.watch_nonce, ss.symbol = c.get("nonce"), sym
+                st.rerun(scope="app")
         q = load_quotes(tickers)
         unquoted = sum(tk not in q for tk in tickers)
         with K.panel("watch", "Watchlist", meta="quotes unavailable" if unquoted == len(tickers) else f"1D change · {unquoted} without a quote" if unquoted else "1D change · click to open"):
@@ -2081,6 +2128,8 @@ with rail:
                 K.note("There are no quotes just now.")
 
     watch()
+    if _change:
+        wear(_to)
     unquoted = sum(tk not in load_quotes(tickers) for tk in tickers)
     with K.panel("details", "Symbol", context=ticker):
         # the command bar's facts, where a tablet or a phone has no room for them there (terminal.css hides the box on a desktop)
@@ -2094,26 +2143,47 @@ with rail:
 # being said and what is due, and the numbers themselves. Anumaan's: how far can it go, what do I do about it, has it been
 # honest here, what fired. A tab that cannot speak of this instrument (the statements of an index or a coin) is hidden, not
 # removed: removing it would change the row of tabs and throw the viewer back to the first one at every such symbol.
-run.step(95, "Drawing the Desk", "overview · financials · risk · news · data · forecast · plan · audit · signals")
+run.step(95, "Drawing the Desk", f"{ss.get('desk_open', 'Overview').lower()}; the other tabs are drawn when opened")
 with st.container(key="desk"):
     if (meta.get("instrumentType") or "").upper() != "EQUITY":
         st.html('<style>.st-key-desk [data-baseweb="tab-list"] button[data-baseweb="tab"]:nth-of-type(2){display:none}</style>')
     TABS = ("Overview", "Financials", "Risk", "News", "Data", "Forecast", "Plan", "Audit", "Signals")
     tabs = st.tabs(list(TABS))
-# The Overview's inputs: daily bars for performance (whatever the interval), and Yahoo's statistics for stocks and funds.
+# The Overview's inputs: daily bars for performance (whatever the interval), and Yahoo's statistics for stocks and funds. Each is
+# asked for by the tab that shows it, once for this chart: a request for the statements held every change of symbol up.
 kind_q = (meta.get("instrumentType") or "").upper()
-fund, fund_state, fund_kept = {}, "none", None
-if kind_q in ("EQUITY", "ETF", "MUTUALFUND"):
+is_company = kind_q == "EQUITY"
+
+
+@functools.cache
+def statistics() -> tuple:
+    """(the key statistics, whether they came: ok | failed | none, the day the kept copy is from)."""
+    if kind_q not in ("EQUITY", "ETF", "MUTUALFUND"):
+        return {}, "none", None
     try:
-        fund, fund_state = load_fundamentals(ticker), "ok"
+        return load_fundamentals(ticker), "ok", None
     except LookupError as exc:    # what came by the quote's route (market cap, shares, volume), shown while Yahoo refuses the rest
-        fund, fund_state = (exc.args[1] if len(exc.args) > 1 else {}), "failed"
+        fund = exc.args[1] if len(exc.args) > 1 else {}
     except Exception:
-        fund, fund_state = {}, "failed"
-    if fund_state == "failed":    # Yahoo refused: the last good copy from the store, with the live quote's numbers over it
-        kept, fund_kept = last_good("fundamentals", ticker)
-        if kept:
-            fund, fund_state = {**kept, **{k: v for k, v in fund.items() if v is not None}}, "ok"
+        fund = {}
+    kept, when = last_good("fundamentals", ticker)      # Yahoo refused: the last good copy from the store, with the live quote's numbers over it
+    return ({**kept, **{k: v for k, v in fund.items() if v is not None}}, "ok", when) if kept else (fund, "failed", when)
+
+
+@functools.cache
+def statements() -> tuple:
+    """(the statements, whether they came, the day the kept copy is from)."""
+    if not is_company:
+        return None, "none", None
+    try:
+        return load_statements(ticker), "ok", None
+    except Exception:
+        kept, when = last_good("statements", ticker)
+        return (kept, "ok", when) if kept else (None, "failed", when)
+
+
+def earnings() -> dict | None:
+    return (statements()[0] or {}).get("earnings")
 
 
 _daily = {}
@@ -2122,7 +2192,7 @@ _daily = {}
 def daily_bars():
     """This symbol's daily bars, whatever the chart's interval: performance and risk are read on daily closes."""
     if "d" not in _daily:
-        _daily["d"] = df if ss.tf == "D" else load_bars(ticker, "D")[0]
+        _daily["d"] = df if ss.tf == "D" else patiently(load_bars, ticker, "D")[0]
     return _daily["d"]
 
 
@@ -2132,34 +2202,22 @@ def _kept_note(what: str, when: str | None) -> None:
 
 
 def _overview():
-    _kept_note("the key statistics", fund_kept)
+    fund, fund_state, kept = statistics()
+    _kept_note("the key statistics", kept)
     PN.reading(e, df, name, decimals, tf=ss.tf, sec=tfo.sec)
     PN.overview(daily_bars(), df, fund, fund_state, decimals, meta.get("currency") or "", intraday, ss.tf)
 
 
-is_company = kind_q == "EQUITY"
-stm, stm_state = None, "none"
-if is_company:
-    try:
-        stm, stm_state = load_statements(ticker), "ok"
-    except Exception:
-        stm, stm_state = None, "failed"
-stm_kept = None
-if stm_state == "failed":
-    kept, stm_kept = last_good("statements", ticker)
-    if kept:
-        stm, stm_state = kept, "ok"
-
-
 def _financials():
-    _kept_note("the statements", stm_kept)
-    DK.financials(stm, stm_state, fund, meta.get("currency") or "", tok, name)
+    stm, state, kept = statements()
+    _kept_note("the statements", kept)
+    DK.financials(stm, state, statistics()[0], meta.get("currency") or "", tok, name)
 
 
 def _risk():
     bname, btk = D.benchmark(ticker)
     try:
-        bdf = load_bars(btk, "D")[0]
+        bdf = patiently(load_bars, btk, "D")[0]
     except Exception as exc:
         usage.event("source", "failed", f"daily bars {btk}", once=True, why=f"{type(exc).__name__}: {exc}", instead="no benchmark")
         bdf = None
@@ -2184,11 +2242,12 @@ def _news():
             acts = load_actions(ticker)
         except Exception:
             acts = None
-    DK.news(items, acts, stm.get("earnings") if stm else None, last, meta.get("currency") or "", tok, name,
+    DK.news(items, acts, earnings(), last, meta.get("currency") or "", tok, name,
             of=D.news_name(ticker))
 
 
-next_earnings = DK.earnings_dates(stm.get("earnings") if stm else None)[0]
+def next_earnings():
+    return DK.earnings_dates(earnings())[0]
 
 
 def bar_forming() -> bool:
@@ -2204,28 +2263,57 @@ def bar_forming() -> bool:
     return t0.date() == now.date() and is_open is not False
 
 
+def _stop_alert(px, op) -> None:
+    add_alert(name, ticker, px, op, "the Plan's first stop")
+    ss.desk_page = True               # the alert is drawn on the chart and listed: the whole page has news, not this tab alone
+
+
 def _plan():
-    PN.plan(e, vp, df, decimals, meta.get("currency") or "", intraday, tok, ticker=ticker, kind=kind_q, tf=ss.tf, earnings=next_earnings,
+    PN.plan(e, vp, df, decimals, meta.get("currency") or "", intraday, tok, ticker=ticker, kind=kind_q, tf=ss.tf, earnings=next_earnings(),
             equities=ss.equities, on_equity=lambda cur, v: ss.update(equities={**ss.equities, cur: v}),
-            on_alert=lambda px, op: add_alert(name, ticker, px, op, "the Plan's first stop"))
+            on_alert=_stop_alert)
 
 
-# Each tab draws on its own: one that fails says so in its place, and the others still draw.
-for label, tab, draw in zip(TABS, tabs, (_overview, _financials, _risk, _news, lambda: DK.data(df, e, decimals, intraday, name, ss.tf, tok, profile_txt),
-                            lambda: PN.forecast(e, df, tok, decimals, tf=ss.tf, sec=tfo.sec, earnings=next_earnings, key=f"{ticker}_{ss.tf}"), _plan,
-                            lambda: PN.audit(e, df, tok, intraday=intraday),
-                            lambda: PN.events(e, df, intraday, decimals, forming=bar_forming(),
-                                              nse_daily=ss.tf == "D" and kind_q == "EQUITY" and ticker.endswith(".NS")))):
-    if moved_on():
-        run.stop("another chart was asked for")
-        st.rerun()              # takes the waiting request with it; st.stop() lost it
+DRAW = dict(zip(TABS, (_overview, _financials, _risk, _news, lambda: DK.data(df, e, decimals, intraday, name, ss.tf, tok, profile_txt),
+                       lambda: PN.forecast(e, df, tok, decimals, tf=ss.tf, sec=tfo.sec, earnings=next_earnings(), key=f"{ticker}_{ss.tf}"), _plan,
+                       lambda: PN.audit(e, df, tok, intraday=intraday),
+                       lambda: PN.events(e, df, intraday, decimals, forming=bar_forming(),
+                                         nse_daily=ss.tf == "D" and kind_q == "EQUITY" and ticker.endswith(".NS")))))
+
+
+def _open_tab(label: str) -> None:
+    ss.desk_open = label
+    ss.desk_drawn = {*ss.desk_drawn, label}
+
+
+@st.fragment
+def desk_tab(label: str) -> None:
+    """One tab, drawn when it is opened. A change of symbol used to draw all nine, eight of them out of sight, and that took
+    longer than the chart. A tab not drawn yet holds one button, which the page presses the moment the tab comes on show
+    (bridge/palette.js, openTab); it can be pressed by hand if it ever has to be. What is changed inside a tab draws that tab
+    again and nothing else. One that fails says so in its place, and the others still draw."""
+    if ss.pop("desk_page", False):
+        st.rerun(scope="app")
+    if label not in ss.desk_drawn:
+        st.button(f"Show {label}", key=f"opentab_{label}", on_click=_open_tab, args=(label,))
+        return
+    try:
+        DRAW[label]()
+    except Exception as exc:
+        usage.broken(label, exc)
+        K.box(f"<b>The {label} tab could not be drawn for {H.escape(name)}'s {say.bars(ss.tf)}.</b> The other tabs are not affected. "
+              f"The details ({H.escape(type(exc).__name__)}) are in the terminal's log.", "error", markup=True)
+
+
+if moved_on():
+    run.stop("another chart was asked for")
+    st.rerun()              # takes the waiting request with it; st.stop() lost it
+ss.setdefault("desk_open", "Overview")
+ss.desk_drawn = {ss.desk_open}            # the tab last opened is drawn with the chart; the rest wait to be opened
+ss.pop("desk_page", None)
+for label, tab in zip(TABS, tabs):
     with tab:
-        try:
-            draw()
-        except Exception as exc:
-            usage.broken(label, exc)
-            K.box(f"<b>The {label} tab could not be drawn for {H.escape(name)}'s {say.bars(ss.tf)}.</b> The other tabs are not affected. "
-                  f"The details ({H.escape(type(exc).__name__)}) are in the terminal's log.", "error", markup=True)
+        desk_tab(label)
 
 refill = (f" · {SRC} has no intraday volume for {name} on {say.count(ib_info['volume_refilled'], 'bar')}: there the profile shares each bar's own "
           "volume over its range") if ib_info.get("volume_refilled") else ""

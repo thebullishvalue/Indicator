@@ -245,7 +245,7 @@ def resolve(symbol: str) -> tuple[str, str, str, str]:
     return s.upper(), s.upper(), "", s.upper()
 
 
-def from_kite(ticker: str, tfk: str) -> tuple[pd.DataFrame, dict] | None:
+def from_kite(ticker: str, tfk: str, days: int | None = None) -> tuple[pd.DataFrame, dict] | None:
     """Kite's bars where Kite has the symbol and is connected; None sends the caller to Yahoo. A symbol no one else has raises."""
     if not KT.serves(ticker):
         if KT.held(ticker, tfk) and KT.only(ticker):
@@ -254,7 +254,7 @@ def from_kite(ticker: str, tfk: str) -> tuple[pd.DataFrame, dict] | None:
             raise LookupError(hint(ticker))
         return None
     try:
-        df, meta = KT.bars(ticker, tfk)
+        df, meta = KT.bars(ticker, tfk, days=days)
         if meta["instrumentType"] == "INDEX" and tfk in ("D", "W", "M"):
             df = index_volume(ticker, df, tfk)
         if len(df) >= 2:
@@ -692,17 +692,18 @@ _LO: dict = {}                    # (ticker, period, interval) -> (when asked, t
 _LO_POOL = None
 
 
-def _lo_bars(ticker: str, period: str, interval: str) -> pd.DataFrame:
+def _lo_bars(ticker: str, period: str, interval: str, reach: tuple | None = None) -> pd.DataFrame:
     if KT.serves(ticker):
         # the same bars Yahoo would give, and as far back; Kite has no 2-minute bars, so those are made of its 1-minute ones
         k = {"1m": "1m", "2m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "60m": "1h", "1d": "D"}[interval]
-        df = KT.candles(KT.instrument(ticker), k)
+        x = KT.instrument(ticker)
+        df = KT.candles(x, k, days=min(KT.CANDLES[k][3], KT.days_for(x, *reach)) if reach else None)      # only the bars the profile looks at
         return _resample(df, "2min") if interval == "2m" else df
     import yfinance as yf
     return _clean(yf.Ticker(ticker).history(period=period, interval=interval, auto_adjust=False, actions=False))
 
 
-def ask_intrabars(ticker: str, tf: Timeframe):
+def ask_intrabars(ticker: str, tf: Timeframe, naked_age: int = 250):
     """Ask for the profile's intrabars now, beside the chart's own bars, instead of after them (they are the longest wait of
     a symbol change). fetch_intrabars picks the answer up; one older than four minutes is asked for again."""
     global _LO_POOL
@@ -718,8 +719,33 @@ def ask_intrabars(ticker: str, tf: Timeframe):
     for old in [x for x, (at, _f) in list(_LO.items()) if now - at > 240]:
         _LO.pop(old, None)
     if k not in _LO:
-        _LO[k] = (now, _LO_POOL.submit(_lo_bars, *k))
+        _LO[k] = (now, _LO_POOL.submit(_lo_bars, *k, (2 * naked_age + 4 * session_bars(tf.sec) + 1, tf.sec)))
     return _LO[k][1]
+
+
+def warm(ticker: str, tfk: str, still, naked_age: int = 250) -> bool:
+    """What a chart of `ticker` at `tfk` will ask Kite for, asked for already: its bars, the profile's and the year's daily ones.
+    The pointer resting on a row is the sign. It gives way to every request somebody waits for, and stops when `still()` says the
+    pointer has moved on. Only Kite is asked ahead: what is kept there is kept in this process alone."""
+    x = KT.instrument(ticker) if KT.serves(ticker) else None
+    if x is None or tfk not in TIMEFRAMES:
+        return False
+    tf = TIMEFRAMES[tfk]
+    asks = [("D" if tfk in ("W", "M") else tfk, None)]
+    if ltf := ltf_seconds(tf.sec):
+        k = next((k for k, v in KT.CANDLES.items() if v[1] == ltf), None)
+        if k:
+            asks.append((k, min(KT.CANDLES[k][3], KT.days_for(x, 2 * naked_age + 4 * session_bars(tf.sec) + 1, tf.sec))))
+    if tfk not in ("D", "W", "M"):
+        asks.append(("D", YEAR))
+    for k, days in asks:
+        if not still():
+            return False
+        KT.candles(x, k, 60.0, days, ahead=True)
+    return True
+
+
+YEAR = 400              # days of daily bars: the 52-week range, over any holiday
 
 
 def fetch_intrabars(ticker: str, tf: Timeframe, chart: pd.DataFrame, inp_naked_age: int) -> tuple[dict, dict]:
@@ -734,7 +760,7 @@ def fetch_intrabars(ticker: str, tf: Timeframe, chart: pd.DataFrame, inp_naked_a
     yf_int, period, res = _LTF_YF[ltf]
     info["yf_ltf"] = yf_int + (f"→{res}" if res else "")
     try:
-        lo = ask_intrabars(ticker, tf).result(timeout=30)
+        lo = ask_intrabars(ticker, tf, inp_naked_age).result(timeout=30)
     finally:
         _LO.pop((ticker, period, yf_int), None)          # used once: the caller keeps what it builds from it
     if res and len(lo):
@@ -749,6 +775,7 @@ def fetch_intrabars(ticker: str, tf: Timeframe, chart: pd.DataFrame, inp_naked_a
     li = lo.index.asi8
     out = {}
     cvol = chart["volume"].to_numpy(float)
+    traded = np.r_[0, np.cumsum(np.nan_to_num(lo["volume"].to_numpy(float)) > 0)]
     refilled = 0
     for pos in range(first, n):
         a, b = np.searchsorted(li, starts[pos], "left"), np.searchsorted(li, ends[pos], "left")
@@ -756,7 +783,7 @@ def fetch_intrabars(ticker: str, tf: Timeframe, chart: pd.DataFrame, inp_naked_a
             ibars = lo.iloc[a:b]
             # Yahoo reports no intraday volume for some symbols (indices) whose daily bars carry it. TradingView's
             # intrabars carry the volume; here the bar's own volume is shared evenly over its intrabars instead.
-            if not (ibars["volume"].fillna(0) > 0).any() and cvol[pos] > 0:
+            if traded[a] == traded[b] and cvol[pos] > 0:
                 ibars = ibars.assign(volume=cvol[pos] / len(ibars))
                 refilled += 1
             out[pos] = ibars

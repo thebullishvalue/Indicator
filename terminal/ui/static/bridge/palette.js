@@ -178,17 +178,78 @@
   function close() { if (!box || box.hidden) return; box.hidden = true; input.blur(); try { if (back && back.focus) back.focus({ preventScroll: true }); } catch (e) {} }
 
   // the page answers a click at once; the bar goes when the new page has been drawn
-  function busy() {
+  function busy(quiet) {          // quiet: only the bar, the chart is not about to change
     let b = $('.an-busy');
     if (!b) { b = D.createElement('div'); b.className = 'an-busy'; b.setAttribute('role', 'progressbar'); b.setAttribute('aria-label', 'Loading'); D.body.appendChild(b); }
-    b.hidden = false;
+    b.hidden = false; if (quiet !== true) dim();
     const t0 = Date.now(); let seen = false;
     clearInterval(busy.t);
     busy.t = setInterval(() => {
       const run = !!$('[data-testid="stApp"][data-test-script-state="running"]');
       seen = seen || run;
-      if ((!run && (seen || Date.now() - t0 > 2500) && Date.now() - t0 > 400) || Date.now() - t0 > 30000) { b.hidden = true; clearInterval(busy.t); }
+      if ((!run && (seen || Date.now() - t0 > 2500) && Date.now() - t0 > 400) || Date.now() - t0 > 30000) { b.hidden = true; clearInterval(busy.t); setTimeout(undim, 400); }
     }, 120);
+  }
+
+  // ── from one chart to the next ──
+  // The chart you leave goes quiet at the click and stays until the next one has painted: its frame is emptied as soon as the next
+  // one's prices arrive, and for most of a second the page had a blank hole there. A picture of it (its canvases copied, its strip
+  // and legends cloned under its own styles) is laid over the frame when it empties, and lifted off by the new chart (painted).
+  const HOME = '[class*="st-key-pane"], .st-key-chartframe', home = (f) => f.closest(HOME);
+  // The pointer rests on a symbol or an interval: the terminal asks Kite for its bars now, and a click finds them there (live.js, warm).
+  let warmT = null, warmed = '';
+  function warm(s, tf, now) {
+    clearTimeout(warmT);
+    if (!s || !window.AnumaanLive) return;
+    const go = () => { const k = s + ' ' + (tf || nav.tf); if (k === warmed) return; warmed = k; setTimeout(() => { if (warmed === k) warmed = ''; }, 20000); window.AnumaanLive.warm(s, tf || nav.tf); };
+    if (now) go(); else warmT = setTimeout(go, 90);
+  }
+  const onRest = (ev) => { const b = ev.target.closest && ev.target.closest('.st-key-tf_seg button'), q = $('.command-bar .cb-quote[data-t]');
+    if (b && q && TFS.includes(b.textContent.trim())) warm(q.dataset.t, b.textContent.trim());
+    const t = ev.target.closest && ev.target.closest('.st-key-desk [role="tab"]'), panel = t && D.getElementById(t.getAttribute('aria-controls'));
+    clearTimeout(onRest.t); if (panel && ev.pointerType === 'mouse') onRest.t = setTimeout(() => openTab(panel), 70); };
+  if (P.__anumaanDeskRest) D.removeEventListener('pointerover', P.__anumaanDeskRest, true);
+  P.__anumaanDeskRest = onRest;
+  D.addEventListener('pointerover', onRest, true);
+  function dim() { const w = chartWin(), f = w && w.frameElement; if (f) f.classList.add('an-dim'); }
+  const undim = () => { if (!$('.an-hold')) D.querySelectorAll('.an-dim').forEach(f => f.classList.remove('an-dim')); };
+  function rules(w) {
+    const out = [], name = (s) => s.replace(/:root|\bhtml\b/g, '.an-h').replace(/(^|[\s,>])body\b/g, '$1.an-b');
+    const walk = (list) => { for (const r of list) {
+      if (r.media && r.cssRules) { if (w.matchMedia(r.media.mediaText).matches) walk(r.cssRules); }      // the frame's width, not the page's
+      else if (r.selectorText) out.push(name(r.selectorText) + '{' + r.style.cssText + '}');
+    } };
+    for (const s of w.document.styleSheets) { try { walk(s.cssRules); } catch (e) { /* the fonts' own sheet: the page has those fonts */ } }
+    return out.join('');
+  }
+  function hold(w) {
+    const f = w.frameElement, at = f && home(f);
+    if (!at || D.hidden) return;
+    at.querySelectorAll('.an-hold').forEach(x => x.remove());
+    const a = at.getBoundingClientRect(), r = f.getBoundingClientRect(), o = D.createElement('div'), css = D.createElement('style'), h = D.createElement('div');
+    if (r.width < 40 || r.height < 40) return;
+    o.className = 'an-hold'; o.setAttribute('aria-hidden', 'true'); o.inert = true;
+    o.style.cssText = `left:${r.left - a.left}px;top:${r.top - a.top}px;width:${r.width}px;height:${r.height}px`;
+    css.textContent = rules(w);
+    h.className = 'an-h ' + w.document.documentElement.className;
+    const b = D.createElement('div'); b.className = 'an-b ' + w.document.body.className; b.style.cssText = 'width:100%;height:100%;' + w.document.body.style.cssText;
+    w.document.body.childNodes.forEach(n => { if (n.nodeName !== 'SCRIPT') b.appendChild(D.importNode(n, true)); });
+    const from = w.document.body.querySelectorAll('canvas'), to = b.querySelectorAll('canvas');
+    from.forEach((c, i) => { if (c.width && c.height && to[i]) to[i].getContext('2d').drawImage(c, 0, 0); });
+    h.style.cssText = 'width:100%;height:100%;opacity:' + D.defaultView.getComputedStyle(f).opacity; h.appendChild(b);
+    o.attachShadow({ mode: 'open' }).append(css, h);
+    at.appendChild(o);
+    const t0 = Date.now(); let gone = 0;
+    const t = setInterval(() => {                    // a chart that never says it has painted, or a place with no chart any more
+      gone = !at.matches(HOME) ? 9 : at.querySelector('iframe') ? 0 : gone + 1;      // another layout: the page turns one chart's box into the grid's
+      if (!o.isConnected || gone > 3 || Date.now() - t0 > 12000) { o.remove(); clearInterval(t); undim(); }
+    }, 100);
+  }
+  function painted(w) {
+    const f = w.frameElement;
+    if (!f) return;
+    f.classList.remove('an-dim');
+    D.querySelectorAll('.an-hold').forEach(x => { if (x.parentNode.contains(f)) x.remove(); });
   }
 
   // ── every key, on one card ──
@@ -239,15 +300,25 @@
   P.__anumaanDeskBox = onBox;
   ['mousedown', 'keydown'].forEach(e => D.addEventListener(e, onBox, true));
   // the toolbar's own changes answer at once too, pressed by hand or from the search
-  const onPress = (ev) => { const t = ev.target; if (t && t.closest && t.closest('.st-key-tf_seg button, .st-key-ap_seg button, .st-key-pane_seg button, .st-key-vol_seg button, .st-key-tb_refresh button')) busy();
+  const onPress = (ev) => { const t = ev.target;
+    if (t && t.closest && t.closest('.st-key-ap_seg button')) { D.documentElement.classList.add('an-cut'); clearTimeout(onPress.t); onPress.t = setTimeout(() => D.documentElement.classList.remove('an-cut'), 2500); }      // one cut, no fades
+    if (t && t.closest && t.closest('.st-key-desk [role="tab"]')) setTimeout(() => openTab(), 0);
+    if (t && t.closest && t.closest('.st-key-tf_seg button, .st-key-ap_seg button, .st-key-pane_seg button, .st-key-vol_seg button, .st-key-tb_refresh button, .st-key-tb_board button')) busy();
     if (t && t.closest && t.closest('.st-key-al_notify button')) { try { const r = P.Notification.requestPermission(); if (r && r.then) r.then(label); } catch (e) {} } };
+  // A tab of the Desk is drawn when it is opened: until then it holds one button, pressed here as soon as the tab is on show,
+  // or already when the pointer rests on its name.
+  const openTab = (at) => (at || D).querySelectorAll('[class*="st-key-opentab_"] button').forEach(b => {
+    if ((!at && !b.offsetParent) || Date.now() - (b.asked || 0) < 4000) return;
+    b.asked = Date.now(); b.click(); if (!at) busy(true);
+  });
+  setInterval(() => openTab(), 200);             // opened with the keyboard, or drawn anew under the open tab
   if (P.__anumaanDeskPress) D.removeEventListener('click', P.__anumaanDeskPress, true);
   P.__anumaanDeskPress = onPress;
   D.addEventListener('click', onPress, true);
   // on a phone the chart is a screen above the list: a share tapped there is shown, not changed out of sight
   const scrollTo_ = (y) => { const m = $('.stMain'); if (m) m.scrollTo({ top: y, behavior: P.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
   const toChart = () => { if (P.innerWidth <= 640) scrollTo_(0); };
-  P.__anumaanDesk = { key, open, busy, toChart };
+  P.__anumaanDesk = { key, open, busy, toChart, hold, painted, warm };
 
   // names for the icon buttons, which Streamlit leaves nameless to a screen reader
   const LABELS = { tb_search: 'Search Yahoo', tb_board: 'Board', tb_compare: 'Compare symbols', tb_layout: 'Chart layout', tb_alerts: 'Alerts', tb_ws: 'Workspace', tb_star: 'My list', tb_refresh: 'Refresh data', tb_settings: 'Settings' };

@@ -26,7 +26,15 @@ def off_target(rate: float, target: float, n: int, h: int, tol: float = 0.03) ->
 
 def cone_skill(e: dict, close: np.ndarray, i: int, h: int) -> dict:
     """Horizon i's cone against the plain range of the last PLAIN moves, both as they stood at each bar. skill: how much
-    lower the cone's interval score is (above 0: better). na until there are 20 separate horizons to judge."""
+    lower the cone's interval score is (above 0: better). na until there are 20 separate horizons to judge. Kept with the
+    reading it judges: the Forecast, the Plan and the Audit all ask."""
+    kept = e.setdefault("cone_skill", {})
+    if (i, h) not in kept:
+        kept[(i, h)] = _cone_skill(e, close, i, h)
+    return dict(kept[(i, h)])
+
+
+def _cone_skill(e: dict, close: np.ndarray, i: int, h: int) -> dict:
     s = e["series"]
     alpha = 1.0 - e["inputs"].cover / 100.0
     lc = np.log(np.asarray(close, float)[-e["n"]:])

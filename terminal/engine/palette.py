@@ -1,6 +1,8 @@
 """anumaan.pine's palette and transparency ladder. Pine's color.new(c, t) is the colour at (100 - t)% opacity."""
 from __future__ import annotations
 
+import functools
+
 A_SOLID, A_FIRM, A_QUIET, A_FAINT, A_WARM = 0, 40, 65, 80, 90
 
 _DARK = dict(
@@ -19,6 +21,7 @@ def palette(dark: bool) -> dict:
     return dict(_DARK if dark else _LIGHT)
 
 
+@functools.lru_cache(maxsize=4096)
 def rgba(hex_: str, transp: float = 0.0) -> str:
     """color.new(hex, transp) as a CSS rgba string."""
     h = hex_.lstrip("#")
@@ -27,16 +30,21 @@ def rgba(hex_: str, transp: float = 0.0) -> str:
     return f"rgba({r},{g},{b},{a:.3f})"
 
 
-def from_gradient(x: float, lo: float, hi: float, c1: tuple[str, float], c2: tuple[str, float]) -> str:
-    """color.from_gradient(x, lo, hi, color.new(h1, t1), color.new(h2, t2)): linear in RGB and in opacity, clamped."""
-    f = 0.0 if hi == lo else max(0.0, min(1.0, (x - lo) / (hi - lo)))
+def ramp(lo: float, hi: float, c1: tuple[str, float], c2: tuple[str, float]):
+    """x -> color.from_gradient(x, lo, hi, color.new(h1, t1), color.new(h2, t2)): linear in RGB and in opacity, clamped. What does not
+    change from bar to bar is worked out once."""
     (h1, t1), (h2, t2) = c1, c2
-    a1, a2 = _rgb(h1), _rgb(h2)
-    r, g, b = (round(a1[i] + (a2[i] - a1[i]) * f) for i in range(3))
-    op = (1 - t1 / 100.0) + ((1 - t2 / 100.0) - (1 - t1 / 100.0)) * f
-    return f"rgba({r},{g},{b},{max(0.0, min(1.0, op)):.3f})"
+    (r1, g1, b1), (r2, g2, b2) = _rgb(h1), _rgb(h2)
+    dr, dg, db, o1 = r2 - r1, g2 - g1, b2 - b1, 1 - t1 / 100.0
+    do = (1 - t2 / 100.0) - o1
+
+    def at(x: float) -> str:
+        f = 0.0 if hi == lo else max(0.0, min(1.0, (x - lo) / (hi - lo)))
+        return f"rgba({round(r1 + dr * f)},{round(g1 + dg * f)},{round(b1 + db * f)},{max(0.0, min(1.0, o1 + do * f)):.3f})"
+    return at
 
 
+@functools.lru_cache(maxsize=256)
 def _rgb(hex_: str) -> tuple[int, int, int]:
     h = hex_.lstrip("#")
     return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)

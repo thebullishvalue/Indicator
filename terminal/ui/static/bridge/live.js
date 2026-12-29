@@ -64,6 +64,7 @@
   const wake = () => { if (conf && !ws && !(P && P.document.hidden)) { tries = 0; open(); } };
   if (P) { P.document.addEventListener('visibilitychange', wake); P.addEventListener('online', wake); }
   window.AnumaanLive = {
+    warm: (s, tf) => { if (up && ws && ws.readyState === 1) try { ws.send(JSON.stringify({ warm: [s, tf] })); } catch (e) { /* closing */ } },
     futures: () => (up ? futs : []),
     set(c, s) {
       const other = !!c !== !!conf || (c && (c.key !== conf.key || c.port !== conf.port)) || s !== sess;

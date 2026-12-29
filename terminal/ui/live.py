@@ -103,6 +103,8 @@ class Line:
         self.tickers: dict[int, tuple[str, ...]] = {}         # token -> the tickers pages know it by
         self.readings: OrderedDict = OrderedDict()            # id -> what to read again for one chart
         self.pool = ThreadPoolExecutor(3, thread_name_prefix="anumaan-live")
+        self.ahead = ThreadPoolExecutor(2, thread_name_prefix="anumaan-ahead")
+        self.warmed: dict = {}                               # (ticker, interval) -> when it was asked for ahead
         self.told: list = []
         self.failed = 0.0
 
@@ -116,6 +118,20 @@ class Line:
             if not self.port:
                 self.failed = time.monotonic()
             return bool(self.port)
+
+    def warm(self, page, w: tuple) -> None:
+        """The pointer rests on a symbol or an interval: its bars are asked for before the click (engine/data.py, warm)."""
+        still = lambda: self.pages.get(page, {}).get("warm") == w      # noqa: E731
+        try:
+            sym = D.clean_symbol(w[0])
+            if not sym or not still() or time.monotonic() - self.warmed.get(w, -1e9) < 60:
+                return
+            if D.warm(D.resolve(sym)[1], w[1], still):
+                self.warmed[w] = time.monotonic()
+                if len(self.warmed) > 400:
+                    self.warmed.pop(next(iter(self.warmed)))
+        except Exception:  # noqa: BLE001 - the click asks again, and says what went wrong
+            pass
 
     def _serve(self, ready: threading.Event) -> None:
         import tornado.httpserver
@@ -147,6 +163,9 @@ class Line:
                     if isinstance(m.get("sub"), list) and self in line.pages:
                         line.pages[self]["sub"] = tuple(str(t)[:60] for t in m["sub"][:400])
                         line.watch(self)
+                    elif isinstance(m.get("warm"), list) and len(m["warm"]) == 2 and self in line.pages:
+                        line.pages[self]["warm"] = w = (str(m["warm"][0])[:60], str(m["warm"][1])[:4])
+                        line.ahead.submit(line.warm, self, w)
                     elif m.get("tail") or m.get("read"):
                         line.pool.submit(line.answer, self, m)
                 except (ValueError, AttributeError):

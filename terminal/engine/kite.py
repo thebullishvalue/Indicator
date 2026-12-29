@@ -73,18 +73,26 @@ class _Pace:
 
     def __init__(self, n: int, per: float = 1.05) -> None:
         self.n, self.per, self.at, self.lock = n, per, deque(), threading.Lock()
+        self.first = 0                       # how many are waiting that somebody asked for
 
-    def wait(self) -> None:
-        while True:
+    def wait(self, ahead: bool = False) -> None:
+        """ahead: asked for before anyone needs it (warm). It gives way to every request somebody is waiting for."""
+        with self.lock:
+            self.first += not ahead
+        try:
+            while True:
+                with self.lock:
+                    now = time.monotonic()
+                    while self.at and now - self.at[0] >= self.per:
+                        self.at.popleft()
+                    if len(self.at) < self.n and not (ahead and self.first):
+                        self.at.append(now)
+                        return
+                    left = self.per - (now - self.at[0]) if len(self.at) >= self.n else 0.05
+                time.sleep(max(0.01, left))
+        finally:
             with self.lock:
-                now = time.monotonic()
-                while self.at and now - self.at[0] >= self.per:
-                    self.at.popleft()
-                if len(self.at) < self.n:
-                    self.at.append(now)
-                    return
-                left = self.per - (now - self.at[0])
-            time.sleep(max(0.01, left))
+                self.first -= not ahead
 
 
 _CANDLE_PACE, _QUOTE_PACE = _Pace(3), _Pace(1)
@@ -94,14 +102,14 @@ def _signed_out(kind: str, text: str) -> bool:
     return kind in ("MissingSession", "TokenException") or "auth login" in text or "session expired" in text.lower()
 
 
-def run(*args: str, timeout: float = 30, pace: _Pace | None = None):
+def run(*args: str, timeout: float = 30, pace: _Pace | None = None, ahead: bool = False):
     """What `kite --json <args>` answers, as Python data. KiteError with the CLI's own words when it fails."""
     exe = program()
     if not exe:
         raise KiteError("Kite CLI is not on this computer")
     for left in (2, 1, 0):
         if pace:
-            pace.wait()
+            pace.wait(ahead)
         try:
             r = subprocess.run([exe, "--json", *args], capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL, **_QUIET)
         except subprocess.TimeoutExpired:
@@ -381,6 +389,7 @@ def names() -> list[list[str]]:
 # ── candles ────────────────────────────────────────────────────────────────
 _KEPT: OrderedDict = OrderedDict()          # (token, interval, continuous) -> [bars, asked at (monotonic), the whole asked at, days asked for]
 _KLOCK = threading.Lock()
+_ONE: dict = {}                             # key -> the lock of whoever is asking for it now
 _POOL = ThreadPoolExecutor(6, thread_name_prefix="anumaan-candles")
 
 
@@ -393,21 +402,49 @@ def _frame(candles: list) -> pd.DataFrame:
     return _clean(df)
 
 
-def _ask(token: int, interval: str, a: pd.Timestamp, b: pd.Timestamp, cont: bool) -> pd.DataFrame:
+def _ask(token: int, interval: str, a: pd.Timestamp, b: pd.Timestamp, cont: bool, ahead: bool = False) -> pd.DataFrame:
     got = run("historical", "candles", "--instrument-token", str(token), "--interval", interval, "--from", a.strftime("%Y-%m-%d %H:%M:%S"),
-              "--to", b.strftime("%Y-%m-%d %H:%M:%S"), *(["--continuous"] if cont else []), timeout=40, pace=_CANDLE_PACE)
+              "--to", b.strftime("%Y-%m-%d %H:%M:%S"), *(["--continuous"] if cont else []), timeout=40, pace=_CANDLE_PACE, ahead=ahead)
     return _frame(got.get("candles") or [])
 
 
-def candles(x: dict, tfk: str, fresh: float = 20.0, days: int | None = None) -> pd.DataFrame:
+def _spans(token: int, interval: str, end: pd.Timestamp, days: int, span: int, cont: bool, ahead: bool = False) -> pd.DataFrame:
+    """The candles of the `days` before `end`, in as many requests as Kite's longest span makes of them."""
+    # each earlier request runs to the end of its last day: cut at the present hour, that day lost whatever traded later in it
+    ends = [end if k == 0 else (end - pd.Timedelta(days=k)).normalize() + pd.Timedelta(hours=23, minutes=59) for k in range(0, days, span)]
+    parts = [_POOL.submit(_ask, token, interval, max(e - pd.Timedelta(days=span - 1), end - pd.Timedelta(days=days)).normalize(), e, cont, ahead) for e in ends]
+    got = [g for p in parts if len(g := p.result())]
+    if not got:
+        return _frame([])
+    df = pd.concat(got[::-1])
+    return df[~df.index.duplicated(keep="last")].sort_index()
+
+
+def days_for(x: dict, bars_: int, sec: int) -> int:
+    """How many days back `bars_` bars of `sec` seconds reach, at this instrument's hours: weekends and holidays counted, and some to spare."""
+    a, b = hours(x, pd.Timestamp.now(tz=TZ))
+    a_day = 1 if sec >= 86400 else max(1, -(-int((b - a).total_seconds()) // sec))
+    return int(bars_ / a_day * 7 / 5 * 1.08) + 8
+
+
+def candles(x: dict, tfk: str, fresh: float = 20.0, days: int | None = None, ahead: bool = False) -> pd.DataFrame:
     """Kite's own candles for an instrument, oldest first. The history is asked for once and kept; after `fresh` seconds the last
     few bars are asked for again, and the whole again when they no longer agree (a split)."""
     interval, sec, span, want = CANDLES[tfk]
-    want = days or want
+    want = days or min(want, days_for(x, 5000, 14400 if tfk == "4h" else sec))      # the script reads 5,000 bars: MCX's long day needs half the days of NSE's
     cont = bool(x.get("cont")) and interval == "day"          # Kite joins the expired contracts for daily candles only
     if x["kind"] in ("FUT", "CE", "PE") and not cont:
         want = min(want, 400)                                 # a contract is listed for a year at most
-    key, now, clock = (x["token"], interval, cont), pd.Timestamp.now(tz=TZ), time.monotonic()
+    key = (x["token"], interval, cont)
+    with _KLOCK:
+        one = _ONE.setdefault(key, threading.Lock())
+    with one:                                                 # two that want the same bars at once: the second takes what the first brought
+        return _candles(x, tfk, fresh, want, ahead, key)
+
+
+def _candles(x: dict, tfk: str, fresh: float, want: int, ahead: bool, key: tuple) -> pd.DataFrame:
+    (interval, sec, span, _), cont = CANDLES[tfk], key[2]
+    now, clock = pd.Timestamp.now(tz=TZ), time.monotonic()
     with _KLOCK:
         kept = _KEPT.get(key)
         if kept:
@@ -416,12 +453,18 @@ def candles(x: dict, tfk: str, fresh: float = 20.0, days: int | None = None) -> 
         if kept and len(kept[0]):
             return kept[0]
         raise KiteError("Kite is not connected")
-    if kept and clock - kept[2] < 6 * 3600 and len(kept[0]) and kept[3] >= want:
+    if kept and clock - kept[2] < 6 * 3600 and len(kept[0]):
         old = kept[0]
+        if kept[3] < want:                                   # a longer history than the one kept: only what is before it is asked for
+            more = _spans(x["token"], interval, now - pd.Timedelta(days=kept[3] - 1), want - kept[3] + 1, span, cont, ahead)
+            more = more[more.index < old.index[0]]
+            old = pd.concat([more, old]) if len(more) else old
+            with _KLOCK:
+                kept = _KEPT[key] = [old, kept[1], kept[2], want]
         if clock - kept[1] < fresh:
             return old
         back = max(4 * sec, 86400 * 5 if interval == "day" else 0)
-        tail = _ask(x["token"], interval, max(old.index[-1] - pd.Timedelta(seconds=back), now - pd.Timedelta(days=span - 1)), now, cont)
+        tail = _ask(x["token"], interval, max(old.index[-1] - pd.Timedelta(seconds=back), now - pd.Timedelta(days=span - 1)), now, cont, ahead)
         if not len(tail):
             kept[1] = clock
             return old
@@ -432,19 +475,14 @@ def candles(x: dict, tfk: str, fresh: float = 20.0, days: int | None = None) -> 
             with _KLOCK:
                 _KEPT[key] = [df, clock, kept[2], kept[3]]
             return df
-    ends = [now - pd.Timedelta(days=k) for k in range(0, want, span)]
-    parts = [_POOL.submit(_ask, x["token"], interval, max(e - pd.Timedelta(days=span - 1), now - pd.Timedelta(days=want)).normalize(), e, cont) for e in ends]
     try:
-        got = [p.result() for p in parts]
+        df = _spans(x["token"], interval, now, want, span, cont, ahead)
     except KiteError:
         if not cont:
             raise
-        return candles({**x, "cont": False}, tfk, fresh, days)      # no joined history for this one: its own contract's
-    got = [g for g in got if len(g)]
-    if not got:
-        return _frame([])
-    df = pd.concat(got[::-1])
-    df = df[~df.index.duplicated(keep="last")].sort_index()
+        return candles({**x, "cont": False}, tfk, fresh, want, ahead)      # no joined history for this one: its own contract's
+    if not len(df):
+        return df
     with _KLOCK:
         _KEPT[key] = [df, clock, clock, want]
         while len(_KEPT) > 80:
@@ -505,7 +543,7 @@ def session(x: dict, traded: pd.Timestamp | None) -> tuple[pd.Timestamp, pd.Time
     return a, b
 
 
-def bars(ticker: str, tfk: str, fresh: float = 20.0) -> tuple[pd.DataFrame, dict]:
+def bars(ticker: str, tfk: str, fresh: float = 20.0, days: int | None = None) -> tuple[pd.DataFrame, dict]:
     """The chart's bars and what the page needs to know of the instrument, in the shape of Yahoo's (engine/data.py, fetch)."""
     from .data import _resample, _rollup, nse_names
     x = instrument(ticker)
@@ -513,7 +551,7 @@ def bars(ticker: str, tfk: str, fresh: float = 20.0) -> tuple[pd.DataFrame, dict
         raise KiteError(f"Kite does not list {ticker}")
     q = LAST.get(x["token"])
     if tfk in ("D", "W", "M"):
-        df = candles(x, "D", fresh)
+        df = candles(x, "D", fresh, days)
         if q and q.get("o") and q.get("at") and len(df):              # today's bar, where Kite's history does not have it yet
             day = pd.Timestamp(q["at"], unit="s", tz="UTC").tz_convert(TZ).normalize()
             # before the open Kite still gives the last session's prices, stamped with this morning's time

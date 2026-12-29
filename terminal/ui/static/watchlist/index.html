@@ -78,6 +78,7 @@
   const page = (() => { try { window.parent.document; return window.parent; } catch (e) { return null; } })();
   const signed = (x, f) => { const s = f(Math.abs(x)); return (/[1-9]/.test(s) ? (x > 0 ? '+' : '\u2212') : '') + s; };      // a zero carries no sign
   const hint = () => { try { page.__anumaanDesk.busy(); } catch (e) {} };
+  const warm = (r, now) => { try { page.__anumaanDesk.warm(r && !r.active ? r.t : '', null, now); } catch (e) {} };      // its bars, asked for before the click
   // a click shows at once, before the server answers
   const light = (tr) => document.querySelectorAll('tr.row').forEach(x => { const on = x === tr; x.style.background = on ? tk.active : 'transparent'; x.style.boxShadow = on ? 'inset 2px 0 0 ' + tk.accent : ''; });
   const open = (r, tr) => { light(tr); if (!r.active) hint(); try { page.__anumaanDesk.toChart(); } catch (e) {} pick({ kind: 'open', symbol: r.open || r.sym }); };
@@ -86,7 +87,7 @@
     if (!order.length) return;
     if (stepAt === null) stepAt = order.findIndex(x => x.r.active);
     stepAt = stepAt < 0 ? (d > 0 ? 0 : order.length - 1) : (stepAt + d + order.length) % order.length;
-    const x = order[stepAt]; light(x.tr); x.tr.scrollIntoView({ block: 'nearest' });
+    const x = order[stepAt]; light(x.tr); warm(x.r); x.tr.scrollIntoView({ block: 'nearest' });
     clearTimeout(stepT); stepT = setTimeout(() => { stepAt = null; if (!x.r.active) open(x.r, x.tr); }, 280);
   }
   if (page) page.__anumaanWatch = step;
@@ -172,8 +173,9 @@
       tr.title = r.sym + ' · ' + r.desc;
       tr.style.borderBottom = '1px solid ' + tk.lineFaint;
       if (r.active) { tr.style.background = tk.active; tr.style.boxShadow = 'inset 2px 0 0 ' + tk.accent; }
-      tr.onmouseenter = () => { if (!r.active) tr.style.background = tk.hover; };
-      tr.onmouseleave = () => { if (!r.active) tr.style.background = 'transparent'; };
+      tr.onpointerdown = () => warm(r, true);
+      tr.onmouseenter = () => { warm(r); if (!r.active) tr.style.background = tk.hover; };
+      tr.onmouseleave = () => { warm(null); if (!r.active) tr.style.background = 'transparent'; };
       tr.onclick = (ev) => {
         if (ev.target.closest('.rm')) { pick({ kind: 'remove', symbol: r.open || r.sym }); return; }
         open(r, tr);
