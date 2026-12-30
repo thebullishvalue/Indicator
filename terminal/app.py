@@ -552,6 +552,16 @@ def warm_pool():
     return ThreadPoolExecutor(6, thread_name_prefix="anumaan-panes")
 
 
+@st.cache_resource(ttl=900, show_spinner=False, max_entries=20)
+def benchmark_ahead(tk: str) -> bool:
+    """The index the Risk tab measures against, asked of Kite before the tab is opened: one index serves nearly every share, and its years of
+    daily bars were a second and a half to wait for. It gives way to every request somebody waits for."""
+    if not KT.serves(tk) or (x := KT.instrument(tk)) is None:
+        return False
+    warm_pool().submit(KT.candles, x, "D", 60.0, None, ahead=True)
+    return True
+
+
 def list_tokens() -> dict:
     """The colours the watchlist and the Board draw with, in the page's appearance: up and down are theme.css's --long and
     --short, as in the header and the tabs. The candles' brighter pair is under 4.5:1 as text on white."""
@@ -605,8 +615,9 @@ def board_dialog():
             usage.event("source", "failed", f"daily bars {tk}", once=True, why=f"{type(e).__name__}: {e}")
             return {"why": "Yahoo has no daily bars for it just now"}
     with st.spinner(f"Reading {len(items)} charts"):
+        asked_ = warm_pool().map(one, [i[3] for i in items])             # begun now, and read below: the quotes are waited for beside them, not before
         q = load_quotes(tuple(i[3] for i in items))
-        read = list(warm_pool().map(one, [i[3] for i in items]))
+        read = list(asked_)
     here = D.resolve(ss.symbol)[1]
     rows = []
     for (s_, n_, d_, tk), r in zip(items, read):
@@ -2431,6 +2442,8 @@ ss.pop("desk_page", None)
 for label, tab in zip(TABS, tabs):
     with tab:
         desk_tab(label)
+if KITE:
+    benchmark_ahead(D.benchmark(ticker)[1])
 
 made = (f" · a formula's bars are made of its symbols' {'daily' if not intraday else (D.FORMULA_FROM if SRC == 'Kite' else D.FORMULA_FROM_YAHOO)[ss.tf]} bars, and it has no volume") if FORMULA else ""
 refill = (f" · {SRC} has no intraday volume for {name} on {say.count(ib_info['volume_refilled'], 'bar')}: there the profile shares each bar's own "

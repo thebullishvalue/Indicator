@@ -329,6 +329,11 @@ Two versions side by side, NIFTY and BANKNIFTY in turn at five minutes, everythi
 `tests/test_wire.py` holds both, and runs the page's own code on what is sent. Not better: the hitch of about 0.13 s as a new chart is painted, the first visit, which is
 mostly Streamlit's own files, and thirty symbols from Kite, which wait for its three requests a second.
 
+Second pass (1.33.3). The legend's reading was sent with three digits and rounded again to two, so it left the tabs' by a hundredth in 5% of bars; it is sent as it is shown.
+Six charts of 1.33.1 and 1.33.3 were compared point by point and are the same drawing. Four people clicking at once: nine charts in ten are sent within 0.59 s, from 0.79.
+Four live pages with nobody clicking take 5% of one core. A tab left open while the app is updated draws itself anew in about 0.3 s and is live again. The Risk tab's first
+opening with Kite took 1.6 s, the Board's 2.4; now 0.44 and 2.1.
+
 [1]: https://www.tradingview.com/charting-library-docs/v29/getting_started/Shortcuts
 [2]: https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv
 [3]: https://www.bloomberg.com/company/stories/how-bloomberg-terminal-ux-designers-conceal-complexity

@@ -70,7 +70,7 @@ def test_a_row_that_would_not_come_back_is_sent_as_it_is():
     p = dict(times=[1, 2, 3], nd=2, o=[1.0, 2.0, 3.0], h=[1.0, 2.0, 3.0], l=[1.0, 2.0, 3.0], c=[1.0, 2.0, 3.123456], uRaw=[1.0, None, 2.0])
     q = C.steps(p)
     assert q["c"] == p["c"] and q["o"] == p["o"] and [w[0] for w in q["steps"]] == [["times"], ["uRaw"]]
-    assert q["uRaw"] == [1000, None, 1000] and p["uRaw"] == [1.0, None, 2.0], "the payload itself is kept as it was"
+    assert q["uRaw"] == [100, None, 100] and p["uRaw"] == [1.0, None, 2.0], "the payload itself is kept as it was"
 
 
 @pytest.fixture()
@@ -108,3 +108,21 @@ def test_cci_reads_the_last_twenty_bars_as_the_rolling_one_did():
     old = float(((tp - tp.rolling(20).mean()) / (0.015 * md)).iloc[-1])
     w = tp.to_numpy()[-20:]
     assert math.isclose(old, (w[-1] - w.mean()) / (0.015 * np.abs(w - w.mean()).mean()), rel_tol=1e-9)
+
+
+def test_the_legend_reads_what_the_tabs_read():
+    df = bars()
+    e = P.run(df, P.Inputs())
+    was, _sent = drawn(25000.0, 2)
+    u = [None if math.isnan(x) else x for x in e["series"]["u"].tolist()]
+    assert [x if x is None else f"{x:.2f}" for x in was["uRaw"]] == [x if x is None else f"{round(x, 2):.2f}" for x in u]
+
+
+def test_the_board_does_not_wait_for_the_quotes_first():
+    body = APP[APP.index("def board_dialog"):APP.index("read = list(asked_)")]
+    assert body.index("asked_ = warm_pool()") < body.index("q = load_quotes(")
+
+
+def test_the_benchmark_is_asked_ahead_and_gives_way():
+    body = APP[APP.index("def benchmark_ahead"):APP.index("def list_tokens")]
+    assert "ahead=True" in body and "KT.serves(tk)" in body and "if KITE:\n    benchmark_ahead(" in APP

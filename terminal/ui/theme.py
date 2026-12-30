@@ -15,7 +15,7 @@ from pathlib import Path
 import streamlit as st
 
 HERE = Path(__file__).parent
-VERSION = "1.33.2"
+VERSION = "1.33.3"
 PRODUCT = "Anumaan"
 
 LIGHT_TOKENS = """

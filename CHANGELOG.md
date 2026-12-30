@@ -12,6 +12,15 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.33.3] — 2026-12-30
+A second pass over 1.33.2.
+### Fixed
+- **The Anumaan reading in the chart's legend agrees with the tabs again.** 1.33.2 rounded it twice, which put it a hundredth off in one bar of twenty. It was one in two
+  hundred before that, and is none now.
+### Changed
+- **The Risk tab opens in 0.4 s the first time**, from 1.6 with Kite: the index it measures against is asked for quietly beforehand.
+- The Board starts on its charts while the quotes are still coming, not after them.
+
 ## [Terminal 1.33.2] — 2026-12-30
 Performance: what a click costs the server and the line.
 ### Changed

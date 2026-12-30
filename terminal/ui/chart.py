@@ -187,7 +187,7 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
         vwapColor=rgba(pal["VWAP"], 0), trailVA=rgba(pal["VA"], 75), trailPOC=rgba(pal["POC"], 65),
         bandColor=rgba(pal["CONE"], 40), zeroColor=rgba(pal["NEUT"], 55), proofFColor=rgba(pal["TEXT"], 0), proofHColor=rgba(pal["NEUT"], 20),
         profile=vp["draw"] if inp.vp else dict(boxes=[], lines=[], tags=[]), cone=cone, coneSeries=cone_series, tapeTags=tape_tags, status=status,
-        table=table_rows or [], tablePos=inp.table_pos, tableOn=inp.table, uRaw=[None if (y := _num(x)) is None else round(y, 3) for x in u],
+        table=table_rows or [], tablePos=inp.table_pos, tableOn=inp.table, uRaw=[None if (y := _num(x)) is None else round(y, 2) for x in u],           # as the legend shows it: rounded twice, it read a hundredth off the tabs
         colours=list(colours), **packed,
     )
 
@@ -256,7 +256,7 @@ def steps(p: dict) -> dict:
         box[where[-1]] = _placed(np.diff(k, prepend=0) if kind == 2 else k, at)
         how.append([where, digits, kind])
     row(["times"], 0, 2)
-    row(["uRaw"], 3, 1)
+    row(["uRaw"], 2, 1)
     near = -(p.get("lag") or 0) - 1
     for k in ("landU", "landD", "midl"):
         row([k, "v"], d, near)
@@ -299,7 +299,7 @@ BOOT = """(async () => {
   const widen = (p) => {
     let C = null;
     for (const [where, d, how] of p.steps || []) {
-      const box = where.slice(0, -1).reduce((o, k) => o[k], p), k = where[where.length - 1], a = box[k], m = 10 ** d, n = a.length;
+      const box = where.slice(0, -1).reduce((o, k) => o[k], p), k = where[where.length - 1], a = box[k], m = Number('1e' + d), n = a.length;
       if (typeof how === 'string') {
         const O = how === 'o' ? null : p.o;
         for (let i = 0; i < n; i++) a[i] = how === 'o' ? (a[i] + C[i ? i - 1 : 0]) / m : how === 'h' ? (Math.max(Math.round(O[i] * m), C[i]) + a[i]) / m : (Math.min(Math.round(O[i] * m), C[i]) - a[i]) / m;
