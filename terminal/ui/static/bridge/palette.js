@@ -10,6 +10,7 @@
   fetch('symbols.json').then(r => r.json()).then(j => { names = j; }).catch(() => {});
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (q) => D.querySelector(q);
+  const WINDOW = '[data-testid="stDialog"]:not(.an-gone)';      // an open window: one put away (leave, below) is not
   const press = (q, text) => { const b = [...D.querySelectorAll(q)].find(x => !text || x.textContent.trim().toLowerCase() === text.toLowerCase()); if (b) { b.click(); return true; } return false; };
   const frames = () => [...D.querySelectorAll('.st-key-chartframe iframe, .st-key-chartgrid iframe')];
   // the chart you are working on: with several on show, the active one
@@ -303,13 +304,13 @@
     if (P.__anumaanSeed === id) return;
     P.__anumaanSeed = id;
     const kept = draft, t0 = Date.now(), t = setInterval(() => {
-      if (D.querySelector('[data-testid="stDialog"]') && Date.now() - t0 < 5000) return;
+      if (D.querySelector(WINDOW) && Date.now() - t0 < 5000) return;
       clearInterval(t); open(kept || ' '); if (kept && !/[-+*/(]$/.test(kept)) sign('+'); else set(kept ? kept + ' ' : '', kept ? kept.length + 1 : 0);
       use({ open: sym });
     }, 80);
   }
   function open(seed) {
-    if (D.querySelector('[data-testid="stDialog"]')) return;
+    if (D.querySelector(WINDOW)) return;
     build(); closeHelp();
     if (box.hidden) back = D.activeElement;
     box.hidden = false;
@@ -326,7 +327,7 @@
   function busy(quiet) {          // quiet: only the bar, the chart is not about to change
     let b = $('.an-busy');
     if (!b) { b = D.createElement('div'); b.className = 'an-busy'; b.setAttribute('role', 'progressbar'); b.setAttribute('aria-label', 'Loading'); D.body.appendChild(b); }
-    b.hidden = false; if (quiet !== true) dim();
+    b.hidden = false; if (quiet !== true) { dim(); noteOff(); }      // the next chart has its own notes
     const t0 = Date.now(); let seen = false, rest = 0;
     const desk = () => $('.st-key-desk');
     clearInterval(busy.t); busy.drawn = false; if (desk()) desk().classList.remove('an-late');
@@ -367,7 +368,8 @@
     f.classList.toggle('an-to-slate', is === 'Paper' && want === 'Slate'); f.classList.toggle('an-to-paper', is === 'Slate' && want === 'Paper'); }
   const toneAll = () => D.querySelectorAll('iframe').forEach(tone);
   function look(to) { const s = paper(); if (!s || !to || (to === 'Paper') === isPaper()) return;
-    s.media = to === 'Paper' ? 'all' : 'not all'; toneAll(); }
+    s.media = to === 'Paper' ? 'all' : 'not all'; toneAll();
+    try { D.cookie = `anumaan_look=${to}; path=/; max-age=31536000; SameSite=Lax` + (P.location.protocol === 'https:' ? '; Secure' : ''); } catch (e) { /* the next visit opens on Paper, and turns when the workspace is read */ } }
   // At rest the page wears what its button says. A press that came while the buttons were being drawn anew is lost on the way: it is made once more.
   let wish = null;
   function agree() {
@@ -441,8 +443,9 @@
   function key(ev) {
     const t = ev.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
     if ($('.st-key-gate')) return;                     // signed out: there is nothing to search or to open yet
+    if (noteAt && ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); noteOff(); return; }
     if (card && ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); closeHelp(); return; }
-    if (typing || ev.isComposing || ev.defaultPrevented || D.querySelector('[data-testid="stDialog"]')) return;
+    if (typing || ev.isComposing || ev.defaultPrevented || D.querySelector(WINDOW)) return;
     if (ev.altKey && !ev.ctrlKey && !ev.metaKey && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
       if (P.__anumaanWatch) { ev.preventDefault(); P.__anumaanWatch(ev.key === 'ArrowDown' ? 1 : -1); }
       return;
@@ -469,7 +472,7 @@
   ['mousedown', 'keydown'].forEach(e => D.addEventListener(e, onBox, true));
   // The word in the header for what there is to know of this chart's data (components.py, note_chip): its text, over the page
   let noteAt = null;
-  const noteOff = () => { const x = $('.an-note'); if (x) x.remove(); if (noteAt) noteAt.setAttribute('aria-expanded', 'false'); noteAt = null; };
+  const noteOff = () => { D.querySelectorAll('.an-note').forEach(x => x.remove()); if (noteAt) noteAt.setAttribute('aria-expanded', 'false'); noteAt = null; };
   const onNote = (ev) => { const t = ev.target, c = t && t.closest && t.closest('.cb-note');
     if (ev.type === 'keydown') { if (ev.key === 'Escape' && noteAt) { noteOff(); return; } if (!c || (ev.key !== 'Enter' && ev.key !== ' ')) return; ev.preventDefault(); ev.stopImmediatePropagation(); }
     else if (t && t.closest && t.closest('.an-note')) return;
@@ -479,6 +482,9 @@
     D.body.appendChild(o); o.style.top = r.bottom + 6 + 'px'; o.style.left = Math.max(16, Math.min(r.left, P.innerWidth - o.offsetWidth - 16)) + 'px';
     noteAt = c; c.setAttribute('aria-expanded', 'true'); };
   if (P.__anumaanNote) ['click', 'keydown'].forEach(e => D.removeEventListener(e, P.__anumaanNote, true));
+  // a click in the chart or the list is not the page's: the page only loses the focus to it
+  if (P.__anumaanNoteOff) P.removeEventListener('blur', P.__anumaanNoteOff);
+  P.__anumaanNoteOff = noteOff; P.addEventListener('blur', noteOff); noteOff();
   P.__anumaanNote = onNote;
   ['click', 'keydown'].forEach(e => D.addEventListener(e, onNote, true));
   // the toolbar's own changes answer at once too, pressed by hand or from the search
@@ -503,7 +509,7 @@
   // on a phone the chart is a screen above the list: a share tapped there is shown, not changed out of sight
   const scrollTo_ = (y) => { const m = $('.stMain'); if (m) m.scrollTo({ top: y, behavior: P.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
   const toChart = () => { if (P.innerWidth <= 640) scrollTo_(0); };
-  P.__anumaanDesk = { key, open, busy, toChart, hold, painted, warm, tone };
+  P.__anumaanDesk = { used: () => { const d = $(WINDOW); if (d) used = { d, t: Date.now() }; }, key, open, busy, toChart, hold, painted, warm, tone };
 
   // names for the icon buttons, which Streamlit leaves nameless to a screen reader
   const LABELS = { tb_search: 'Search Yahoo', tb_board: 'Board', tb_compare: 'Compare symbols', tb_layout: 'Chart layout', tb_alerts: 'Alerts', tb_ws: 'Workspace', tb_star: 'My list', tb_refresh: 'Refresh data', tb_settings: 'Settings' };
@@ -567,5 +573,20 @@
     D.addEventListener('scroll', P.__anumaanDock, true); here(); setTimeout(here, 3000);
   }
   dock();
-  window.AnumaanPalette = { notes, nav: (n) => { if (n) nav = n; build(); label(); if (nav.seed) seeded(nav.seed); } };
+  // A button in a window that starts the whole page again has closed it: Apply, a pick on the Board. Streamlit takes the window away only when
+  // that run ends, seconds later with four charts to load, and it stood over them until then. The server says when such a run starts.
+  let used = null;
+  const pressed = (ev) => { const d = ev.target && ev.target.closest && ev.target.closest(WINDOW); if (d) used = { d, t: Date.now() }; };
+  if (P.__anumaanInside) D.removeEventListener('click', P.__anumaanInside, true);
+  P.__anumaanInside = pressed; D.addEventListener('click', pressed, true);
+  function leave() {
+    const u = used; used = null;
+    if (!u || !u.d.isConnected || Date.now() - u.t > 5000) return;
+    u.d.classList.add('an-gone');
+    const t0 = Date.now(), t = setInterval(() => {         // back in sight if it is still there after the run: then it was not closed
+      if (u.d.isConnected && ($('[data-testid="stApp"][data-test-script-state="running"]') || Date.now() - t0 < 300) && Date.now() - t0 < 60000) return;
+      clearInterval(t); u.d.classList.remove('an-gone');
+    }, 100);
+  }
+  window.AnumaanPalette = { notes, nav: (n) => { if (n && nav.run && n.run !== nav.run) leave(); if (n) nav = n; build(); label(); if (nav.seed) seeded(nav.seed); } };
 })();

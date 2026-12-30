@@ -1,4 +1,4 @@
-"""From one chart, look and formula to the next: nothing is thrown away, nothing jumps, nothing waits behind what nobody wants (docs/VISION.md, 52 to 56)."""
+"""From one chart, look and formula to the next: nothing is thrown away, nothing jumps, nothing waits behind what nobody wants (docs/VISION.md, 52 to 59)."""
 import re
 import threading
 import time
@@ -91,3 +91,29 @@ def test_a_click_overtakes_requests_that_give_way():
     for t in early:
         t.join()
     assert done[0] == "click" and KT._BEHIND is not KT._POOL
+
+
+def test_what_is_done_with_goes_away():
+    """57: a note at a click in a frame, at Escape and at another symbol; a window at the run its button starts."""
+    assert "P.addEventListener('blur', noteOff)" in PAGE and "{ dim(); noteOff(); }" in PAGE
+    assert "if (noteAt && ev.key === 'Escape')" in PAGE
+    assert "n.run !== nav.run) leave()" in PAGE and '"run": ss.get("run_n", 0)' in APP and "ss.run_n = " in APP
+    assert "u.d.classList.remove('an-gone')" in PAGE and '[data-testid="stDialog"].an-gone { display: none' in CSS
+    assert "__anumaanDesk.used()" in (ROOT / "ui" / "static" / "board" / "index.html").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("kept, look", [("Slate", "Slate"), ("Paper", "Paper"), (None, "Paper"), ("<x>", "Paper")])
+def test_the_page_opens_in_the_look_it_was_left_in(monkeypatch, kept, look):
+    from ui import auth
+    monkeypatch.setattr(auth, "_cookie", lambda name: kept if name == "anumaan_look" else None)
+    assert auth.last_look() == look and "anumaan_look=${to}" in PAGE
+
+
+def test_a_look_the_page_merely_started_with_is_not_written_over_the_kept_one():
+    held = APP[APP.index("def _held("):APP.index("def _mine(")]
+    assert 'if key in ss.get("ws_mine", ())' in held and "_held(PREFS_KEY, doc)" in APP
+
+
+def test_a_phone_header_has_one_shape():
+    phone = CSS[CSS.index("@container cb (max-width: 520px) {\n  .command-bar .cb-head { display: grid"):]
+    assert ".cb-note { grid-area: 1 / 2" in phone and ".chip:not(.cb-note) { grid-area: 2 / 2" in phone

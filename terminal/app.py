@@ -75,7 +75,7 @@ WATCH_H = (CHART_H + 2) - PANEL_CHROME
 ss = st.session_state
 ss.setdefault("symbol", "NIFTY")
 ss.setdefault("tf", "D")
-ss.setdefault("appearance", "Paper")     # Paper leads, as in every member of the family
+ss.setdefault("appearance", auth.last_look())     # Paper leads, as in every member of the family, until this device has chosen
 ss.setdefault("volume", True)
 ss.setdefault("inputs", P.Inputs().as_dict())
 ss.setdefault("recent", [])
@@ -1201,7 +1201,7 @@ def bridge_fragment() -> None:
         _on_bridge(msg)
     mine = [[m["s"], D.resolve(m["s"])[0], m.get("d") or m["s"], "My list"] for m in ss.mylist or []]
     known = {w[1] for w in D.watchlist()}
-    nav = {"tf": ss.tf, "now": _short_way(ss.symbol), "sum": F.is_(D.resolve(ss.symbol)[1]), "most": F.MOST, "seed": ss.get("pal_seed"), "watch": mine + [[r, *known_as(r), "Recent"] for r in ss.recent if r not in known]
+    nav = {"run": ss.get("run_n", 0), "tf": ss.tf, "now": _short_way(ss.symbol), "sum": F.is_(D.resolve(ss.symbol)[1]), "most": F.MOST, "seed": ss.get("pal_seed"), "watch": mine + [[r, *known_as(r), "Recent"] for r in ss.recent if r not in known]
            + [[w[0], w[0], w[3], w[4]] for w in D.watchlist()]}
     seen_ = [D.resolve(shown(i)[0])[1] for i in range(n_panes())] + [D.resolve(x)[1] for p_ in ss.panes[:n_panes()] for x in p_.get("c") or []]
     watched = seen_ + [D.resolve(x)[1] for x in ss.compare] + [a["t"] for a in ss.alerts if not a.get("hit")] + [D.resolve(m["s"])[1] for m in ss.mylist or []] + list(known) + ss.recent
@@ -1580,6 +1580,7 @@ run = ChartRun()
 
 # The bridge to the browser's workspace and the alerts' minute check: fragments, so a push from the browser or a check
 # reruns only them. Drawn before anything can stop the run, so they are always there.
+ss.run_n = ss.get("run_n", 0) + 1          # a run of the whole page: a window that was open is done with (bridge/palette.js, leave)
 with _out_of_sight:
     bridge_fragment()
     alerts_fragment()

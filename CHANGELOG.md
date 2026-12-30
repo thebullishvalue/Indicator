@@ -12,6 +12,18 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.33.1] — 2026-12-30
+A second pass over 1.33.0.
+### Fixed
+- **A window leaves at its button**: after Apply in Chart layout or Settings, or a pick on the Board, the window stood over the charts until the last of them was
+  loaded, 1 to 4 s, and the search did not open meanwhile. It is out of sight in 0.3 s.
+- **A note closes** when you click the chart or the list, press Escape or open another symbol. It stayed over the page with the text of the symbol before.
+- **A page kept in Slate opens in Slate.** The terminal was drawn light and turned dark a moment later. The browser remembers the last look, in a cookie
+  of its own. Streamlit's own empty page, before the terminal's first answer, is still light (0.3 s).
+- **On a phone the header has one height**: the note is beside the name and the market's state beside the price. Everything below moved by 42 px between a symbol with
+  a note and one without, and by 62 px at a long formula. A tablet's header keeps its height at a long formula too.
+- On a phone in Slate, pulling the page past its edge showed a light strip.
+
 ## [Terminal 1.33.0] — 2026-12-29
 How the page moves: from one look, one symbol and one formula to the next.
 ### Fixed

@@ -304,6 +304,18 @@ One hitch is left: as a new chart is put together the page draws no frame for 0.
 Measured with the real Kite CLI 0.3.2 against a stand-in for Zerodha's servers that speaks their formats, on one machine. **Not measured:** a real Zerodha
 account, for which `scripts/kite_check.py` was written. Not done: market depth, which the stream carries and no part of the terminal shows.
 
+### Second pass (1.33.1)
+
+What 1.33.0 brought in was tried where it had not been: on a phone, with windows open, on a reload, with four charts, and with a formula given up for another.
+
+| | Principle | Source | Before | Target | 1.33.1, measured |
+|---|---|---|---|---|---|
+| 57 | **What is done with goes away by itself** | A popover closes at a click outside it or at Escape [30]; Streamlit closes a window by running the page again [31], and takes it away when that run ends | A note stayed open over the next symbol; a window stood over the charts for 1 to 4 s after Apply | Gone at the click | **Met.** Notes at once; windows in 0.12 to 0.3 s |
+| 58 | **The page opens as it was left** | A page should not show a flash of the wrong colours [32] | Slate opened light, then turned | The first styles are the right ones | **Met for the terminal's own page**, on a device that has chosen a look. Streamlit's empty page before it is light for 0.3 s here, longer on a slow line |
+| 59 | **One height for the header, on a phone too** | A shift under 0.1 is good [11] | 0.23 between a symbol with a note and one without | Under 0.1 | **Met.** 0.00 from the header at 390 px, 91 px high for every symbol, at 340 px too |
+
+`tests/test_motion.py` holds 57 to 59. The hitch at a new chart, above, is as it was.
+
 [1]: https://www.tradingview.com/charting-library-docs/v29/getting_started/Shortcuts
 [2]: https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv
 [3]: https://www.bloomberg.com/company/stories/how-bloomberg-terminal-ux-designers-conceal-complexity
@@ -333,6 +345,9 @@ account, for which `scripts/kite_check.py` was written. Not done: market depth, 
 [27]: https://github.com/streamlit/streamlit/blob/1.52.2/lib/streamlit/runtime/scriptrunner/script_runner.py
 [28]: https://www.nngroup.com/articles/response-times-3-important-limits/
 [29]: https://developer.mozilla.org/en-US/docs/Web/CSS/filter
+[30]: https://developer.mozilla.org/en-US/docs/Web/API/Popover_API/Using
+[31]: https://docs.streamlit.io/develop/api-reference/execution-flow/st.dialog
+[32]: https://web.dev/articles/prefers-color-scheme
 
 Sources: TradingView's shortcuts [1], NSE's securities list [2], Bloomberg on its Terminal [3] and on consistency [4], Nielsen Norman
 Group on response times [5], Streamlit's fragments [6], Lightweight Charts [7], Baymard on the Back button [8], TradingView's
@@ -341,5 +356,5 @@ progressive disclosure [12], Lightweight Charts' scrolling [13], Streamlit Commu
 keyboard traps [16], Lighthouse's slow line [17], web.dev on being offline [18], Material on a bar of destinations [19], MDN on
 decompression in the browser [20], Zerodha's Kite CLI [21] and its stream of prices [22], MDN on
 `:has()` [23], instant.page on hovering [24], TradingView on spread charts [25] and
-on the signs in its symbol search [26], Streamlit's own code [27], Nielsen Norman Group on the three limits of response times [28]
-and MDN on filters [29].
+on the signs in its symbol search [26], Streamlit's own code [27], Nielsen Norman Group on the three limits of response times [28],
+MDN on filters [29] and on popovers [30], Streamlit on its windows [31] and web.dev on dark pages [32].

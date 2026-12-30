@@ -108,7 +108,7 @@ again. Yahoo's own output (rate limits, retries) and Python warnings appear as d
 ## When something does not go as asked
 
 The terminal says so, rather than drawing nothing or the wrong thing. Events are toasts, at the bottom right; conditions of
-the chart in front of you are one word in the header, **1 note** or **1 warning**, for as long as they hold; a click opens the text.
+the chart in front of you are one word in the header, **1 note** or **1 warning**, for as long as they hold; a click opens the text, and a click anywhere else, Escape or another symbol closes it.
 
 | What happened | What the terminal does |
 |---|---|

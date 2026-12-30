@@ -56,7 +56,7 @@
       return `<td class="l" style="${bg}color:${tone(r[c.k + 'C'])}">${esc(v)}</td>`;
     }).join('') + '</tr>').join('');
     b.querySelectorAll('tr').forEach(tr => {
-      const go = () => { const r = a.rows[+tr.dataset.i]; tr.querySelectorAll('td').forEach(d => { d.style.background = tk.activeBg; }); send('streamlit:setComponentValue', { value: { symbol: r.open, nonce: Date.now() + Math.random() }, dataType: 'json' }); };
+      const go = () => { const r = a.rows[+tr.dataset.i]; try { window.parent.__anumaanDesk.used(); } catch (e) {} tr.querySelectorAll('td').forEach(d => { d.style.background = tk.activeBg; }); send('streamlit:setComponentValue', { value: { symbol: r.open, nonce: Date.now() + Math.random() }, dataType: 'json' }); };
       tr.onclick = go;
       tr.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } const n = ev.key === 'ArrowDown' ? tr.nextElementSibling : ev.key === 'ArrowUp' ? tr.previousElementSibling : null; if (n) { ev.preventDefault(); n.focus(); } };
     });

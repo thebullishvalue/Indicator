@@ -73,6 +73,13 @@ def _cookie(name: str) -> str | None:
         return None
 
 
+def last_look() -> str:
+    """The look this device wore last (bridge/palette.js, look): a new visit opens in it. The workspace, which keeps it too, is read a
+    moment later, and a page kept in Slate opened light and turned dark."""
+    kept = _cookie(_LOOK)
+    return kept if kept in ("Paper", "Slate") else "Paper"
+
+
 def look(now: str) -> str:
     """The theme to draw this run in. The workspace keeps it, and is not read before sign-in: the form goes by the last
     one this device used."""

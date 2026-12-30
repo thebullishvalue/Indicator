@@ -11,6 +11,9 @@
            [ bottom panel: tabs                               ]
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/* what a phone shows past the page's edge when it is pulled: Streamlit's own light ground, on Slate too */
+html, html body { background: var(--bg) !important; }
+[data-testid="stDialog"].an-gone { display: none !important; }      /* closed, and still there until the run ends (bridge/palette.js, leave) */
 /* ── Page ─────────────────────────────────────────────────────────────────── */
 html body [data-testid="stMain"] .block-container, html body [data-testid="stMain"] [data-testid="stMainBlockContainer"] {
   max-width: 100% !important; padding: 16px 16px 24px !important; }
@@ -388,6 +391,19 @@ html body [data-testid="stDialog"] [data-testid="stFileUploaderDropzoneInstructi
 [data-testid="stTabs"] [data-baseweb="tab-panel"] [data-testid="stHorizontalBlock"] { gap: 12px !important; }
 [data-testid="stTabs"] [data-baseweb="tab-panel"] [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { gap: 12px !important; }
 
+/* On a phone and a tablet too. A phone: the name with the note beside it, then the price with the market's state beside that. The note and the state
+   stood together, and went under the name when both did not fit: 42 to 62 px at every other symbol. */
+@media (max-width: 1100px) { .command-bar .cb-instrument > .sym { -webkit-line-clamp: 1; word-break: break-all; } }
+@container cb (max-width: 520px) {
+  .command-bar .cb-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .command-bar .cb-head > .cb-status { display: contents; }
+  .command-bar .cb-instrument { grid-area: 1 / 1 / 2 / -1; }
+  .command-bar .cb-head:has(> .cb-status > .cb-note) > .cb-instrument { grid-column: 1; }
+  .command-bar .cb-head > .cb-quote { grid-area: 2 / 1; flex-wrap: nowrap; }
+  .command-bar .cb-note { grid-area: 1 / 2; margin-right: 12px; justify-self: end; }
+  .command-bar .cb-status > .chip:not(.cb-note) { grid-area: 2 / 2; margin: 0 12px 8px 0; justify-self: end; }
+}
+@container cb (max-width: 330px) { .command-bar .cb-status > .chip { letter-spacing: 0; padding-left: 6px; padding-right: 6px; } .command-bar .cb-quote { gap: 0 6px; } }
 /* One height for the header, whatever the symbol: it was one row for a short name and two for a longer one, and every change between
    them moved the whole page by 62 px. The facts that find no room give way, the last first. */
 @media (min-width: 1101px) {
