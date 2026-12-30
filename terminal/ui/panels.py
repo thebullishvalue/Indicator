@@ -1108,8 +1108,9 @@ def overview(daily: pd.DataFrame, df: pd.DataFrame, fund: dict, fund_state: str,
         k_ = (100 * (s - ll) / (hh - ll)).rolling(1).mean()
         stoch = float(k_.iloc[-1]) if len(s) > 14 else float("nan")
         tp = (pd.Series(h) + pd.Series(l) + s) / 3
-        md = tp.rolling(20).apply(lambda x: np.mean(np.abs(x - x.mean())), raw=True)
-        cci = float(((tp - tp.rolling(20).mean()) / (0.015 * md)).iloc[-1]) if len(s) > 20 else float("nan")
+        w20 = tp.to_numpy(float)[-20:]                 # the last bar's reading is all that is shown
+        md = float(np.abs(w20 - w20.mean()).mean()) if len(s) > 20 else 0.0
+        cci = float((w20[-1] - w20.mean()) / (0.015 * md)) if md > 0 else float("nan")
         macd = s.ewm(span=12, adjust=False).mean() - s.ewm(span=26, adjust=False).mean()
         sig_ = macd.ewm(span=9, adjust=False).mean()
         mom = float(s.iloc[-1] - s.iloc[-11]) if len(s) > 11 else float("nan")

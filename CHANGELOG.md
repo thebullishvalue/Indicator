@@ -12,6 +12,15 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.33.2] — 2026-12-30
+Performance: what a click costs the server and the line.
+### Changed
+- **A chart already seen comes back sooner**: 0.60 s from 0.79 on a 10 Mbit/s line, 0.43 s from 0.53 with no line between.
+- **The server works a third as long at each click**, about 100 ms from 290, so it has more to spare when several people use it. The bars inside the bars, which the
+  volume profile reads, are one table; they were thousands of small ones, copied out of the cache at every click.
+- **A chart is about 35-40% lighter to send**: prices and lines travel as their steps from bar to bar, and come back exactly as they were. Compared lines are packed too.
+- The Overview's CCI is worked out for the bar it shows, not for every bar; the quotes are looked up once for the watchlist, not once a row.
+
 ## [Terminal 1.33.1] — 2026-12-30
 A second pass over 1.33.0.
 ### Fixed

@@ -2232,7 +2232,8 @@ with rail:
                 K.note("There are no quotes just now.")
 
     watch()
-    unquoted = sum(tk not in load_quotes(tickers) for tk in tickers)
+    quoted_ = load_quotes(tickers)          # once: a look into the cache for each row took longer than the list
+    unquoted = sum(tk not in quoted_ for tk in tickers)
     with K.panel("details", "Symbol", context=ticker if not FORMULA else ""):
         # the command bar's facts, where a tablet or a phone has no room for them there (terminal.css hides the box on a desktop)
         kind = (meta.get("instrumentType") or "").replace("_", " ").title()

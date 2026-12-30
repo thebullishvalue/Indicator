@@ -60,7 +60,9 @@
   const clip = (data) => cut === null ? data : data.map((d, i) => (i <= cut ? d : { time: d.time }));
   // what a series draws is given as a function where it lives in p, so that the chart can be fed again when p has grown
   const dataOf = (d) => (typeof d === 'function' ? d() : d);
-  function feed(sr, data) { fed.set(sr, data); sr.setData(clip(dataOf(data))); return sr; }
+  // a line that is switched off has a place for each bar and nothing in any: the chart is given no rows, not five thousand empty ones
+  const rowsOf = (data) => { const a = clip(dataOf(data)); return a.some(d => d.value !== undefined || d.open !== undefined) ? a : []; };
+  function feed(sr, data) { fed.set(sr, data); sr.setData(rowsOf(data)); return sr; }
   const el = document.getElementById('chart');
   el.style.height = '100%';                 // the frame's height is set by the page; the strip above takes its share
   const dec = p.decimals;
@@ -637,7 +639,7 @@
   function setCut(k) {
     cut = k === null || k === undefined ? null : Math.max(0, Math.min(p.bars.length - 1, Math.round(k)));
     coneCache = [null, null];
-    fed.forEach((data, sr) => { try { sr.setData(clip(dataOf(data))); } catch (e) { fed.delete(sr); } });
+    fed.forEach((data, sr) => { try { sr.setData(rowsOf(data)); } catch (e) { fed.delete(sr); } });
     if (markersApi) markersApi.setMarkers(markersNow());
     if (tableEl) tableEl.style.display = cut === null ? '' : 'none';
     paintLegend();
@@ -654,7 +656,7 @@
     const ts = chart.timeScale(), r = ts.getVisibleLogicalRange(), d = p.bars.length - was + gone;
     n = p.bars.length; byTime = new Map(p.times.map((t, i) => [t, i])); coneCache = [null, null];
     growers.forEach(f => f());
-    fed.forEach((data, sr) => { try { sr.setData(clip(dataOf(data))); } catch (e) { fed.delete(sr); } });
+    fed.forEach((data, sr) => { try { sr.setData(rowsOf(data)); } catch (e) { fed.delete(sr); } });
     if (markersApi) markersApi.setMarkers(markersNow());
     if (r) { const k = (r.to >= was - 1 ? d : 0) - gone; if (k || r.to >= was - 1) ts.setVisibleLogicalRange({ from: r.from + k, to: r.to + k }); }     // the last bar in view stays where it was
     paintTable(); paintLegend(hovered);
@@ -762,8 +764,7 @@
       ask({ read: kt.read }, async (a) => {
         if (!a.p) return;
         try {
-          const raw = Uint8Array.from(atob(a.p), c => c.charCodeAt(0));
-          const q = unpack(JSON.parse(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).text()));
+          const q = unpack(await window.ANUMAAN.open(a.p));
           if (cut !== null || q.times[q.times.length - 1] < p.times[p.times.length - 1] - (p.intraday ? sec : 0)) return;
           const was = p.bars.length, t0 = p.times[was - 1], ours = p.bars.map((b, i) => [b, p.vols[i].value || 0]).filter(x => x[0].time >= q.times[q.times.length - 1]);
           // the reading keeps the newest 5,000 bars: a first bar that has left moves every index by one

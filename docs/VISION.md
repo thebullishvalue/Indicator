@@ -316,6 +316,19 @@ What 1.33.0 brought in was tried where it had not been: on a phone, with windows
 
 `tests/test_motion.py` holds 57 to 59. The hitch at a new chart, above, is as it was.
 
+### What a click costs (1.33.2)
+
+Two versions side by side, NIFTY and BANKNIFTY in turn at five minutes, everything already asked for; the line is a stand-in for a home connection to Streamlit Cloud,
+10 Mbit/s and 60 ms there and back.
+
+| | Principle | Source | Before | Target | 1.33.2, measured |
+|---|---|---|---|---|---|
+| 60 | **What is kept is cheap to take out again** | Streamlit copies what it keeps out of its cache with pickle, at every use [33] | 290 ms of the server's work a click, 130 of them copying small tables | Under 100 ms | **Met, just.** About 100 ms; the copy takes under 1 ms |
+| 61 | **Only what is new is sent** | Sound is kept without loss as what a guess from the samples before got wrong [34] | 264 to 339 KB a chart; 0.79 s from click to chart on the line | A third less | **Met.** 165 to 227 KB; 0.60 s. Every number comes back exactly |
+
+`tests/test_wire.py` holds both, and runs the page's own code on what is sent. Not better: the hitch of about 0.13 s as a new chart is painted, the first visit, which is
+mostly Streamlit's own files, and thirty symbols from Kite, which wait for its three requests a second.
+
 [1]: https://www.tradingview.com/charting-library-docs/v29/getting_started/Shortcuts
 [2]: https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv
 [3]: https://www.bloomberg.com/company/stories/how-bloomberg-terminal-ux-designers-conceal-complexity
@@ -348,6 +361,8 @@ What 1.33.0 brought in was tried where it had not been: on a phone, with windows
 [30]: https://developer.mozilla.org/en-US/docs/Web/API/Popover_API/Using
 [31]: https://docs.streamlit.io/develop/api-reference/execution-flow/st.dialog
 [32]: https://web.dev/articles/prefers-color-scheme
+[33]: https://docs.streamlit.io/develop/concepts/architecture/caching
+[34]: https://www.rfc-editor.org/rfc/rfc9639.html
 
 Sources: TradingView's shortcuts [1], NSE's securities list [2], Bloomberg on its Terminal [3] and on consistency [4], Nielsen Norman
 Group on response times [5], Streamlit's fragments [6], Lightweight Charts [7], Baymard on the Back button [8], TradingView's
@@ -357,4 +372,5 @@ keyboard traps [16], Lighthouse's slow line [17], web.dev on being offline [18],
 decompression in the browser [20], Zerodha's Kite CLI [21] and its stream of prices [22], MDN on
 `:has()` [23], instant.page on hovering [24], TradingView on spread charts [25] and
 on the signs in its symbol search [26], Streamlit's own code [27], Nielsen Norman Group on the three limits of response times [28],
-MDN on filters [29] and on popovers [30], Streamlit on its windows [31] and web.dev on dark pages [32].
+MDN on filters [29] and on popovers [30], Streamlit on its windows [31], web.dev on dark pages [32], Streamlit on its cache [33] and
+the FLAC format, RFC 9639 [34].

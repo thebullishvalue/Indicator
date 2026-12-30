@@ -104,7 +104,8 @@ class _Profile:
 
 def build(d: pd.DataFrame, inp: Inputs, tf_sec: int, mintick: float, pal: dict, intrabars: dict | None = None,
           cone_on: bool = False) -> dict:
-    """d: the chart's bars (open/high/low/close/volume). intrabars: {bar position: DataFrame of its lower-timeframe bars}.
+    """d: the chart's bars (open/high/low/close/volume). intrabars: {bar position: its lower-timeframe bars}, a DataFrame or rows of
+    (high, low, volume, close) as data.Intrabars holds them.
 
     Returns {"vwap": array, "trail": {...}, "draw": {...}, "state": {...}}.
     """
@@ -178,8 +179,7 @@ def build(d: pd.DataFrame, inp: Inputs, tf_sec: int, mintick: float, pal: dict, 
                     used_intrabar_bars += 1
                     m = len(ib)
                     prevC = pc[t]
-                    for ih, il, iv_raw, ic in zip(ib["high"].to_numpy(float), ib["low"].to_numpy(float),
-                                                  ib["volume"].to_numpy(float), ib["close"].to_numpy(float)):
+                    for ih, il, iv_raw, ic in (ib if isinstance(ib, np.ndarray) else ib[["high", "low", "volume", "close"]].to_numpy(float)).tolist():
                         iv = 1.0 / m if vol_off[t] else max(0.0 if math.isnan(iv_raw) else iv_raw, 0.0)
                         bvn = svn = iv * 0.5
                         if delta and not math.isnan(ic) and not math.isnan(prevC):

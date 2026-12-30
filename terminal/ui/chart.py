@@ -180,14 +180,14 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
     packed["trails"] = {k: pack(x) for k, x in trails.items()}
     packed["vols"] = pack(vols)
     return dict(
-        times=times, o=o.round(nd).tolist(), h=h.round(nd).tolist(), l=l.round(nd).tolist(), c=c.round(nd).tolist(), future=future, showVolume=show_volume,
+        nd=nd, lag=H, times=times, o=o.round(nd).tolist(), h=h.round(nd).tolist(), l=l.round(nd).tolist(), c=c.round(nd).tolist(), future=future, showVolume=show_volume,
         decimals=decimals, mintick=mintick, intraday=tf_sec < 86400, pane=inp.pane, tapes=vSur and inp.tapes,
         tapeBase=dict(tT=TAPE_Y - TAPE_H, tL=OUT_Y - OUT_H, tR=-TAPE_Y - TAPE_H, tM=-OUT_Y - OUT_H), markers=markers,
         landColor=rgba(pal["CONE"], 80), midColor=rgba(pal["CONE"], 50), stopLhColor=rgba(pal["DN"], 50), stopShColor=rgba(pal["UP"], 50),
         vwapColor=rgba(pal["VWAP"], 0), trailVA=rgba(pal["VA"], 75), trailPOC=rgba(pal["POC"], 65),
         bandColor=rgba(pal["CONE"], 40), zeroColor=rgba(pal["NEUT"], 55), proofFColor=rgba(pal["TEXT"], 0), proofHColor=rgba(pal["NEUT"], 20),
         profile=vp["draw"] if inp.vp else dict(boxes=[], lines=[], tags=[]), cone=cone, coneSeries=cone_series, tapeTags=tape_tags, status=status,
-        table=table_rows or [], tablePos=inp.table_pos, tableOn=inp.table, uRaw=[None if (y := _num(x)) is None else round(y, 4) for x in u],
+        table=table_rows or [], tablePos=inp.table_pos, tableOn=inp.table, uRaw=[None if (y := _num(x)) is None else round(y, 3) for x in u],
         colours=list(colours), **packed,
     )
 
@@ -199,9 +199,82 @@ CODE = ("lightweight-charts.standalone.production.js", "chart.js", "tools.js", "
 BASE = "component/ui.components.anumaan_chart/"        # where Streamlit serves ui/static (components.py declares it)
 
 
+def _ints(v: list, d: int):
+    """v as whole numbers of 10**-d with where they are, or None if that would not give back each value exactly as it is."""
+    a = np.array([math.nan if x is None else x for x in v], dtype=float)
+    at = np.isfinite(a)
+    k = np.rint(a[at] * 10.0 ** d)
+    if len(k) and (np.abs(k).max() > 2 ** 50 or not np.array_equal(k / 10.0 ** d, a[at])):
+        return None
+    return k.astype(np.int64), at
+
+
+def _placed(k, at) -> list:
+    if at.all():
+        return k.tolist()
+    out = np.full(len(at), None, dtype=object)
+    out[at] = k.tolist()
+    return out.tolist()
+
+
+def steps(p: dict) -> dict:
+    """The payload with each long row of numbers written as its steps from one bar to the next, in whole numbers of the last digit:
+    what a row of prices holds that the one before did not. gzip finds next to nothing in the prices themselves. p["steps"] says
+    how each was written (BOOT, widen, reads it back): [where, digits, how], how being
+      1 the change since the last value, 2 the change of that change (a line as smooth as VWAP),
+      -k the change of its distance from the close k-1 bars before (a band drawn round a close), "o" open, "h" high and "l" low.
+    A row that would not come back exactly as it was is left as it is."""
+    n, d = len(p["times"]), p.get("nd")
+    if n < 2 or d is None:
+        return p
+    q, how = dict(p), []
+    bars = {k: _ints(p[k], d) for k in "cohl"}
+    C = bars["c"][0] if all(b is not None and b[1].all() for b in bars.values()) else None
+    if C is not None:
+        O, H, L = (bars[k][0] for k in "ohl")
+        q["o"], q["h"], q["l"] = (O - np.r_[C[0], C[:-1]]).tolist(), (H - np.maximum(O, C)).tolist(), (np.minimum(O, C) - L).tolist()
+        q["c"] = np.diff(C, prepend=0).tolist()
+        how += [[["c"], d, 1], [["o"], d, "o"], [["h"], d, "h"], [["l"], d, "l"]]
+
+    def row(where: list, digits: int, kind: int) -> None:
+        box = q
+        for k in where[:-1]:
+            if k not in box:
+                return
+            box[k] = dict(box[k])
+            box = box[k]
+        v = box.get(where[-1])
+        if not isinstance(v, list) or len(v) != n or (got := _ints(v, digits)) is None:
+            return
+        k, at = got
+        if kind < 0:
+            if C is None:
+                kind = 1
+            else:
+                k = k - C[np.maximum(np.flatnonzero(at) + kind + 1, 0)]
+        k = np.diff(k, prepend=0)
+        box[where[-1]] = _placed(np.diff(k, prepend=0) if kind == 2 else k, at)
+        how.append([where, digits, kind])
+    row(["times"], 0, 2)
+    row(["uRaw"], 3, 1)
+    near = -(p.get("lag") or 0) - 1
+    for k in ("landU", "landD", "midl"):
+        row([k, "v"], d, near)
+    for k in ("vwap", "vols", "cols", "bandU", "bandD", "stopLh", "stopSh", "proofF", "proofH"):
+        row([k, "v"], d, 2 if k == "vwap" and p.get("intraday") else 1)
+    for k in p.get("trails") or {}:
+        row(["trails", k, "v"], d, 1)
+    if p.get("coneSeries"):
+        for k, digits in (("sig", 7), ("qU", 6), ("qD", 6), *((x, max(5, d + 2)) for x in ("stopL", "stopS", "upper", "lower"))):
+            row(["coneSeries", k], digits, 1)
+    q["steps"] = how
+    return q
+
+
 def pack(p: dict) -> str:
     """The payload as gzip in base64: a third of its size on the line, and a tenth of it in the server's memory. The same payload
     gives the same text, so a chart that has not changed is not loaded again."""
+    p = steps(p) if "times" in p else p
     put = lambda x: json.dumps(x, allow_nan=False, default=_json_default, separators=(",", ":"))      # noqa: E731
     try:
         text = put(p)
@@ -222,14 +295,35 @@ BOOT = """(async () => {
     try { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return await r.text(); }
     catch (e) { if (n > 4) throw e; await new Promise(ok => setTimeout(ok, 700 * (n + 1))); return get(u, n + 1); }
   };
+  // the numbers as they were, from their steps (chart.py, steps)
+  const widen = (p) => {
+    let C = null;
+    for (const [where, d, how] of p.steps || []) {
+      const box = where.slice(0, -1).reduce((o, k) => o[k], p), k = where[where.length - 1], a = box[k], m = 10 ** d, n = a.length;
+      if (typeof how === 'string') {
+        const O = how === 'o' ? null : p.o;
+        for (let i = 0; i < n; i++) a[i] = how === 'o' ? (a[i] + C[i ? i - 1 : 0]) / m : how === 'h' ? (Math.max(Math.round(O[i] * m), C[i]) + a[i]) / m : (Math.min(Math.round(O[i] * m), C[i]) - a[i]) / m;
+        continue;
+      }
+      let s = 0, t = 0; const keep = k === 'c' ? (C = new Array(n)) : null;
+      for (let i = 0; i < n; i++) {
+        if (a[i] === null) continue;
+        if (how === 2) { t += a[i]; s += t; } else s += a[i];
+        if (keep) keep[i] = s;
+        a[i] = (how < 0 ? s + C[Math.max(0, i + how + 1)] : s) / m;
+      }
+    }
+    delete p.steps; return p;
+  };
+  const bytes = (s) => { const t = atob(s), a = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) a[i] = t.charCodeAt(i); return a; };
+  A.open = async (s) => widen(JSON.parse(await new Response(new Blob([bytes(s)]).stream().pipeThrough(new DecompressionStream('gzip'))).text()));
   // kept as text, not as a promise: a promise belongs to the frame that made it and never answers once that frame is gone
   const kept = P.__anumaanCode && P.__anumaanCode.v === A.v ? P.__anumaanCode.text : null;
   const program = kept || Promise.all(A.code.map(n => get(new URL(A.base + n + '?v=' + A.v, document.baseURI).href)));
   try {
-    const raw = Uint8Array.from(atob(A.pack), c => c.charCodeAt(0));
-    const [code, text] = await Promise.all([program, new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).text()]);
+    const [code, p, c] = await Promise.all([program, A.open(A.pack), A.cmp ? A.open(A.cmp) : { compare: [] }]);
     if (!kept) P.__anumaanCode = { v: A.v, text: code.slice() };
-    A.p = Object.assign(JSON.parse(text), { compare: A.compare }); delete A.pack;
+    A.p = Object.assign(p, c); delete A.pack; delete A.cmp;
     code.forEach((t, i) => { const css = A.code[i].endsWith('.css'); if (!css) return; const e = document.createElement('style'); e.textContent = t; document.head.appendChild(e); });
     code.forEach((t, i) => { if (A.code[i].endsWith('.css')) return; const e = document.createElement('script'); e.textContent = t + '\\n//# sourceURL=' + A.code[i]; document.body.appendChild(e); });
     addEventListener('pagehide', () => { try { P.__anumaanDesk.hold(window); } catch (e) { /* no picture: the frame is blank until the next chart */ } });
@@ -249,7 +343,8 @@ def html(packed: str, compare: list, tokens: dict, title: dict, height: int = 79
     """packed: pack(payload). ws: the workspace's copies of what this chart reads from the browser's storage, where they are newer
     (chart.js LS)."""
     v = _version(tuple((STATIC / n).stat().st_mtime_ns for n in CODE))
-    data = json.dumps(_clean(dict(pack=packed, compare=compare, tokens=tokens, title=title, height=height, ws=ws or {}, v=v, base=BASE, code=CODE)),
+    cmp_ = pack(dict(compare=[{**x, "c": [None if v_ is None else float(f"{v_:.8g}") for v_ in x["c"]]} for x in compare])) if compare else ""
+    data = json.dumps(_clean(dict(pack=packed, cmp=cmp_, tokens=tokens, title=title, height=height, ws=ws or {}, v=v, base=BASE, code=CODE)),
                       allow_nan=False, default=_json_default)
     # A note, a symbol or a workspace's value can hold "</script>": inside the page's script it is written as an escape.
     data = data.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")

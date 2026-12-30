@@ -1,0 +1,110 @@
+"""What a chart costs to send and to work out (docs/VISION.md, 60 and 61): the numbers travel as steps and come back exactly as they were, and
+the bars inside the bars are one table, not thousands."""
+import base64
+import gzip
+import json
+import math
+import pickle
+import re
+import shutil
+import subprocess
+from concurrent.futures import Future
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from engine import anumaan as P
+from engine import data as D
+from engine import profile as PR
+from ui import chart as C
+from ui import live as LV
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = (ROOT / "app.py").read_text(encoding="utf-8")
+
+
+def bars(n=900, px=25000.0, dec=2, freq="5min", seed=3):
+    rs = np.random.default_rng(seed)
+    c = px * np.exp(np.cumsum(rs.normal(0, 0.001, n)))
+    o = np.r_[px, c[:-1]] * (1 + rs.normal(0, 0.0003, n))
+    d = dict(open=o, high=np.maximum(o, c) * 1.0004, low=np.minimum(o, c) * 0.9996, close=c)
+    ix = pd.date_range("2026-01-05 09:15", periods=n, freq=freq, tz="Asia/Kolkata")
+    return pd.DataFrame({k: v.round(dec) for k, v in d.items()} | dict(volume=rs.integers(1, 9e5, n).astype(float)), index=ix)
+
+
+def drawn(px, dec, tf="5m", **inputs):
+    """(the payload before it is packed, the text that is sent)."""
+    df = bars(px=px, dec=dec, freq="5min" if tf == "5m" else "D")
+    kept = {}
+    real, inp = C.pack, {**P.Inputs().as_dict(), **inputs}
+    C.pack = lambda p: kept.setdefault("p", p) and real(p)
+    try:
+        sent = LV.drawing(df, P.run(df, P.Inputs(**inp)), {"currency": "INR"}, {}, inp, tf, False, False, True, 10.0 ** -dec, dec)[2]
+    finally:
+        C.pack = real
+    return json.loads(json.dumps(C._clean(kept["p"]), default=C._json_default)), sent
+
+
+CASES = [(25000.0, 2, "5m", {}), (138000.0, 0, "5m", dict(cone=True, trail=True, vp_trail=True)), (1400.0, 2, "D", dict(pane="Proof")), (0.0000123, 10, "D", dict(cone=True))]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="the page's own code is run by node")
+@pytest.mark.parametrize("px, dec, tf, inputs", CASES)
+def test_the_browser_gets_every_number_back(tmp_path, px, dec, tf, inputs):
+    was, sent = drawn(px, dec, tf, **inputs)
+    a, b = C.BOOT.index("  const widen"), C.BOOT.index("  // kept as text")
+    (tmp_path / "o.js").write_text("const A = {};\n" + C.BOOT[a:b] + "\nA.open(require('fs').readFileSync(0, 'utf8')).then(p => console.log(JSON.stringify(p)));", encoding="utf-8")
+    out = json.loads(subprocess.run(["node", tmp_path / "o.js"], input=sent, capture_output=True, text=True, check=True, timeout=30).stdout)
+    assert "steps" not in out and out == was
+
+
+def test_a_chart_is_a_third_lighter_to_send():
+    was, sent = drawn(25000.0, 2)
+    plain = base64.b64encode(gzip.compress(json.dumps(was, separators=(",", ":")).encode(), 4))
+    assert len(sent) < 0.72 * len(plain)
+
+
+def test_a_row_that_would_not_come_back_is_sent_as_it_is():
+    p = dict(times=[1, 2, 3], nd=2, o=[1.0, 2.0, 3.0], h=[1.0, 2.0, 3.0], l=[1.0, 2.0, 3.0], c=[1.0, 2.0, 3.123456], uRaw=[1.0, None, 2.0])
+    q = C.steps(p)
+    assert q["c"] == p["c"] and q["o"] == p["o"] and [w[0] for w in q["steps"]] == [["times"], ["uRaw"]]
+    assert q["uRaw"] == [1000, None, 1000] and p["uRaw"] == [1.0, None, 2.0], "the payload itself is kept as it was"
+
+
+@pytest.fixture()
+def inside(monkeypatch):
+    lo = bars(6000, freq="1min")
+    a = lo.resample("5min").agg(dict(open="first", high="max", low="min", close="last", volume="sum"))
+    f = Future()
+    f.set_result(lo)
+    monkeypatch.setattr(D, "ask_intrabars", lambda *x, **y: f)
+    return lo, a, D.fetch_intrabars("X.NS", D.TIMEFRAMES["5m"], a, 250)[0]
+
+
+def test_the_bars_inside_the_bars_are_one_table(inside):
+    lo, a, ib = inside
+    pos = len(a) - 7
+    want = lo.loc[a.index[pos]:a.index[pos + 1] - pd.Timedelta(seconds=1), ["high", "low", "volume", "close"]].to_numpy(float)
+    assert np.array_equal(ib.get(pos), want) and pos in ib and ib.get(-1) is None and len(ib) > 500
+    assert pickle.dumps(ib).count(b"DataFrame") == 0 and len(pickle.loads(pickle.dumps(ib))) == len(ib)
+
+
+def test_the_profile_is_the_same_from_either(inside):
+    _lo, a, ib = inside
+    frames = {t: pd.DataFrame(ib.get(t), columns=["high", "low", "volume", "close"]) for t in ib}
+    one, two = (PR.build(a, P.Inputs(), 300, 0.01, LV.palette(False), x) for x in (ib, frames))
+    assert np.array_equal(one["vwap"], two["vwap"], equal_nan=True) and json.dumps(one["draw"], default=str) == json.dumps(two["draw"], default=str)
+
+
+def test_the_page_looks_into_its_cache_once():
+    assert not re.search(r"load_quotes\(\w+\) for \w+ in", APP) and "not in quoted_" in APP
+
+
+def test_cci_reads_the_last_twenty_bars_as_the_rolling_one_did():
+    tp = pd.Series(bars(80).close.to_numpy())
+    md = tp.rolling(20).apply(lambda x: np.mean(np.abs(x - x.mean())), raw=True)
+    old = float(((tp - tp.rolling(20).mean()) / (0.015 * md)).iloc[-1])
+    w = tp.to_numpy()[-20:]
+    assert math.isclose(old, (w[-1] - w.mean()) / (0.015 * np.abs(w - w.mean()).mean()), rel_tol=1e-9)

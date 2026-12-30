@@ -996,8 +996,30 @@ def warm(ticker: str, tfk: str, still, naked_age: int = 250) -> bool:
 YEAR = 400              # days of daily bars: the 52-week range, over any holiday
 
 
-def fetch_intrabars(ticker: str, tf: Timeframe, chart: pd.DataFrame, inp_naked_age: int) -> tuple[dict, dict]:
-    """The lower-timeframe bars inside each chart bar of the profile's stretch: {bar position: DataFrame}.
+class Intrabars:
+    """{bar position: its lower-timeframe bars}, as one table with where each chart bar's rows begin and end. As a DataFrame a bar,
+    thousands of them came out of the cache one by one at every click, which took longer than all else before the chart."""
+
+    def __init__(self, rows: np.ndarray, at: dict[int, tuple[int, int]]):
+        self.rows, self.at = rows, at
+
+    def get(self, pos: int, default=None):
+        """(high, low, volume, close) of each bar inside chart bar `pos`."""
+        ab = self.at.get(pos)
+        return default if ab is None else self.rows[ab[0]:ab[1]]
+
+    def __len__(self) -> int:
+        return len(self.at)
+
+    def __contains__(self, pos) -> bool:
+        return pos in self.at
+
+    def __iter__(self):
+        return iter(self.at)
+
+
+def fetch_intrabars(ticker: str, tf: Timeframe, chart: pd.DataFrame, inp_naked_age: int) -> tuple[Intrabars | dict, dict]:
+    """The lower-timeframe bars inside each chart bar of the profile's stretch (Intrabars).
 
     Returns (intrabars, info) where info names the script's intrabar timeframe and the one Yahoo served.
     """
@@ -1023,21 +1045,21 @@ def fetch_intrabars(ticker: str, tf: Timeframe, chart: pd.DataFrame, inp_naked_a
     li = lo.index.asi8
     out = {}
     cvol = chart["volume"].to_numpy(float)
-    traded = np.r_[0, np.cumsum(np.nan_to_num(lo["volume"].to_numpy(float)) > 0)]
+    rows = lo[["high", "low", "volume", "close"]].to_numpy(float, copy=True)
+    traded = np.r_[0, np.cumsum(np.nan_to_num(rows[:, 2]) > 0)].tolist()
     refilled = 0
-    for pos in range(first, n):
-        a, b = np.searchsorted(li, starts[pos], "left"), np.searchsorted(li, ends[pos], "left")
+    begin, stop = np.searchsorted(li, starts[first:], "left").tolist(), np.searchsorted(li, ends[first:], "left").tolist()
+    for pos, a, b in zip(range(first, n), begin, stop):
         if b > a:
-            ibars = lo.iloc[a:b]
             # Yahoo reports no intraday volume for some symbols (indices) whose daily bars carry it. TradingView's
             # intrabars carry the volume; here the bar's own volume is shared evenly over its intrabars instead.
             if traded[a] == traded[b] and cvol[pos] > 0:
-                ibars = ibars.assign(volume=cvol[pos] / len(ibars))
+                rows[a:b, 2] = cvol[pos] / (b - a)
                 refilled += 1
-            out[pos] = ibars
+            out[pos] = (a, b)
     info["bars_with_intrabars"] = len(out)
     info["volume_refilled"] = refilled
-    return out, info
+    return Intrabars(rows, out), info
 
 
 def decimals_of(ticker: str, price: float | None) -> int:
