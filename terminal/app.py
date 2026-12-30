@@ -75,7 +75,7 @@ WATCH_H = (CHART_H + 2) - PANEL_CHROME
 ss = st.session_state
 ss.setdefault("symbol", "NIFTY")
 ss.setdefault("tf", "D")
-ss.setdefault("appearance", auth.last_look())     # Paper leads, as in every member of the family, until this device has chosen
+ss.setdefault("appearance", auth.last_look())     # Slate leads, as in every member of the family, until this device has chosen
 ss.setdefault("volume", True)
 ss.setdefault("inputs", P.Inputs().as_dict())
 ss.setdefault("recent", [])
@@ -816,9 +816,9 @@ if ss.pop("kite_moved", False):
 
 # ── the workspace: what this browser keeps, kept beyond it ─────────────────
 LAYOUT_KEY, ALERTS_KEY, MINE_KEY = "anumaan.layout.v1", "anumaan.alerts.v1", "anumaan.watchlist.mine"
-PREFS_KEY = "anumaan.prefs.v1"                # Paper or Slate, the Volume toggle, the Settings panel
+PREFS_KEY = "anumaan.prefs.v1"                # Slate or Paper, the Volume toggle, the Settings panel
 PAGE_KEYS = (LAYOUT_KEY, ALERTS_KEY, PREFS_KEY)   # kept by the page, not the browser
-DEFAULT_PREFS = {"appearance": "Paper", "volume": True, "inputs": P.Inputs().as_dict()}
+DEFAULT_PREFS = {"look": "Slate", "volume": True, "inputs": P.Inputs().as_dict()}
 LAYOUTS = {   # the charts in each column, top to bottom; a column of two splits the height
     "1": ("One chart", ":material/crop_square:", [[0]]),
     "2": ("Two, side by side", ":material/view_column_2:", [[0], [1]]),
@@ -900,7 +900,7 @@ def _save_layout() -> None:
 
 
 def _prefs_doc() -> dict:
-    return {"appearance": ss.appearance, "volume": bool(ss.volume), "inputs": dict(ss.inputs)}
+    return {"look": ss.appearance, "volume": bool(ss.volume), "inputs": dict(ss.inputs)}
 
 
 def _save_prefs() -> None:
@@ -922,7 +922,8 @@ def _prefs_from(doc) -> dict | None:
     if not isinstance(doc, dict):
         return None
     cur = _prefs_doc()
-    ap = doc.get("appearance") if doc.get("appearance") in ("Paper", "Slate") else cur["appearance"]
+    # "look", not the "appearance" of before 1.34.0: that said Paper for everyone who had changed anything at all.
+    ap = doc.get("look") if doc.get("look") in ("Paper", "Slate") else cur["look"]
     vol = doc.get("volume") if isinstance(doc.get("volume"), bool) else cur["volume"]
     inputs = dict(cur["inputs"])
     for k, v in (doc.get("inputs") or {}).items() if isinstance(doc.get("inputs"), dict) else ():
@@ -938,7 +939,7 @@ def _prefs_from(doc) -> dict | None:
             ok = isinstance(v, str)
         if ok:
             inputs[k] = v
-    return {"appearance": ap, "volume": vol, "inputs": inputs}
+    return {"look": ap, "volume": vol, "inputs": inputs}
 
 
 def _activate(i: int) -> None:
@@ -1014,7 +1015,7 @@ def _adopt(docs: dict) -> bool:
     pr = _prefs_from(_wsjson(docs, PREFS_KEY))
     if pr is not None:
         if pr != _prefs_doc():
-            ss.appearance, ss.volume, ss.inputs = pr["appearance"], pr["volume"], pr["inputs"]
+            ss.appearance, ss.volume, ss.inputs = pr["look"], pr["volume"], pr["inputs"]
             for k in [k for k in ss.keys() if str(k).startswith("set_")]:
                 del ss[k]                          # the Settings dialog's fields: drawn again from the new values
             changed = True
@@ -1761,7 +1762,7 @@ with st.container(key="toolbar"):
                     del ss[k]                   # the fields open on what the chart runs on, not on a dialog that was cancelled
                 settings_dialog()
     with tcols[6]:
-        st.segmented_control("Appearance", ["Paper", "Slate"], key="ap_seg", label_visibility="collapsed", on_change=_set_appearance)
+        st.segmented_control("Appearance", ["Slate", "Paper"], key="ap_seg", label_visibility="collapsed", on_change=_set_appearance)
 
 # ── compute ────────────────────────────────────────────────────────────────
 tfo = D.TIMEFRAMES[ss.tf]

@@ -24,7 +24,7 @@ from ui import components as K, usage
 _OK, _KEEP, _LEFT = "_auth_ok", "_auth_keep", "_auth_left"
 _FREE_TRIES, _PENALTY_S, _MAX_PENALTY_S, _WINDOW_S = 3, 2.0, 10.0, 900
 _RECENT: list[float] = boot.kept("wrong passwords", list)      # this server's failed tries, whichever session made them
-_COOKIE, _LOOK, _DAYS = "anumaan_device", "anumaan_look", 30
+_COOKIE, _LOOK, _DAYS = "anumaan_device", "anumaan_appearance", 30
 
 
 def _recent_fails() -> int:
@@ -77,7 +77,7 @@ def last_look() -> str:
     """The look this device wore last (bridge/palette.js, look): a new visit opens in it. The workspace, which keeps it too, is read a
     moment later, and a page kept in Slate opened light and turned dark."""
     kept = _cookie(_LOOK)
-    return kept if kept in ("Paper", "Slate") else "Paper"
+    return kept if kept in ("Paper", "Slate") else "Slate"
 
 
 def look(now: str) -> str:

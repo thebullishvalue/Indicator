@@ -102,11 +102,11 @@ def test_what_is_done_with_goes_away():
     assert "__anumaanDesk.used()" in (ROOT / "ui" / "static" / "board" / "index.html").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("kept, look", [("Slate", "Slate"), ("Paper", "Paper"), (None, "Paper"), ("<x>", "Paper")])
+@pytest.mark.parametrize("kept, look", [("Slate", "Slate"), ("Paper", "Paper"), (None, "Slate"), ("<x>", "Slate")])
 def test_the_page_opens_in_the_look_it_was_left_in(monkeypatch, kept, look):
     from ui import auth
-    monkeypatch.setattr(auth, "_cookie", lambda name: kept if name == "anumaan_look" else None)
-    assert auth.last_look() == look and "anumaan_look=${to}" in PAGE
+    monkeypatch.setattr(auth, "_cookie", lambda name: kept if name == "anumaan_appearance" else None)
+    assert auth.last_look() == look and "anumaan_appearance=${to}" in PAGE
 
 
 def test_a_look_the_page_merely_started_with_is_not_written_over_the_kept_one():

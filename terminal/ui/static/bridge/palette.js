@@ -369,7 +369,7 @@
   const toneAll = () => D.querySelectorAll('iframe').forEach(tone);
   function look(to) { const s = paper(); if (!s || !to || (to === 'Paper') === isPaper()) return;
     s.media = to === 'Paper' ? 'all' : 'not all'; toneAll();
-    try { D.cookie = `anumaan_look=${to}; path=/; max-age=31536000; SameSite=Lax` + (P.location.protocol === 'https:' ? '; Secure' : ''); } catch (e) { /* the next visit opens on Paper, and turns when the workspace is read */ } }
+    try { D.cookie = `anumaan_appearance=${to}; path=/; max-age=31536000; SameSite=Lax` + (P.location.protocol === 'https:' ? '; Secure' : ''); } catch (e) { /* the next visit opens on Slate, and turns when the workspace is read */ } }
   // At rest the page wears what its button says. A press that came while the buttons were being drawn anew is lost on the way: it is made once more.
   let wish = null;
   function agree() {
