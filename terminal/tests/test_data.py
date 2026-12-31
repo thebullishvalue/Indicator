@@ -143,11 +143,31 @@ def test_an_unknown_exchange_is_named():
     assert "FOO" in D.hint("FOO:ABC") and "XAUUSD" not in D.hint("OANDA:XAUUSD") and "Spot gold" in D.hint("OANDA:XAUUSD")
 
 
-def test_a_futures_new_session_is_quoted_before_its_daily_bar(monkeypatch):
-    """1.38.1: with no hourly bars either, the watchlist showed the last session's price."""
-    ix = pd.date_range("2026-12-28", periods=3, tz="America/New_York")
-    d = pd.DataFrame(dict(open=1.0, high=1.0, low=1.0, close=[100.0, 101.0, 102.0], volume=1.0), index=ix)
-    for at, want in (("2026-12-31 05:00", (105.0, 3.0)), ("2026-12-30 16:00", (102.0, 1.0))):
-        m = dict(regularMarketTime=pd.Timestamp(at, tz="America/New_York").tz_convert("UTC"), regularMarketPrice=105.0)
-        monkeypatch.setattr(D, "daily", lambda *a, m=m, **k: (d, m))
-        assert D.quote("GC=F")[:2] == want
+class _Yahoo:
+    """yfinance's Ticker on three daily bars, with the market's time in one of the forms its versions give."""
+    def __init__(self, rmt):
+        ix = pd.date_range("2026-12-28", periods=3, tz="America/New_York")
+        self.df = pd.DataFrame(dict(Open=100.0, High=103.0, Low=99.0, Close=[100.0, 101.0, 102.0], Volume=1.0), index=ix)
+        self.history_metadata = dict(exchangeTimezoneName="America/New_York", regularMarketPrice=105.0, regularMarketTime=rmt,
+                                     currentTradingPeriod=dict(regular=dict(start=1798727400, end=1798750800)))
+
+    def history(self, interval="1d", **k):
+        return self.df if interval == "1d" else self.df.iloc[:0]
+
+
+@pytest.mark.parametrize("form", [lambda t: t, lambda t: int(t.timestamp()), lambda t: float(t.timestamp()), lambda t: t.tz_convert("UTC").tz_localize(None), lambda t: None, lambda t: "soon"])
+def test_a_futures_new_session_is_quoted_before_its_daily_bar(monkeypatch, form):
+    """1.38.1: with no hourly bars either, the watchlist showed the last session's price. 1.38.2: the market's time came as bare
+    seconds from another yfinance, and one symbol took the whole watchlist down."""
+    import yfinance as yf
+    t = pd.Timestamp("2026-12-31 05:00", tz="America/New_York")
+    known = isinstance(D._when(form(t), None), pd.Timestamp)
+    monkeypatch.setattr(yf, "Ticker", lambda s: _Yahoo(form(t)))
+    assert D.quote("GC=F")[:2] == ((105.0, 3.0) if known else (102.0, 1.0)) and D.quote("AAPL")[:2] == (102.0, 1.0)
+    got = D.daily("GC=F", "1mo")[1]
+    assert got["regularMarketTime"] == (t if known else None) and got["currentTradingPeriod"]["regular"]["start"].tzinfo is not None
+
+
+def test_one_symbol_that_cannot_be_read_does_not_take_the_others(monkeypatch):
+    monkeypatch.setattr(D, "daily", lambda s, *a, **k: (None, None) if s == "GC=F" else (_Yahoo(None).df.rename(columns=str.lower), {}))
+    assert D.quote("GC=F") is None and D.quote("SI=F")[0] == 102.0

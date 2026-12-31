@@ -12,6 +12,14 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.38.2] — 2026-12-31
+### Fixed
+- **The watchlist went down with "Cannot convert tz-naive Timestamp",** a fault of 1.38.1. Yahoo's market time comes as a timestamp or as bare seconds, by the version of
+  yfinance; it is now read into one form where it comes in. The repairs of an index's missing last session, which skipped themselves on the second form, now run on both.
+- **One symbol that cannot be read** is left without a quote; it no longer takes the others with it.
+
+---
+
 ## [Terminal 1.38.1] — 2026-12-31
 ### Fixed
 - **One request to Kite that timed out took the header down,** though the bars it needed were already here. A top-up that fails now leaves the bars that are here on the

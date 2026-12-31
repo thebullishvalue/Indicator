@@ -7,6 +7,7 @@ back to an even spread over the bar's range, exactly as the script does where in
 """
 from __future__ import annotations
 
+import numbers
 import functools
 import math
 import re
@@ -743,12 +744,26 @@ def daily_from(ticker: str, kept: pd.DataFrame | None, now: pd.Timestamp | None 
     return without_misprints(bars, meta), meta, keep, "tail"
 
 
+def _when(x, tz: str | None):
+    """A time of Yahoo's as one kind of thing: yfinance gives a Timestamp in the exchange's zone or, by version, Yahoo's bare epoch seconds."""
+    try:
+        if x is None or isinstance(x, bool):
+            return None
+        t = pd.Timestamp(float(x), unit="s", tz="UTC") if isinstance(x, numbers.Real) else pd.Timestamp(x)
+        if t is pd.NaT:
+            return None
+        t = t.tz_localize("UTC") if t.tzinfo is None else t
+        return t.tz_convert(tz) if tz else t
+    except (TypeError, ValueError, KeyError, OverflowError):
+        return None
+
+
 def _meta(t) -> dict:
-    """Yahoo's metadata for the last request. yfinance's lazy mapping raises on fields some symbols lack (a fund has no
-    tradingPeriods), so it is read field by field."""
+    """Yahoo's metadata for the last request, its times read into one form. yfinance's lazy mapping raises on fields some symbols lack
+    (a fund has no tradingPeriods), so it is read field by field."""
     m = getattr(t, "history_metadata", None) or {}
     try:
-        return dict(m)
+        out = dict(m)
     except Exception:
         out = {}
         for k in list(getattr(m, "keys", lambda: [])()):
@@ -756,7 +771,14 @@ def _meta(t) -> dict:
                 out[k] = m[k]
             except Exception:
                 pass
-        return out
+    tz = out.get("exchangeTimezoneName")
+    if "regularMarketTime" in out:
+        out["regularMarketTime"] = _when(out["regularMarketTime"], tz)
+    period = out.get("currentTradingPeriod")
+    if isinstance(period, dict):
+        out["currentTradingPeriod"] = {k: {**v, **{e: _when(v[e], tz) for e in ("start", "end") if e in v}} if isinstance(v, dict) else v
+                                       for k, v in period.items()}
+    return out
 
 
 def _rollup(h: pd.DataFrame, interval: str) -> pd.DataFrame:
@@ -777,20 +799,22 @@ def _rollup(h: pd.DataFrame, interval: str) -> pd.DataFrame:
 
 
 def quote(ticker: str) -> tuple[float, float, float] | None:
-    """(last, change, change %) off the same repaired daily bars the chart draws, so the watchlist and chart agree."""
+    """(last, change, change %) off the same repaired daily bars the chart draws, so the watchlist and chart agree. None for a symbol
+    that cannot be read, whatever went wrong: the others are asked for beside it."""
     try:
         d, m = daily(ticker, "1mo", behind=not ticker.endswith("=F"))
-    except Exception:
+        c = d.close
+        rmt, rmp = m.get("regularMarketTime"), m.get("regularMarketPrice")
+        if ticker.endswith("=F") and len(c) and rmt is not None and isinstance(rmp, (int, float)) and rmp > 0:
+            day = (rmt.tz_convert(c.index.tz) if c.index.tz is not None else rmt).date()
+            if day > c.index[-1].date():      # a future's new session, before Yahoo gives it a daily bar: the market's own price against the last close
+                return float(rmp), float(rmp - c.iloc[-1]), float(rmp / c.iloc[-1] - 1) * 100
+        if len(c) < 2:
+            return None
+        return float(c.iloc[-1]), float(c.iloc[-1] - c.iloc[-2]), float(c.iloc[-1] / c.iloc[-2] - 1) * 100
+    except Exception as e:  # noqa: BLE001
+        _missed(f"quote of {ticker}", e, "no quote")
         return None
-    c = d.close
-    rmt, rmp = m.get("regularMarketTime"), m.get("regularMarketPrice")
-    if ticker.endswith("=F") and len(c) and rmt is not None and isinstance(rmp, (int, float)) and rmp > 0:
-        t = pd.Timestamp(rmt).tz_convert(c.index.tz) if c.index.tz is not None else pd.Timestamp(rmt)
-        if t.date() > c.index[-1].date():        # a future's new session, before Yahoo gives it a daily bar: the market's own price against the last close
-            return float(rmp), float(rmp - c.iloc[-1]), float(rmp / c.iloc[-1] - 1) * 100
-    if len(d) < 2:
-        return None
-    return float(c.iloc[-1]), float(c.iloc[-1] - c.iloc[-2]), float(c.iloc[-1] / c.iloc[-2] - 1) * 100
 
 
 MARKET_TIME: dict = {}            # ticker -> when Yahoo last priced it (epoch seconds), from its latest batch quote
