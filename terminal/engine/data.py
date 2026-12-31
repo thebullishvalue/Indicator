@@ -619,7 +619,7 @@ def _official(df: pd.DataFrame, rmt, rmp) -> pd.DataFrame:
     return df
 
 
-def daily(ticker: str, period: str = "max") -> tuple[pd.DataFrame, dict]:
+def daily(ticker: str, period: str = "max", behind: bool = True) -> tuple[pd.DataFrame, dict]:
     """Daily bars, with three of Yahoo's gaps repaired from its hourly bars. meta gains builtFrom / patched / filled when they apply.
 
     1. Some NSE indices (Midcap 100, Smallcap 100, Microcap 250) carry a single daily bar but about three years of
@@ -662,6 +662,8 @@ def daily(ticker: str, period: str = "max") -> tuple[pd.DataFrame, dict]:
     last_day = df.index[-1].normalize()
     if mkt_day <= last_day:
         return _official(df, rmt, rmp), meta
+    if not behind:                                # a quote takes the market's own price for the day the bars do not have yet
+        return df, meta
     hourly = hourly_bars("5d")
     if not len(hourly):
         return df, meta
@@ -777,12 +779,17 @@ def _rollup(h: pd.DataFrame, interval: str) -> pd.DataFrame:
 def quote(ticker: str) -> tuple[float, float, float] | None:
     """(last, change, change %) off the same repaired daily bars the chart draws, so the watchlist and chart agree."""
     try:
-        d, _ = daily(ticker, "1mo")
+        d, m = daily(ticker, "1mo", behind=not ticker.endswith("=F"))
     except Exception:
         return None
+    c = d.close
+    rmt, rmp = m.get("regularMarketTime"), m.get("regularMarketPrice")
+    if ticker.endswith("=F") and len(c) and rmt is not None and isinstance(rmp, (int, float)) and rmp > 0:
+        t = pd.Timestamp(rmt).tz_convert(c.index.tz) if c.index.tz is not None else pd.Timestamp(rmt)
+        if t.date() > c.index[-1].date():        # a future's new session, before Yahoo gives it a daily bar: the market's own price against the last close
+            return float(rmp), float(rmp - c.iloc[-1]), float(rmp / c.iloc[-1] - 1) * 100
     if len(d) < 2:
         return None
-    c = d.close
     return float(c.iloc[-1]), float(c.iloc[-1] - c.iloc[-2]), float(c.iloc[-1] / c.iloc[-2] - 1) * 100
 
 

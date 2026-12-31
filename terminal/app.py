@@ -261,10 +261,20 @@ def _years() -> dict:
     return {}
 
 
+def or_none(fn, *a):
+    """fn(*a), a request the page can do without: None where it failed, asked again when the part is next drawn."""
+    try:
+        return fn(*a)
+    except Exception as exc:  # noqa: BLE001 - a line beside the chart, not the chart
+        usage.event("source", "failed", f"daily bars {a[0]}", once=True, why=f"{type(exc).__name__}: {exc}", instead="shown as —")
+        return None
+
+
 def year_or_later(ticker: str) -> pd.DataFrame | None:
-    """load_year, where a chart must not wait for it: a year of thirty symbols is ten more seconds of requests. None until it is in."""
+    """load_year, where a chart must not wait for it: a year of thirty symbols is ten more seconds of requests. None until it is in,
+    and where it could not be had."""
     if not (F.is_(ticker) and len(F.legs(ticker)) > 6):
-        return load_year(ticker)
+        return or_none(load_year, ticker)
     kept = _years()
     have = kept.setdefault(ticker, [0.0, None])
     if time.monotonic() - have[0] > 300:
@@ -2029,7 +2039,7 @@ if shown_bad:
     notices.append(("info", f"Yahoo has a wrong price for {name} on {', '.join(f'{pd.Timestamp(d):%d %b %Y}' for d in shown_bad[:3])}"
                             + (f" and {len(shown_bad) - 3} more" if len(shown_bad) > 3 else "")
                             + ": far from the sessions on each side. Left out of the chart and of every reading."))
-step = D.price_step(load_bars(ticker, "D")[0]) if not intraday and ticker.endswith((".NS", ".BO")) else None
+step = D.price_step(got[0]) if not intraday and ticker.endswith((".NS", ".BO")) and (got := or_none(load_bars, ticker, "D")) else None
 if step:
     notices.append(("warn", f"{name} moved {'−' if step[1] < 0 else '+'}{abs(step[1]):.0%} in one session on {step[0]:%d %b %Y}, and Yahoo has not adjusted "
                             "for it: usually a demerger or a change of ratio, not a loss. The returns, risk, ranges and stops here count it as a move."))
@@ -2052,7 +2062,7 @@ if FORMULA:
         notices.append(("info", PN.NO_PERCENT.format(name)))
 sig_last = e["series"]["sig"][-1]
 if sig_last != sig_last and not e["zero"]:
-    n_day = len(load_bars(ticker, "D")[0]) if ss.tf in ("W", "M") else 0
+    n_day = len(got[0]) if ss.tf in ("W", "M") and (got := or_none(load_bars, ticker, "D")) else 0
     notices.append(("warn", f"Too few bars for Anumaan: its risk forecast needs {P.WARM + 1} and this {say.IV[ss.tf]} chart has {len(df)}, so there is "
                             "no cone, stop or exposure yet." + (f" The daily chart has enough: {n_day:,}." if n_day > P.WARM else "")))
 # A feed that has fallen behind: while the market is open, the last bar should be recent.

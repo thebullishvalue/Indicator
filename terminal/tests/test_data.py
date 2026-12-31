@@ -141,3 +141,13 @@ def test_an_exchange_prefix_opens_that_exchanges_listing(typed_, ticker):
 
 def test_an_unknown_exchange_is_named():
     assert "FOO" in D.hint("FOO:ABC") and "XAUUSD" not in D.hint("OANDA:XAUUSD") and "Spot gold" in D.hint("OANDA:XAUUSD")
+
+
+def test_a_futures_new_session_is_quoted_before_its_daily_bar(monkeypatch):
+    """1.38.1: with no hourly bars either, the watchlist showed the last session's price."""
+    ix = pd.date_range("2026-12-28", periods=3, tz="America/New_York")
+    d = pd.DataFrame(dict(open=1.0, high=1.0, low=1.0, close=[100.0, 101.0, 102.0], volume=1.0), index=ix)
+    for at, want in (("2026-12-31 05:00", (105.0, 3.0)), ("2026-12-30 16:00", (102.0, 1.0))):
+        m = dict(regularMarketTime=pd.Timestamp(at, tz="America/New_York").tz_convert("UTC"), regularMarketPrice=105.0)
+        monkeypatch.setattr(D, "daily", lambda *a, m=m, **k: (d, m))
+        assert D.quote("GC=F")[:2] == want

@@ -12,6 +12,16 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.38.1] — 2026-12-31
+### Fixed
+- **One request to Kite that timed out took the header down,** though the bars it needed were already here. A top-up that fails now leaves the bars that are here on the
+  screen and is asked for again; a connection that does not open is tried once more; and the day range and 52-week range show — until they can be had. The log says which.
+- **A timed-out request for a continuous contract is no longer read as "no joined history"** and answered with one contract's own.
+- **Yahoo's futures in the watchlist** take the market's own price when a new session has no daily bar yet. They showed the last session's when Yahoo had no hourly bars
+  either, as on 31 Dec 2026, with a "possibly delisted" line in the log for each.
+
+---
+
 ## [Terminal 1.38.0 · Script 2.11] — 2026-12-31
 ### Added
 - **The stronger state goes faint while risk is stressed,** in `anumaan.pine` and in the terminal. It is the one warning that held:

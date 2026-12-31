@@ -52,6 +52,10 @@ class KiteError(RuntimeError):
     """What the CLI said went wrong."""
 
 
+class KiteUnreachable(KiteError):
+    """The request never got an answer: the network, not the sign-in and not the instrument."""
+
+
 # ── the program and its sign-in ────────────────────────────────────────────
 def program() -> str | None:
     """Where `kite` is on this computer, or None. ANUMAAN_KITE names another place for it, or `off` to leave it alone."""
@@ -109,8 +113,12 @@ def _signed_out(kind: str, text: str) -> bool:
     return kind in ("MissingSession", "TokenException") or "auth login" in text or "session expired" in text.lower()
 
 
-def run(*args: str, timeout: float = 30, pace: _Pace | None = None, ahead: bool = False):
-    """What `kite --json <args>` answers, as Python data. KiteError with the CLI's own words when it fails."""
+_NO_ANSWER = re.compile(r"error sending request|client error \(connect\)|connection (refused|reset|closed)|timed out|dns error|network is unreachable", re.I)
+
+
+def run(*args: str, timeout: float = 30, pace: _Pace | None = None, ahead: bool = False, again: bool = True):
+    """What `kite --json <args>` answers, as Python data. KiteError with the CLI's own words when it fails. A connection that did not
+    open is tried once more (every request made here only reads), unless again is False: the caller has something to show meanwhile."""
     exe = program()
     if not exe:
         raise KiteError("Kite CLI is not on this computer")
@@ -120,7 +128,7 @@ def run(*args: str, timeout: float = 30, pace: _Pace | None = None, ahead: bool 
         try:
             r = subprocess.run([exe, "--json", *args], capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL, **_QUIET)
         except subprocess.TimeoutExpired:
-            raise KiteError(f"no answer in {timeout:.0f} seconds") from None
+            raise KiteUnreachable(f"no answer in {timeout:.0f} seconds") from None
         except OSError as e:
             raise KiteError(f"could not run {exe}: {e}") from None
         try:
@@ -136,6 +144,12 @@ def run(*args: str, timeout: float = 30, pace: _Pace | None = None, ahead: bool 
             continue
         if _signed_out(kind, text):
             LINK.lost("signed out", text)
+        elif _NO_ANSWER.search(text):
+            if again and left:
+                again = False
+                time.sleep(0.5)
+                continue
+            raise KiteUnreachable(text)
         raise KiteError(text or f"kite ended with code {r.returncode}")
 
 
@@ -463,9 +477,9 @@ def _frame(candles: list) -> pd.DataFrame:
     return _clean(df)
 
 
-def _ask(token: int, interval: str, a: pd.Timestamp, b: pd.Timestamp, cont: bool, ahead: bool = False) -> pd.DataFrame:
+def _ask(token: int, interval: str, a: pd.Timestamp, b: pd.Timestamp, cont: bool, ahead: bool = False, again: bool = True) -> pd.DataFrame:
     got = run("historical", "candles", "--instrument-token", str(token), "--interval", interval, "--from", a.strftime("%Y-%m-%d %H:%M:%S"),
-              "--to", b.strftime("%Y-%m-%d %H:%M:%S"), *(["--continuous"] if cont else []), timeout=40, pace=_CANDLE_PACE, ahead=ahead)
+              "--to", b.strftime("%Y-%m-%d %H:%M:%S"), *(["--continuous"] if cont else []), timeout=40, pace=_CANDLE_PACE, ahead=ahead, again=again)
     return _frame(got.get("candles") or [])
 
 
@@ -530,7 +544,14 @@ def _candles(x: dict, tfk: str, fresh: float, want: int, ahead: bool, key: tuple
         if clock - kept[1] < fresh:
             return old
         back = max(4 * sec, 86400 * 5 if interval == "day" else 0)
-        tail = _ask(x["token"], interval, max(old.index[-1] - pd.Timedelta(seconds=back), now - pd.Timedelta(days=span - 1)), now, cont, ahead)
+        try:
+            tail = _ask(x["token"], interval, max(old.index[-1] - pd.Timedelta(seconds=back), now - pd.Timedelta(days=span - 1)), now, cont, ahead, again=False)
+        except KiteError as e:
+            if fresh < 5:                                    # a live reading asks for the newest bar or nothing, and asks again by itself
+                raise
+            kept[1] = clock
+            console.event("source", "failed", f"Kite's newest {tfk} bars of {x['sym']}", once=f"kite|tail|{x['sym']}|{tfk}", why=str(e), instead="the bars already here")
+            return old
         if not len(tail):
             kept[1] = clock
             return old
@@ -543,8 +564,8 @@ def _candles(x: dict, tfk: str, fresh: float, want: int, ahead: bool, key: tuple
             return df
     try:
         df = _spans(x["token"], interval, now, want, span, cont, ahead)
-    except KiteError:
-        if not cont:
+    except KiteError as e:
+        if not cont or isinstance(e, KiteUnreachable):
             raise
         return candles({**x, "cont": False}, tfk, fresh, want, ahead)      # no joined history for this one: its own contract's
     if not len(df):

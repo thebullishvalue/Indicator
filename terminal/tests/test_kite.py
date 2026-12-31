@@ -144,6 +144,32 @@ def test_when_kite_is_lost_its_own_symbols_stand_and_the_rest_are_yahoos(kite):
     assert D.availability("MCX:GOLD1!")["D"] == "" and D.availability("MCX:GOLD1!")["5m"]
 
 
+def test_a_request_that_times_out_leaves_the_bars_that_are_here(kite, monkeypatch):
+    """1.38.1: one connection that did not open took the header down with bars in hand."""
+    x = KT.instrument("MCX:GOLD1!")
+    had, real, asked = KT.candles(x, "D"), KT.subprocess.run, []
+
+    def down(args, **k):
+        asked.append(args)
+        return KT.subprocess.CompletedProcess(args, 1, json.dumps(dict(ok=False, error=dict(type="Http", message="request failed: error sending request: client error (Connect): operation timed out"))).encode(), b"")
+    monkeypatch.setattr(KT.subprocess, "run", down)
+    key = next(iter(KT._KEPT))
+    KT._KEPT[key][1] -= 60                                    # a minute old: the newest bars are asked for
+    assert KT.candles(x, "D").equals(had) and len(asked) == 1 and KT.LINK.state == "on"
+    assert KT.candles(x, "D").equals(had) and len(asked) == 1        # and not asked again at once
+    assert len(D.from_kite("MCX:GOLD1!", "D", days=D.YEAR)[0]) >= len(had)
+    KT._KEPT[key][1] -= 60
+    with pytest.raises(KT.KiteUnreachable):                   # a live reading is told, and asks again itself
+        KT.candles(x, "D", fresh=1.0)
+    KT._KEPT.clear()
+    asked.clear()
+    with pytest.raises(KT.KiteUnreachable):                   # nothing here: said, after a second try, and no single contract instead
+        KT.candles({**x, "cont": True}, "D", days=300)
+    assert len(asked) == 2 and not KT._KEPT
+    monkeypatch.setattr(KT.subprocess, "run", lambda args, **k: down(args, **k) if len(asked) < 3 else real(args, **k))
+    assert len(KT.candles(x, "D", days=300)) > 100            # one failure, then an answer
+
+
 def test_a_stream_that_keeps_ending_is_not_hurried(kite, monkeypatch):
     """1.29.1: one that ended at once was started again every two seconds."""
     started = []
