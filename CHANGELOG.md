@@ -16,6 +16,9 @@ a chart or a number looks.
 ### Added
 - **The stronger state goes faint while risk is stressed,** in `anumaan.pine` and in the terminal. It is the one warning that held:
   on NSE ranks 501-1000 a stronger state was followed by +0.3% in 21 sessions with risk stressed and by +1.2% to +1.8% without. On the 500 most liquid the difference was small.
+### Fixed
+- **Each tape's word stands at its own tape's height,** in the script and in the terminal. They were blocks of two or three lines centred between two tapes, so the
+  stronger / weaker line pushed the others off theirs, and a taller or shorter pane did too.
 ### Studied
 - **The rail, from scratch** (`research/rail`): eight readings, the pane's five with SMA 50, SMA 200 and VWAP, with jobs from the literature. Seven scores and an
   earlier start; none beat the trend tape alone on shares not used to choose. The rule stays. It starts late, and says so in its tooltip; its age is no warning.

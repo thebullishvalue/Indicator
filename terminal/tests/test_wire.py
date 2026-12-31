@@ -172,6 +172,11 @@ def test_the_stronger_weaker_signal_is_the_scripts_and_starts_off():
     on, plain = drawn(1400.0, 2, call=True)[0], drawn(1400.0, 2)[0]
     at = lambda w: [x is not None for x in w["tS"]["v"]]      # noqa: E731  the rail stands for as long as the state does
     assert at(on) == [bool(x) for x in P.run(bars(px=1400.0, dec=2), P.Inputs())["series"]["dirS"]] and any(at(on)) and not any(plain["tS"]["v"])
+    ys = lambda w: [g["y"] for g in w["tapeTags"]]            # noqa: E731  each word stands at its own tape's height
+    rail = [C.RAIL_Y] if P.run(bars(px=1400.0, dec=2), P.Inputs())["series"]["dirS"][-1] else []
+    assert ys(on) == [C.OUT_Y, C.TAPE_Y, *rail, -C.TAPE_Y, -C.OUT_Y] and ys(plain) == [C.OUT_Y, C.TAPE_Y, -C.TAPE_Y, -C.OUT_Y]
+    for y in ("OUT_Y", "TAPE_Y", "RAIL_Y", "-TAPE_Y", "-OUT_Y"):
+        assert re.search(r"f_tapeTag\(\s*" + re.escape(y) + r"\s*,", pine), y
     assert on["markers"] == plain["markers"]                  # and nothing of it is on the candles
     wary = s["dirWary"]                                       # v2.11: the green goes faint, and only it, while risk is stressed
     assert (wary == ((d == 1) & (s["regRaw"] == 2))).all() and "bool dirWary = dirS == 1 and regRaw == 2" in pine

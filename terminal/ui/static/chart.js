@@ -327,14 +327,23 @@
         const self = this;
         return [{ zOrder: () => 'top', renderer: () => ({ draw: (t) => t.useMediaCoordinateSpace(({ context: ctx, mediaSize: size }) => {
           if (cut !== null) return;                 // the tapes' words are the last bar's
-          p.tapeTags.forEach(g => {
-            const x = self.c.timeScale().logicalToCoordinate(g.x + p.bars.length - p.read), at = self.s.priceToCoordinate(g.y);
-            if (x === null || at === null) return;
-            const y = Math.max(at, 41);              // on a phone's short pane the first word ran into the pane's own title
-            ctx.save(); ctx.font = `12px ${K.monoFont}`; ctx.fillStyle = g.color; ctx.textBaseline = 'middle';
-            // both sides at once is wider than half a phone, all the room the words get: "1 above 1 bel" lost its end
-            const ls = g.text.split('\n').map(s => x + 4 + ctx.measureText(s).width <= size.width ? s : s.replace(' above', '\u2191').replace(' below', '\u2193'));
-            ls.forEach((s, k) => ctx.fillText(s, x + 4, y + (k - (ls.length - 1) / 2) * 14)); ctx.restore();
+          // Each word at its own tape's height. Where a short pane sets the tapes closer than the words are tall, the words
+          // get smaller, to 10px, and the thin tapes' words then step off the full tape's, which keeps its place.
+          [p.tapeTags.filter(g => g.y > 0), p.tapeTags.filter(g => g.y < 0)].forEach(side => {
+            const at = side.map(g => ({ g, x: self.c.timeScale().logicalToCoordinate(g.x + p.bars.length - p.read), y: self.s.priceToCoordinate(g.y) }));
+            if (!at.length || at.some(o => o.x === null || o.y === null)) return;
+            const gap = Math.min(...at.slice(1).map((o, k) => o.y - at[k].y)), px = Math.max(10, Math.min(12, Math.floor(gap)));
+            const full = at.findIndex(o => Math.abs(o.g.y) === p.tapeY);
+            for (let k = full - 1; k >= 0; k--) at[k].y = Math.min(at[k].y, at[k + 1].y - px);
+            for (let k = full + 1; k < at.length; k++) at[k].y = Math.max(at[k].y, at[k - 1].y + px);
+            ctx.save(); ctx.font = `${px}px ${K.monoFont}`; ctx.textBaseline = 'alphabetic';
+            const cap = ctx.measureText('H').actualBoundingBoxAscent / 2;      // centred on the capitals, not on the font's box
+            at.forEach(({ g, x, y }) => {
+              // both sides at once is wider than half a phone, all the room the words get: "1 above 1 bel" lost its end
+              const s = x + 4 + ctx.measureText(g.text).width <= size.width ? g.text : g.text.replace(' above', '\u2191').replace(' below', '\u2193');
+              ctx.fillStyle = g.color; ctx.fillText(s, x + 4, y + cap);
+            });
+            ctx.restore();
           });
         }) }) }];
       }

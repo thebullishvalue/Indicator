@@ -1501,8 +1501,14 @@ if barstate.islast
         array.push(lbs, f_stopTag(topY, "short stop " + f_px(stopS), C_CONE, true))
         array.push(lbs, f_stopTag(botY, "long stop " + f_px(stopL), C_CONE, false))
     if tapesOn
-        array.push(lbs, f_tapeTag( (TAPE_Y + OUT_Y) / 2.0, "LADDER " + ladShort + "\nTREND " + trWord + (inpCall and dirS != 0 ? "\n" + (dirS == 1 ? "STRONGER" : "WEAKER") + " " + str.tostring(dirN) : ""), tInk))
-        array.push(lbs, f_tapeTag(-(TAPE_Y + OUT_Y) / 2.0, "RISK " + regTxt + "\nMOMENTUM " + rmWord, regRaw == 2 or rmS == 2 ? C_GOLD : C_NEUT))
+        // one label a tape, at the tape's own height, so each word stands beside what it names at any pane height
+        color rInk = regRaw == 2 or rmS == 2 ? C_GOLD : C_NEUT
+        array.push(lbs, f_tapeTag( OUT_Y,  "LADDER " + ladShort, tInk))
+        array.push(lbs, f_tapeTag( TAPE_Y, "TREND " + trWord, tInk))
+        if inpCall and dirS != 0
+            array.push(lbs, f_tapeTag(RAIL_Y, (dirS == 1 ? "STRONGER " : "WEAKER ") + str.tostring(dirN), tInk))
+        array.push(lbs, f_tapeTag(-TAPE_Y, "RISK " + regTxt, rInk))
+        array.push(lbs, f_tapeTag(-OUT_Y,  "MOMENTUM " + rmWord, rInk))
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  9 · THE TABLE

@@ -159,10 +159,12 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
     if vSur and inp.tapes and n:
         ink = tokens                  # words in the page's inks: the script's own greys are for marks, and read at 4.7:1
         tInk = ink["textUp"] if trRaw[t] == 2 and not math.isnan(T[t]) else ink["textDown"] if trRaw[t] == 0 and not math.isnan(T[t]) else ink["axis"]
-        sig_ = f"\n{'STRONGER' if s['dirS'][t] == 1 else 'WEAKER'} {s['dirN'][t]}" if inp.call and s['dirS'][t] else ""
-        tape_tags = [dict(x=t + 1, y=(TAPE_Y + OUT_Y) / 2.0, text=f"LADDER {W['ladShort']}\nTREND {W['trWord']}{sig_}", color=tInk),
-                     dict(x=t + 1, y=-(TAPE_Y + OUT_Y) / 2.0, text=f"RISK {W['regTxt']}\nMOMENTUM {W['rmWord']}",
-                          color=("#F0C766" if dark else "#664A00") if (s["regRaw"][t] == 2 or s["rmS"][t] == 2) else ink["axis"])]
+        rInk = ("#F0C766" if dark else "#664A00") if (s["regRaw"][t] == 2 or s["rmS"][t] == 2) else ink["axis"]
+        # one label a tape, at the tape's own height, as in the script
+        tape_tags = [dict(x=t + 1, y=y, text=text, color=c) for y, text, c in (
+            (OUT_Y, f"LADDER {W['ladShort']}", tInk), (TAPE_Y, f"TREND {W['trWord']}", tInk),
+            (RAIL_Y, f"{'STRONGER' if s['dirS'][t] == 1 else 'WEAKER'} {s['dirN'][t]}" if inp.call and s["dirS"][t] else "", tInk),
+            (-TAPE_Y, f"RISK {W['regTxt']}", rInk), (-OUT_Y, f"MOMENTUM {W['rmWord']}", rInk)) if text]
 
     status_col = (cols[1][-1] or warm) if n else None
     colours: dict[str, int] = {}
@@ -191,7 +193,7 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
         landColor=rgba(pal["CONE"], 80), midColor=rgba(pal["CONE"], 50), stopLhColor=rgba(pal["DN"], 50), stopShColor=rgba(pal["UP"], 50),
         sma50Color=pal["SMA50"], sma200Color=pal["SMA200"], vwapColor=rgba(pal["VWAP"], 0), trailVA=rgba(pal["VA"], 75), trailPOC=rgba(pal["POC"], 65),
         bandColor=rgba(pal["CONE"], 40), zeroColor=rgba(pal["NEUT"], 55), proofFColor=rgba(pal["TEXT"], 0), proofHColor=rgba(pal["NEUT"], 20),
-        profile=vp["draw"] if inp.vp else dict(boxes=[], lines=[], tags=[]), cone=cone, coneSeries=cone_series, tapeTags=tape_tags, status=status,
+        profile=vp["draw"] if inp.vp else dict(boxes=[], lines=[], tags=[]), cone=cone, coneSeries=cone_series, tapeTags=tape_tags, tapeY=TAPE_Y, status=status,
         table=table_rows or [], tablePos=inp.table_pos, tableOn=inp.table, uRaw=[None if (y := _num(x)) is None else round(y, 2) for x in u],           # as the legend shows it: rounded twice, it read a hundredth off the tabs
         colours=list(colours), **packed,
     )
