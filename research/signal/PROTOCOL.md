@@ -62,3 +62,8 @@ bottom. Otherwise nothing. The cut-offs are numbers fixed here on 2007-16, not r
 If nothing passes, nothing is drawn. **What it may say** depends on DOWN's own return: if a DOWN share still rose on average, the mark means "weaker than
 the rest", and the script must say so. W, the horizons, five-year halves and the script's weekly chart are reported and
 decide only the wording: where the sign fails in W, the script says that the record is NSE shares'.
+
+## Amendment, before Part 3 was computed
+The first run of Part 2 (`out/choice_first.csv`) fitted the weights without taking out what a whole date had in common. Readings move together on market-wide
+days, so words that crowd into crashes were misjudged and the blends were handicapped (S1 +2.66%, S2 +2.61%, S3 +1.34%, S4 +1.11%, S5 +0.97%, trees
++1.12%; S1 chosen). Weights are now fitted within dates. Everything else stands. No signal had been read on the judging samples; the map of A 2017-26 had.
