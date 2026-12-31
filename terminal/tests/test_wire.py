@@ -170,5 +170,6 @@ def test_the_up_down_signal_is_the_scripts_and_starts_off():
     off = P.run(bars(900, 1400.0), P.Inputs())
     assert not off["alerts"]["Trend · signal up"].any() and not off["alerts"]["Trend · signal down"].any()
     on, plain = drawn(1400.0, 2, call=True)[0], drawn(1400.0, 2)[0]
-    words = lambda w: {m.get("text") for m in w["markers"]}      # noqa: E731
-    assert words(on) & {"UP", "DOWN"} and not words(plain) & {"UP", "DOWN"}
+    at = lambda w: [x is not None for x in w["tS"]["v"]]      # noqa: E731  the rail stands for as long as the state does
+    assert at(on) == [bool(x) for x in P.run(bars(px=1400.0, dec=2), P.Inputs())["series"]["dirS"]] and any(at(on)) and not any(plain["tS"]["v"])
+    assert on["markers"] == plain["markers"]                  # and nothing of it is on the candles

@@ -41,7 +41,7 @@
     };
   })();
   // unpack the compact payload: per-bar series are {v, c} aligned with its times, colours indices into its colours
-  const PER_BAR = ['cols', 'bandU', 'bandD', 'tT', 'tL', 'tR', 'tM', 'proofF', 'proofH', 'landU', 'landD', 'stopLh', 'stopSh', 'midl', 'vwap', 'sma50', 'sma200', 'vols'];
+  const PER_BAR = ['cols', 'bandU', 'bandD', 'tT', 'tL', 'tR', 'tM', 'tS', 'proofF', 'proofH', 'landU', 'landD', 'stopLh', 'stopSh', 'midl', 'vwap', 'sma50', 'sma200', 'vols'];
   function unpack(q) {
     const U = (o) => q.times.map((t, i) => (o.v[i] === null || o.v[i] === undefined) ? { time: t } :
       (o.c ? { time: t, value: o.v[i], color: q.colours[o.c[i]] } : { time: t, value: o.v[i] }));
@@ -310,7 +310,7 @@
   let pane1Series;
   if (p.pane === 'Surprise') {
     if (p.tapes) {
-      [['tT', 'tT'], ['tL', 'tL'], ['tR', 'tR'], ['tM', 'tM']].forEach(([k]) => {
+      [['tT', 'tT'], ['tL', 'tL'], ['tR', 'tR'], ['tM', 'tM'], ['tS', 'tS']].forEach(([k]) => {
         const sr = chart.addSeries(LW.HistogramSeries, Object.assign({ base: p.tapeBase[k] }, quiet, { priceFormat: paneFmt }), P1);
         feed(sr, () => p[k]);
       });

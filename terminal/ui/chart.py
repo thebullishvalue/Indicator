@@ -23,6 +23,7 @@ from engine.table import words
 
 STATIC = Path(__file__).parent / "static"
 CLIP, TAPE_Y, TAPE_H, OUT_Y, OUT_H = 3.5, 4.3, 0.40, 5.15, 0.22
+RAIL_Y, RAIL_H = 3.58, 0.07                    # the signal's rail, a gap below the trend tape: 3.51 - 3.65
 
 
 def _num(x):
@@ -76,7 +77,7 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
     cols = ([max(-CLIP, min(CLIP, x)) if k else None for x, k in zip(u, on)], [column(i) if k else None for i, k in enumerate(on)])
     bandU = ([min(x, CLIP) if vSur and not nan(x) else None for x in s["bU"]], None)
     bandD = ([max(-x, -CLIP) if vSur and not nan(x) else None for x in s["bD"]], None)
-    tT = tL = tR = tM = none
+    tT = tL = tR = tM = tS = none
     if vSur and inp.tapes:
         soft = {k: ramp(0.0, 0.5, (pal[k], A_WARM), (pal[k], A_QUIET)) for k in ("UPD", "DND")}
         firm = {k: ramp(0.5, 1.5, (pal[k], 30), (pal[k], A_SOLID)) for k in ("UPD", "DND")}
@@ -92,6 +93,8 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
             hue = UP if (not nan(x) and x >= 0) else DN
             return warm if not ok else rgba(hue, A_SOLID) if k >= 3 else rgba(hue, 72) if k >= 1 else rung[hue](abs(x))
         tT = ([TAPE_Y + TAPE_H] * n, [trend(x) for x in T])
+        if inp.call:                                    # v2.10: the trend tape's state, for as long as it lasts
+            tS = ([RAIL_Y + RAIL_H if d else None for d in s["dirS"]], [None if not d else pal["UPD" if d > 0 else "DND"] for d in s["dirS"]])
         tL = ([OUT_Y + OUT_H] * n, [ladder(*x) for x in zip(s["ladOk"], s["ladX"], s["ladN"])])
         tR = ([-TAPE_Y + TAPE_H] * n, [warm if not ok else (hot if r == 2 else mid_ if r == 1 else cool)(k) for ok, r, k in zip(s["regOk"], s["regRaw"], s["prk"])])
         tM = ([-OUT_Y + OUT_H] * n, [warm if nan(x) else rise(abs(x)) if k == 2 else fall(abs(x)) if k == 0 else faint for x, k in zip(s["rMom"], s["rmS"])])
@@ -121,12 +124,6 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
             markers.append(dict(time=times[i], position="aboveBar", shape="circle", color=rgba(pal["DN"], 45), size=0.6))
         if inp.marks and s["pullUp"][i]:                # v2.8: a pull-back in a strong trend
             markers.append(dict(time=times[i], position="belowBar", shape="arrowUp", color=rgba(pal["UP"], 45), size=0.6))
-        if inp.call and s["dirUp"][i]:                  # v2.10: the up / down signal
-            markers.append(dict(time=times[i], position="belowBar", shape="square", color=pal["UP"], text="UP", size=0.6))
-        if inp.call and s["dirDn"][i]:
-            markers.append(dict(time=times[i], position="aboveBar", shape="square", color=pal["DN"], text="DOWN", size=0.6))
-        if inp.call and s["dirEnd"][i]:
-            markers.append(dict(time=times[i], position="aboveBar", shape="circle", color=rgba(pal["NEUT"], 45), size=0.6))
 
     # the forward cone, the stops, the scale anchors
     t = n - 1
@@ -162,7 +159,7 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
     if vSur and inp.tapes and n:
         ink = tokens                  # words in the page's inks: the script's own greys are for marks, and read at 4.7:1
         tInk = ink["textUp"] if trRaw[t] == 2 and not math.isnan(T[t]) else ink["textDown"] if trRaw[t] == 0 and not math.isnan(T[t]) else ink["axis"]
-        sig_ = f"\nSIGNAL {'UP' if s['dirS'][t] == 1 else 'DOWN'} {s['dirN'][t]}" if inp.call and s['dirS'][t] else ""
+        sig_ = f"\n{'STRONGER' if s['dirS'][t] == 1 else 'WEAKER'} {s['dirN'][t]}" if inp.call and s['dirS'][t] else ""
         tape_tags = [dict(x=t + 1, y=(TAPE_Y + OUT_Y) / 2.0, text=f"LADDER {W['ladShort']}\nTREND {W['trWord']}{sig_}", color=tInk),
                      dict(x=t + 1, y=-(TAPE_Y + OUT_Y) / 2.0, text=f"RISK {W['regTxt']}\nMOMENTUM {W['rmWord']}",
                           color=("#F0C766" if dark else "#664A00") if (s["regRaw"][t] == 2 or s["rmS"][t] == 2) else ink["axis"])]
@@ -183,14 +180,14 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
                 colours.setdefault(x, len(colours))
         return dict(v=v, c=[None if x is None else colours[x] for x in c])
     status = dict(value=_num(u[t]) if n else None, color=status_col)
-    packed = {k: pack(x) for k, x in dict(cols=cols, bandU=bandU, bandD=bandD, tT=tT, tL=tL, tR=tR, tM=tM, proofF=proofF, proofH=proofH,
+    packed = {k: pack(x) for k, x in dict(cols=cols, bandU=bandU, bandD=bandD, tT=tT, tL=tL, tR=tR, tM=tM, tS=tS, proofF=proofF, proofH=proofH,
                                          landU=landU, landD=landD, stopLh=stopLh, stopSh=stopSh, midl=midl, vwap=vwap, sma50=sma50, sma200=sma200).items()}
     packed["trails"] = {k: pack(x) for k, x in trails.items()}
     packed["vols"] = pack(vols)
     return dict(
         nd=nd, lag=H, times=times, o=o.round(nd).tolist(), h=h.round(nd).tolist(), l=l.round(nd).tolist(), c=c.round(nd).tolist(), future=future, showVolume=show_volume,
         decimals=decimals, mintick=mintick, intraday=tf_sec < 86400, pane=inp.pane, tapes=vSur and inp.tapes,
-        tapeBase=dict(tT=TAPE_Y - TAPE_H, tL=OUT_Y - OUT_H, tR=-TAPE_Y - TAPE_H, tM=-OUT_Y - OUT_H), markers=markers,
+        tapeBase=dict(tT=TAPE_Y - TAPE_H, tL=OUT_Y - OUT_H, tR=-TAPE_Y - TAPE_H, tM=-OUT_Y - OUT_H, tS=RAIL_Y - RAIL_H), markers=markers,
         landColor=rgba(pal["CONE"], 80), midColor=rgba(pal["CONE"], 50), stopLhColor=rgba(pal["DN"], 50), stopShColor=rgba(pal["UP"], 50),
         sma50Color=pal["SMA50"], sma200Color=pal["SMA200"], vwapColor=rgba(pal["VWAP"], 0), trailVA=rgba(pal["VA"], 75), trailPOC=rgba(pal["POC"], 65),
         bandColor=rgba(pal["CONE"], 40), zeroColor=rgba(pal["NEUT"], 55), proofFColor=rgba(pal["TEXT"], 0), proofHColor=rgba(pal["NEUT"], 20),
