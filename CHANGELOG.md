@@ -12,6 +12,15 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.37.0 · Script 2.10] — 2026-12-31
+### Added
+- **An up / down signal, off by default,** in `anumaan.pine` and in the terminal: Settings › Display › Up / down signal. UP or DOWN stands where it
+  starts, a grey dot where it ends, and the trend tape's tag says which is on and for how many bars. Two alerts come with it. No engine number changed.
+- **It is the trend tape as a state,** because that is what the study of all five readings found (`research/signal`): the other four added
+  nothing dependable. It means stronger or weaker than the market, not that price will rise or fall.
+- **It is off because it missed the bar set beforehand.** DOWN held on both later samples; UP held on the NSE's 500 most liquid shares and not on
+  smaller ones. On 109 other markets neither side showed anything.
+
 ## [Terminal 1.36.0 · Script 2.9] — 2026-12-31
 ### Added
 - **SMA 50 and SMA 200 on the price chart,** in `anumaan.pine` and in the terminal, each with a switch in Settings › Display and its value in the

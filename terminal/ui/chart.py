@@ -121,6 +121,12 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
             markers.append(dict(time=times[i], position="aboveBar", shape="circle", color=rgba(pal["DN"], 45), size=0.6))
         if inp.marks and s["pullUp"][i]:                # v2.8: a pull-back in a strong trend
             markers.append(dict(time=times[i], position="belowBar", shape="arrowUp", color=rgba(pal["UP"], 45), size=0.6))
+        if inp.call and s["dirUp"][i]:                  # v2.10: the up / down signal
+            markers.append(dict(time=times[i], position="belowBar", shape="square", color=pal["UP"], text="UP", size=0.6))
+        if inp.call and s["dirDn"][i]:
+            markers.append(dict(time=times[i], position="aboveBar", shape="square", color=pal["DN"], text="DOWN", size=0.6))
+        if inp.call and s["dirEnd"][i]:
+            markers.append(dict(time=times[i], position="aboveBar", shape="circle", color=rgba(pal["NEUT"], 45), size=0.6))
 
     # the forward cone, the stops, the scale anchors
     t = n - 1
@@ -156,7 +162,8 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
     if vSur and inp.tapes and n:
         ink = tokens                  # words in the page's inks: the script's own greys are for marks, and read at 4.7:1
         tInk = ink["textUp"] if trRaw[t] == 2 and not math.isnan(T[t]) else ink["textDown"] if trRaw[t] == 0 and not math.isnan(T[t]) else ink["axis"]
-        tape_tags = [dict(x=t + 1, y=(TAPE_Y + OUT_Y) / 2.0, text=f"LADDER {W['ladShort']}\nTREND {W['trWord']}", color=tInk),
+        sig_ = f"\nSIGNAL {'UP' if s['dirS'][t] == 1 else 'DOWN'} {s['dirN'][t]}" if inp.call and s['dirS'][t] else ""
+        tape_tags = [dict(x=t + 1, y=(TAPE_Y + OUT_Y) / 2.0, text=f"LADDER {W['ladShort']}\nTREND {W['trWord']}{sig_}", color=tInk),
                      dict(x=t + 1, y=-(TAPE_Y + OUT_Y) / 2.0, text=f"RISK {W['regTxt']}\nMOMENTUM {W['rmWord']}",
                           color=("#F0C766" if dark else "#664A00") if (s["regRaw"][t] == 2 or s["rmS"][t] == 2) else ink["axis"])]
 

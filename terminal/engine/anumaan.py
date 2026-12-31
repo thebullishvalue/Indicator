@@ -40,6 +40,7 @@ class Inputs:
     table: bool = False
     table_pos: str = "Bottom left"
     marks: bool = True
+    call: bool = False
     sma50: bool = True
     sma200: bool = True
     theme: str = "Auto"                 # "Auto" | "Light" | "Dark"
@@ -368,6 +369,17 @@ def run(d: pd.DataFrame, inp: Inputs | None = None) -> dict:
     with np.errstate(invalid="ignore"):
         pullUp = (T >= 1.0) & (u < 0.0) & (lag(u, 1) >= 0.0)      # v2.8: a pull-back in a strong trend
 
+    # v2.10 the up / down signal: the trend tape as a state, ended nearer zero than it starts (research/signal)
+    dirS, dirN = np.zeros(n, dtype=int), np.zeros(n, dtype=int)
+    was = cnt = 0
+    for t in range(n):
+        x = T[t]
+        now = 0 if math.isnan(x) else 1 if x >= 1.06 else -1 if x <= -0.55 else 0 if (was == 1 and x < 0.49) or (was == -1 and x > 0.0) else was
+        cnt = cnt + 1 if now == was else 1
+        dirS[t], dirN[t], was = now, cnt, now
+    prev = np.r_[0, dirS[:-1]][:n]
+    dirUp, dirDn, dirEnd = (dirS == 1) & (prev != 1), (dirS == -1) & (prev != -1), (dirS == 0) & (prev != 0)
+
     miss = np.where(settled_s, (mU | mD).astype(float), NAN)
     covRecent = 1.0 - _sma_skip_na(miss, 250)
 
@@ -474,6 +486,8 @@ def run(d: pd.DataFrame, inp: Inputs | None = None) -> dict:
         "Midline · close below": midDn,
         "Exposure · changed": (E != E_prev) & ~np.isnan(E_prev) & ~np.isnan(E),
         "Trend · pull-back in a strong trend": pullUp,
+        "Trend · signal up": dirUp & inp.call,
+        "Trend · signal down": dirDn & inp.call,
         "Ledger · proven state, positive": provenUp,
         "Ledger · proven state, negative": provenDn,
     }
@@ -482,7 +496,7 @@ def run(d: pd.DataFrame, inp: Inputs | None = None) -> dict:
         lc=lc, sig=sig, sH=sH, prk=prk, regOk=regOk, regRaw=regRaw, reg=reg, rMom=rMom, rmS=rmS, T=T, trRaw=trRaw, trs=trs,
         u=u, bU=bU, bD=bD, mU=mU, mD=mD, settled=settled_s, qU=QU[1], qD=QD[1], qS=qS, qR=qR, mS=mS, mR=mR,
         ladOk=ladOk, ladUp=ladUp, ladDn=ladDn, ladX=ladX, ladN=ladN, st=st, lNe=lNe, lMu=lMu, lEdge=lEdge, lPost=lPost, lZ=lZ,
-        proven=proven, provenUp=provenUp, provenDn=provenDn, pullUp=pullUp, covRecent=covRecent, upper=upper, lower=lower, stopL=stopL,
+        proven=proven, provenUp=provenUp, provenDn=provenDn, pullUp=pullUp, dirS=dirS, dirN=dirN, dirUp=dirUp, dirDn=dirDn, dirEnd=dirEnd, covRecent=covRecent, upper=upper, lower=lower, stopL=stopL,
         stopS=stopS, coneOk=coneOk, sigStar=sigStar, dialR=dialR, dialT=dialT, dial=dial, E=E, pF=pF, pH=pH, eqF=eqF, eqH=eqH,
         sma50=_sma_skip_na(c, 50), sma200=_sma_skip_na(c, 200), midL=midL, midSide=midSide, midUp=midUp, midDn=midDn, pM=pM, nF=nF_s, gM=gM_s, yOut=yOut,
     )

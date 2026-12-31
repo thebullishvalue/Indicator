@@ -146,3 +146,29 @@ def test_the_averages_are_the_scripts_and_their_colours_are_theirs_alone():
     assert was["sma200"]["v"][198] is None and was["sma200"]["v"][-1] == pytest.approx(sum(c[-200:]) / 200, abs=0.01)
     off, _ = drawn(1400.0, 2, sma50=False, sma200=False)
     assert not any(off["sma50"]["v"]) and not any(off["sma200"]["v"])
+
+
+def test_the_up_down_signal_is_the_scripts_and_starts_off():
+    import re
+    import numpy as np
+    from ui import inputs as I
+    from ui import panels as UP_
+    pine = I.PINE.read_text(encoding="utf-8")
+    assert "T >= 1.06 ? 1 : T <= -0.55 ? -1 : (dirWas == 1 and T < 0.49) or (dirWas == -1 and T > 0.0) ? 0 : dirWas" in pine
+    assert next(f for f in I.load() if f["field"] == "call")["default"] is False and P.Inputs().call is False
+    e = P.run(bars(900, 1400.0), P.Inputs(call=True))
+    s = e["series"]
+    T, d = s["T"], s["dirS"]
+    assert {-1, 0, 1} <= set(d.tolist()) and not d[np.isnan(T)].any()
+    assert (T[d == 1] >= 0.49).all() and (T[d == -1] <= 0.0).all() and (d[T >= 1.06] == 1).all() and (d[T <= -0.55] == -1).all()
+    assert (T[s["dirUp"]] >= 1.06).all() and (T[s["dirDn"]] <= -0.55).all()
+    run = 0
+    for k in range(len(d)):
+        run = run + 1 if d[k] == (d[k - 1] if k else 0) else 1
+        assert s["dirN"][k] == run
+    assert set(e["alerts"]) == set(re.findall(r'alertcondition\(.*?title = "([^"]+)"', pine)) == set(UP_.ALERT_TEXT)
+    off = P.run(bars(900, 1400.0), P.Inputs())
+    assert not off["alerts"]["Trend · signal up"].any() and not off["alerts"]["Trend · signal down"].any()
+    on, plain = drawn(1400.0, 2, call=True)[0], drawn(1400.0, 2)[0]
+    words = lambda w: {m.get("text") for m in w["markers"]}      # noqa: E731
+    assert words(on) & {"UP", "DOWN"} and not words(plain) & {"UP", "DOWN"}

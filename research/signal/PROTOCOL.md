@@ -67,3 +67,5 @@ decide only the wording: where the sign fails in W, the script says that the rec
 The first run of Part 2 (`out/choice_first.csv`) fitted the weights without taking out what a whole date had in common. Readings move together on market-wide
 days, so words that crowd into crashes were misjudged and the blends were handicapped (S1 +2.66%, S2 +2.61%, S3 +1.34%, S4 +1.11%, S5 +0.97%, trees
 +1.12%; S1 chosen). Weights are now fitted within dates. Everything else stands. No signal had been read on the judging samples; the map of A 2017-26 had.
+
+Correction: the store ends on 24 December 2026, not 30 December.

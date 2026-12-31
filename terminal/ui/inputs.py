@@ -9,7 +9,7 @@ PINE = Path(__file__).resolve().parents[2] / "anumaan.pine"
 
 FIELD = {
     "inpPane": "pane", "inpTapes": "tapes", "inpCone": "cone", "inpLand": "land", "inpMid": "mid", "inpMidMk": "mid_marks",
-    "inpTrail": "trail", "inpTbl": "table", "inpPos": "table_pos", "inpMark": "marks", "inpSma50": "sma50", "inpSma200": "sma200", "inpTheme": "theme", "inpH": "H",
+    "inpTrail": "trail", "inpTbl": "table", "inpPos": "table_pos", "inpMark": "marks", "inpCall": "call", "inpSma50": "sma50", "inpSma200": "sma200", "inpTheme": "theme", "inpH": "H",
     "inpCover": "cover", "inpStop": "stop", "inpRisk": "risk", "inpMode": "mode", "inpCap": "cap", "inpEta": "eta", "inpReg": "reg",
     "inpTrF": "trend_f", "inpFloor": "floor", "inpStep": "step", "inpCost": "cost", "inpTau": "tau", "inpVpMaster": "vp",
     "inpVpIntrabar": "vp_intrabar", "inpVpUseVol": "vp_use_vol", "inpVpBinMode": "vp_bin_mode", "inpVpBinsPerAtr": "vp_bins_per_atr",
