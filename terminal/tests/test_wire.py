@@ -126,3 +126,23 @@ def test_the_board_does_not_wait_for_the_quotes_first():
 def test_the_benchmark_is_asked_ahead_and_gives_way():
     body = APP[APP.index("def benchmark_ahead"):APP.index("def list_tokens")]
     assert "ahead=True" in body and "KT.serves(tk)" in body and "if KITE:\n    benchmark_ahead(" in APP
+
+
+def test_the_averages_are_the_scripts_and_their_colours_are_theirs_alone():
+    import re
+    from engine import palette as PL
+    from ui import inputs as I
+    pine = I.PINE.read_text(encoding="utf-8")
+    for n in (50, 200):
+        got = re.search(rf"color C_SMA{n}\s*= darkMode \? (#\w+) : (#\w+)", pine).groups()
+        assert got == (PL.palette(True)[f"SMA{n}"], PL.palette(False)[f"SMA{n}"]) and f"ta.sma(close, {n})" in pine
+    for dark in (True, False):
+        vals = [v for v in PL.palette(dark).values() if isinstance(v, str)]
+        assert len(vals) == len(set(vals))
+    assert {"sma50", "sma200"} <= {f["field"] for f in I.load()} and all(f["default"] is True for f in I.load() if f["field"].startswith("sma"))
+    was, _ = drawn(1400.0, 2)
+    c = was["c"]
+    assert was["sma50"]["v"][48] is None and was["sma50"]["v"][-1] == pytest.approx(sum(c[-50:]) / 50, abs=0.01)
+    assert was["sma200"]["v"][198] is None and was["sma200"]["v"][-1] == pytest.approx(sum(c[-200:]) / 200, abs=0.01)
+    off, _ = drawn(1400.0, 2, sma50=False, sma200=False)
+    assert not any(off["sma50"]["v"]) and not any(off["sma200"]["v"])

@@ -3,7 +3,7 @@
 
 //@version=6
 // ═══════════════════════════════════════════════════════════════════════════
-//  ANUMAAN  ·  CALIBRATED RISK, EXPOSURE AND SELF-AUDIT                      v2.8
+//  ANUMAAN  ·  CALIBRATED RISK, EXPOSURE AND SELF-AUDIT                      v2.9
 //  "How far can it go, how much should I hold - and has that been true here?"
 //
 //  Anumaan, from anumāna (अनुमान) - inference: knowing what cannot be seen
@@ -13,6 +13,14 @@
 //  record of having been true here.
 //  (Developed as Kasauti through v2.3 and as Pragyam through v2.7; the engine
 //  is unchanged.)
+//
+//  v2.9 · TWO MOVING AVERAGES. No engine number changed.
+//    · SMA 50 and SMA 200 of the close, in this chart's bars, on the price
+//      chart. Each has its switch in Display. Context: neither feeds the
+//      cone, the tapes or the exposure.
+//    · TEAL, which nothing else in the script uses: bright and thin for the
+//      50, deep and two pixels for the 200 - bright short, deep long, as in
+//      the tapes. Not green or red, so an average is never read as a call.
 //
 //  v2.8 · THE TRIANGLE, REPLACED. No engine number changed.
 //    · The proven-state triangles are gone from the chart. Measured on the
@@ -77,6 +85,7 @@
 //    GOLD          risk, and only risk. Calm is the absence of gold.
 //    BLUE, AMBER   the profile's own: value area and POC. Nothing else on the
 //                  chart uses them.
+//    TEAL          the moving averages: bright for the 50, deep for the 200.
 //
 //  COLUMNS  opacity is the MEASURED event - solid when the close left the
 //           landing band. Hue is description - coloured when the trend backs
@@ -238,6 +247,8 @@ bool   inpTrail = input.bool(false, "Stop history", group = G_D, tooltip = "Wher
 bool   inpTbl   = input.bool(false, "Table", group = G_D, tooltip = "Eight short rows on the price chart: cone, stops and size, exposure, this chart's record, risk, trend, Sharpe against buy and hold.", display = display.none)
 string inpPos   = input.string("Bottom left", "    Corner", options = ["Bottom left", "Top left", "Bottom right", "Top right"], group = G_D, tooltip = "Bottom left is clear of the volume profile.", display = display.none)
 bool   inpMark  = input.bool(true, "Pull-back marks", group = G_D, tooltip = "A faint triangle under a bar where the trend tape is 1 or more and the surprise column crosses below zero: a pull-back in a strong trend.\n\nMeasured on the NSE's 500 most liquid stocks, daily bars: the next 21 sessions beat the equal-weight market by +1.4% (2007-16) and +0.9% (2017-26). About one round trip's cost - context, not a trade.", display = display.none)
+bool   inpSma50 = input.bool(true, "SMA 50", group = G_D, tooltip = "The average close of the last 50 bars of this chart. Bright teal, thin.\n\nContext: the cone, tapes and exposure do not read it.", display = display.none)
+bool   inpSma200 = input.bool(true, "SMA 200", group = G_D, tooltip = "The average close of the last 200 bars of this chart; it starts at the 200th. Deep teal, thicker.\n\nContext: the cone, tapes and exposure do not read it.", display = display.none)
 string inpTheme = input.string("Auto", "Theme", options = ["Auto", "Light", "Dark"], group = G_D, tooltip = "Auto follows the chart background.", display = display.none)
 
 int    inpH     = input.int(10, "Horizon (bars)", minval = 4, maxval = 60, group = G_F, tooltip = "How far ahead every forecast looks: the cone, the stops' touch probability, the stretch ladder (half, one, two and four horizons).\n\nMeasured at 5, 10, 20 and 40 bars: cone and stops held their targets.", display = display.none)
@@ -280,6 +291,11 @@ color C_NODE   = darkMode ? #6E7C88 : #8A949B      // out-of-value tails
 color C_HVN    = darkMode ? #8F7BD8 : #5E4B9E      // High-Volume Node · dense violet
 color C_LVN    = darkMode ? #C6BBEA : #8F7DBB      // Low-Volume Node  · pale  violet
 color C_VIOLET = darkMode ? #A87ABF : #6A3F84      // Initial Balance
+
+// The moving averages take teal, the one hue left free: bright for the short
+// one, deep for the long one, as the tapes tell their horizons apart.
+color C_SMA50  = darkMode ? #67D3E6 : #0B7F97
+color C_SMA200 = darkMode ? #2E93AB : #0A5566
 
 // ONE TRANSPARENCY LADDER in the pane, so the same strength means the same thing:
 //     0  solid      the event: outside the landing band, top of a range
@@ -1379,7 +1395,13 @@ string ladShort = not wOn ? "" : not ladOk ? "warming" : ladUp == 0 and ladDn ==
 string rmWord   = na(rMom) ? "warming" : rmS == 2 ? "rising" : rmS == 0 ? "falling" : "steady"
 
 // ── on the price chart ────────────────────────────────────────────────────
-// Three lines follow price, all in the cone's neutral and all one pixel: the
+// The moving averages first, so every other line is drawn over them.
+float sma50  = ta.sma(close, 50)
+float sma200 = ta.sma(close, 200)
+plot(inpSma200 ? sma200 : na,     "SMA 200",                C_SMA200, 2, force_overlay = true, display = display.pane + display.data_window)
+plot(inpSma50 ? sma50 : na,       "SMA 50",                 C_SMA50,  1, force_overlay = true, display = display.pane + display.data_window)
+
+// Three more follow price, all in the cone's neutral and all one pixel: the
 // midline, quiet; the landing band's two edges, fainter still. VWAP is rose
 // and solid, so the midline never reads as it. None reaches the status line
 // or the price scale.

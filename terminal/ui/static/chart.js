@@ -41,7 +41,7 @@
     };
   })();
   // unpack the compact payload: per-bar series are {v, c} aligned with its times, colours indices into its colours
-  const PER_BAR = ['cols', 'bandU', 'bandD', 'tT', 'tL', 'tR', 'tM', 'proofF', 'proofH', 'landU', 'landD', 'stopLh', 'stopSh', 'midl', 'vwap', 'vols'];
+  const PER_BAR = ['cols', 'bandU', 'bandD', 'tT', 'tL', 'tR', 'tM', 'proofF', 'proofH', 'landU', 'landD', 'stopLh', 'stopSh', 'midl', 'vwap', 'sma50', 'sma200', 'vols'];
   function unpack(q) {
     const U = (o) => q.times.map((t, i) => (o.v[i] === null || o.v[i] === undefined) ? { time: t } :
       (o.c ? { time: t, value: o.v[i], color: q.colours[o.c[i]] } : { time: t, value: o.v[i] }));
@@ -158,6 +158,8 @@
     feed(sr, data);
     return sr;
   };
+  addLine(() => p.sma200, p.sma200Color, { lineWidth: 2 });      // the moving averages first: every other line is drawn over them
+  addLine(() => p.sma50, p.sma50Color);
   addLine(() => p.landU, p.landColor);
   addLine(() => p.landD, p.landColor);
   addLine(() => p.stopLh, p.stopLhColor, { lineType: LW.LineType.WithSteps });
@@ -373,7 +375,7 @@
   const mk = (cls, parent) => { const d = document.createElement('div'); d.className = cls; parent.appendChild(d); return d; };
   const wrapEl = document.getElementById('wrap');
   const leg0 = mk('legend', wrapEl);
-  const row1 = mk('lrow', leg0), row2 = mk('lrow', leg0);
+  const row1 = mk('lrow', leg0), row2 = mk('lrow', leg0), row3 = mk('lrow', leg0);
   const leg1 = mk('legend pane', wrapEl);
   const prevClose = (i) => (i > 0 ? p.bars[i - 1].close : p.bars[i].open);
   let byTime = new Map(p.bars.map((b, i) => [b.time, i]));
@@ -391,6 +393,9 @@
       `<span class="ohlc">${v('O', b.open)}${v('H', b.high)}${v('L', b.low)}${v('C', b.close)}` +
       `<span class="v" style="color:${col}">${signed(ch, fmtPx)} (${signed(pc, x => x.toFixed(2))}%)</span></span>`;
     row2.innerHTML = p.showVolume && traded ? `<span class="ind">Vol</span><span class="v" style="color:${col}">${fmtVol(p.vols[i].value)}</span>` : '';
+    const r = Math.min(i, p.read - 1);
+    row3.innerHTML = [['SMA 50', p.sma50, p.sma50Color], ['SMA 200', p.sma200, p.sma200Color]].filter(x => x[1][r] && x[1][r].value !== undefined)
+      .map(x => `<span class="ind">${x[0]}</span><span class="v" style="color:${x[2]};margin-right:12px">${fmtPx(x[1][r].value)}</span>`).join('');
     const c = p.cols[Math.min(i, p.read - 1)];      // a bar just opened shows the last reading until the script has read it
     const val = p.pane === 'Surprise' ? (c && c.value !== undefined ? c.value : null) : null;
     const raw = p.pane === 'Surprise' ? p.uRaw[i] : val;

@@ -106,6 +106,7 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
     stopLh = line(s["stopL"], inp.trail)
     stopSh = line(s["stopS"], inp.trail)
     midl = line(s["midL"], inp.mid)
+    sma50, sma200 = line(s["sma50"], inp.sma50), line(s["sma200"], inp.sma200)
     vwap = line(vp["vwap"], inp.vp and inp.vp_vwap)
     trails = {}
     if inp.vp_trail and inp.vp:
@@ -176,7 +177,7 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
         return dict(v=v, c=[None if x is None else colours[x] for x in c])
     status = dict(value=_num(u[t]) if n else None, color=status_col)
     packed = {k: pack(x) for k, x in dict(cols=cols, bandU=bandU, bandD=bandD, tT=tT, tL=tL, tR=tR, tM=tM, proofF=proofF, proofH=proofH,
-                                         landU=landU, landD=landD, stopLh=stopLh, stopSh=stopSh, midl=midl, vwap=vwap).items()}
+                                         landU=landU, landD=landD, stopLh=stopLh, stopSh=stopSh, midl=midl, vwap=vwap, sma50=sma50, sma200=sma200).items()}
     packed["trails"] = {k: pack(x) for k, x in trails.items()}
     packed["vols"] = pack(vols)
     return dict(
@@ -184,7 +185,7 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
         decimals=decimals, mintick=mintick, intraday=tf_sec < 86400, pane=inp.pane, tapes=vSur and inp.tapes,
         tapeBase=dict(tT=TAPE_Y - TAPE_H, tL=OUT_Y - OUT_H, tR=-TAPE_Y - TAPE_H, tM=-OUT_Y - OUT_H), markers=markers,
         landColor=rgba(pal["CONE"], 80), midColor=rgba(pal["CONE"], 50), stopLhColor=rgba(pal["DN"], 50), stopShColor=rgba(pal["UP"], 50),
-        vwapColor=rgba(pal["VWAP"], 0), trailVA=rgba(pal["VA"], 75), trailPOC=rgba(pal["POC"], 65),
+        sma50Color=pal["SMA50"], sma200Color=pal["SMA200"], vwapColor=rgba(pal["VWAP"], 0), trailVA=rgba(pal["VA"], 75), trailPOC=rgba(pal["POC"], 65),
         bandColor=rgba(pal["CONE"], 40), zeroColor=rgba(pal["NEUT"], 55), proofFColor=rgba(pal["TEXT"], 0), proofHColor=rgba(pal["NEUT"], 20),
         profile=vp["draw"] if inp.vp else dict(boxes=[], lines=[], tags=[]), cone=cone, coneSeries=cone_series, tapeTags=tape_tags, status=status,
         table=table_rows or [], tablePos=inp.table_pos, tableOn=inp.table, uRaw=[None if (y := _num(x)) is None else round(y, 2) for x in u],           # as the legend shows it: rounded twice, it read a hundredth off the tabs
@@ -260,8 +261,8 @@ def steps(p: dict) -> dict:
     near = -(p.get("lag") or 0) - 1
     for k in ("landU", "landD", "midl"):
         row([k, "v"], d, near)
-    for k in ("vwap", "vols", "cols", "bandU", "bandD", "stopLh", "stopSh", "proofF", "proofH"):
-        row([k, "v"], d, 2 if k == "vwap" and p.get("intraday") else 1)
+    for k in ("vwap", "vols", "cols", "bandU", "bandD", "stopLh", "stopSh", "proofF", "proofH", "sma50", "sma200"):
+        row([k, "v"], d, 2 if k.startswith("sma") or k == "vwap" and p.get("intraday") else 1)
     for k in p.get("trails") or {}:
         row(["trails", k, "v"], d, 1)
     if p.get("coneSeries"):

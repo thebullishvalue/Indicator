@@ -12,6 +12,13 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.36.0 · Script 2.9] — 2026-12-31
+### Added
+- **SMA 50 and SMA 200 on the price chart,** in `anumaan.pine` and in the terminal, each with a switch in Settings › Display and its value in the
+  chart's legend. They are the averages of this chart's own bars. No engine number changed: the cone, tapes and exposure do not read them.
+- **Teal is theirs alone:** bright and thin for the 50, deep and thicker for the 200, in both looks. Green, red, gold, amber, blue, rose and
+  violet keep the meanings they had.
+
 ## [Terminal 1.35.0] — 2026-12-31
 ### Added
 - **BSE's own shares and funds are in the search,** marked BSE: some 2,300 that NSE does not list (NSDL, NSE itself). A share on both exchanges

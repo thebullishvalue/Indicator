@@ -221,6 +221,7 @@ Trend and stretch ladder share green and red and are told apart by height and st
 | Price chart | Forward cone (faint outline; off by default) | where the close should be H bars from now |
 | Price chart | Dashed lines across the cone (drawn with the cone) | long and short stops at the stated touch probability, each named at the cone's far corner |
 | Price chart | Midline (quiet neutral) | the middle of the landing band; where price stands against H bars ago. A description, not a signal |
+| Price chart | SMA 50 (bright teal), SMA 200 (deep teal, thicker) | the average close of the last 50 and 200 bars of this chart. Context: the cone, tapes and exposure do not read them |
 | Price chart | Landing band (faint) | the cone drawn H bars ago; a close outside it is a surprise |
 | Pane | Columns against the landing band | the surprise: the realised move ÷ the forecast made H bars ago. Solid when the close left the band (a miss); green or red when the trend backs the move, neutral when it does not |
 | Pane | Four tapes | trend (deep green / red) with the thin stretch ladder above it; risk (gold) with thin risk momentum below it |
@@ -232,6 +233,7 @@ Gold always means risk, never up or down.
 
 ## Status
 
+- **v2.9** adds SMA 50 and SMA 200 to the price chart; no engine number changed. Only `anumaan.pine` has them, not `pragyam.pine`. v2.9 has not yet been loaded in TradingView.
 - **v2.8** replaces the proven-state triangles with the pull-back mark (above); no engine number changed. `pragyam.pine` carries the same change and stays identical apart from the name. v2.8 has not yet been loaded in TradingView: the change is one condition, one mark and one alert.
 - **v2.7** renames the script to Anumaan (`pragyam.pine` stays, identical apart from the name), turns the forward cone off by default, and repairs and bounds the volume profile; no engine number changed. Its row search halved with `(lo + hi) / 2`, which Pine v6 makes fractional: rows went in out of order and POC, VAH and VAL stood at an older session's values while the histogram showed this one. For TradingView's execution-time limit, the profile is now built only over the stretch it draws from (two naked-POC ages and three sessions), with about sixteen intrabars per chart bar, read only inside that stretch, and its value area is walked only where it is read. The script now runs on the last 5,000 bars: daily charts load a symbol's whole history (13,000+ bars for DXY, or gold and silver on TVC and ICE), which ran past the time limit.
 - **v2.6** is the interface above, after the second audit round; **v2.5** was the first round; **v2.4** renamed the script to Pragyam and first set the palette by meaning; **v2.3** closed the presentation (status line, line weights, column colours, compact table) and tests two more observations; **v2.2** added the midline and its record; **v2.1** added the volume profile. No engine number changed from v2.0. The preview image does not show the profile.

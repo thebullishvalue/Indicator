@@ -6,7 +6,7 @@
 
 Calibrated Risk · Stops · Exposure · Self-Audit · Volume Profile
 
-[![Version](https://img.shields.io/badge/version-1.35.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](terminal/requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](terminal/requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-1.36.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](terminal/requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](terminal/requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -63,7 +63,7 @@ opens on any device, stored in a private repository, anumaan-data, which also ke
 | **News** | What is said, and what is due? | Headlines · the earnings calendar · dividends and splits |
 | **Data** | The numbers themselves | The bars with Anumaan's series beside them, and every bar as a CSV |
 
-Its settings are read from `anumaan.pine` itself, all 45 inputs. The [terminal's page](terminal/README.md) covers every
+Its settings are read from `anumaan.pine` itself, all 47 inputs. The [terminal's page](terminal/README.md) covers every
 screen size, what it does when something does not go as asked, and how faithful the port is.
 
 ## Quick Start
