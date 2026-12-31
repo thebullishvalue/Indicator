@@ -1,13 +1,22 @@
 /* Search and commands from the keyboard: start typing anywhere, or press "/", and this opens over the page. It lives in
-   the page's own document (this frame has no face) and stays through every rerun. NSE's symbols (symbols.json) are here
-   in the browser, so suggestions come as you type; what they do not hold goes to Yahoo's search on the server. Commands
+   the page's own document (this frame has no face) and stays through every rerun. What NSE and BSE list (listed.json, asked of
+   the exchanges every day by engine/listed.py; symbols.json until then) is here in the browser, so suggestions come as you type; what they do not hold goes to Yahoo's search on the server. Commands
    press the page's own buttons, so there is one way each thing is done. */
 (function () {
   let P, D;
   try { P = window.parent; D = P.document; } catch (e) { return; }        // a page that is not ours
-  let names = [], nav = { watch: [], tf: 'D' }, box = null, input, list, sumEl, items = [], at = 0, back = null;
+  let names = [], bse = [], both = new Map(), nseOf = new Map(), us = {}, lists = null, listT = null, nav = { watch: [], tf: 'D' }, box = null, input, list, sumEl, items = [], at = 0, back = null;
   let placed = '', moved = false, brought = false, draft = '', opened = false;      // the symbol last put into a formula; a row chosen by hand; the box holds this chart's own formula, untouched; a formula left unfinished
-  fetch('symbols.json').then(r => r.json()).then(j => { names = j; }).catch(() => {});
+  // [symbol, name, S share | F fund, tier] of NSE; [symbol, name, S | M | F, number] of what is on BSE alone; [symbol, number] of what is on both; BSE's indices
+  function take(j) { names = j.n; bse = j.b.concat(j.i.map(x => [x[0], x[1], 'I', ''])); both = new Map(j.d); nseOf = new Map(j.d.map(x => [x[1], x[0]])); us = j.u || {}; }
+  fetch('symbols.json').then(r => r.json()).then(j => { if (!names.length) names = j; }).catch(() => {});
+  // the day's lists, when the terminal has new ones. On its first start they come seconds after the page: looked for again meanwhile
+  function renew(v, n) {
+    if (v === undefined || (v === lists && !n)) return;
+    lists = v; clearTimeout(listT);
+    const again = () => { if (n < 8) listT = setTimeout(() => renew(v, n + 1), 8000); }; n = n || 0;
+    fetch('../ui.components.anumaan_lists/listed.json?v=' + v + '.' + n).then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => { take(j); if (box && !box.hidden && input.value && !moved) draw(); }).catch(again);
+  }
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (q) => D.querySelector(q);
   const WINDOW = '[data-testid="stDialog"]:not(.an-gone)';      // an open window: one put away (leave, below) is not
@@ -136,7 +145,8 @@
       if (!out.length) out.push({ k: 'none', sym: text.trim(), desc: 'Add a symbol or a number', tag: 'Formula' });
       return out;
     }
-    let q = text.trim().toUpperCase().replace(/^NSE:\s*/, '').replace(/\.NS$/, '');
+    let q = text.trim().toUpperCase(); const onBse = /^BSE:|\.BO$/.test(q);
+    q = q.replace(/^(NSE|BSE):\s*/, '').replace(/\.(NS|BO)$/, '');
     const said = ALIAS[q], out = [], seen = new Set();
     const add = (r) => { const k = r.k + (r.open || r.sym); if (!seen.has(k)) { seen.add(k); out.push(r); } };
     if (!q) {
@@ -145,7 +155,8 @@
       return out;
     }
     if (said) q = said;
-    const known = new Set(nav.watch.map(w => w[1])), rows = [];
+    const listedB = (w) => /^BSE:|\.BO$/.test(w[0]) && (both.has(w[1]) || bse.some(n => n[0] === w[1]));       // BSE's own rows below have it: it does not stand for the share on NSE
+    const known = new Set(nav.watch.filter(w => !listedB(w)).map(w => w[1])), rows = [];
     // India's futures, as Kite lists them: [symbol, short, description, exchange]; a share's own name comes before its future's
     const at_ = /^(MCX|NFO|BFO|CDS|BCD|NCO):\s*(.*)$/.exec(q), futs = window.AnumaanLive ? window.AnumaanLive.futures() : [];
     if (at_) q = at_[2];
@@ -164,12 +175,21 @@
       const own = q ? score(q, f[1], f[2]) : 1;
       if (own < 99 && !when) rows.push([own + home_, { k: 'sym', sym: f[1], desc: f[2], tag: f[3], open: f[0], put: f[3] === 'MCX' ? f[1] : f[0] }]);
     });
-    nav.watch.forEach(w => { if ((at_ || when) && futs.some(f => f[1] === w[1])) return; const s = score(q, w[1], w[2]); if (s < 99) rows.push([s, { k: 'sym', sym: w[1], desc: w[2] === w[1] ? 'Formula' : w[2], tag: w[3], open: w[0] }]); });
+    nav.watch.forEach(w => { if (listedB(w) || (at_ || when) && futs.some(f => f[1] === w[1])) return; const s = score(q, w[1], w[2]); if (s < 99) rows.push([s, { k: 'sym', sym: w[1], desc: w[2] === w[1] ? 'Formula' : w[2], tag: w[3], open: w[0] }]); });
     names.forEach(n => { if (known.has(n[0])) return; const s = score(q, n[0], n[1]); if (s < 99) rows.push([(s === 0 ? 0 : s < 3 ? 1 + n[3] * 0.6 + s / 100 : s + n[3] * 0.1), { k: 'sym', sym: n[0], desc: n[1], tag: n[2] === 'F' ? 'NSE · fund' : 'NSE', open: 'NSE:' + n[0] }]); });
+    // BSE: what is listed there alone, after NSE's of the same fit. A share on both is NSE's row, and BSE's under it once its symbol is all typed, or its number
+    const tagB = (n) => n[2] === 'F' ? 'BSE · fund' : n[2] === 'I' ? 'BSE · index' : 'BSE', rowB = (s, d, t) => ({ k: 'sym', sym: s, desc: d, tag: t, open: 'BSE:' + s });
+    if (!at_ && !when) {
+      const code = /^\d{6}$/.test(q) && nseOf.get(q), sym = code || (both.has(q) ? q : '');
+      if (sym) { const n = names.find(x => x[0] === sym); if (n) { rows.push([code || onBse ? -2 : 0.01, rowB(sym, n[1], 'BSE')]); if (code) rows.push([-1.9, { k: 'sym', sym, desc: n[1], tag: 'NSE', open: 'NSE:' + sym }]); } }
+      bse.forEach(n => { const s = q === n[3] ? 0 : score(q, n[0], n[1]); if (s < 99) rows.push([onBse ? s - 2 : s === 0 ? 0.02 : s < 3 ? 2.3 + s / 100 : s + 0.3, rowB(n[0], n[1], tagB(n))]); });
+      if (us[q] && !onBse) rows.push([0.015, { k: 'sym', sym: q, desc: us[q], tag: 'US', open: q }]);      // META is another company there
+    }
     if (!rows.length && q.length > 4) {                    // nothing by that spelling: the nearest one
       const near = (sym, desc) => oneOff(q, sym.toUpperCase()) || desc.toUpperCase().split(/[^A-Z0-9&]+/).some(x => x.length > 4 && oneOff(q, x));
       nav.watch.forEach(w => { if (near(w[1], w[2])) rows.push([5, { k: 'sym', sym: w[1], desc: w[2], tag: w[3], open: w[0] }]); });
       names.forEach(n => { if (!known.has(n[0]) && near(n[0], n[1])) rows.push([5 + n[3] * 0.1, { k: 'sym', sym: n[0], desc: n[1], tag: n[2] === 'F' ? 'NSE · fund' : 'NSE', open: 'NSE:' + n[0] }]); });
+      bse.forEach(n => { if (near(n[0], n[1])) rows.push([5.3, rowB(n[0], n[1], tagB(n))]); });
     }
     if (said) q = text.trim().toUpperCase();
     const digit = /^\d/.test(q);
@@ -284,7 +304,7 @@
     sumEl.hidden = !show;
     box.querySelector('.an-pal-ops .h').textContent = show || (f && placed) ? '' : 'Make a formula: a symbol, a sign, a symbol';
     if (!show) return;
-    sumEl.innerHTML = f.terms.map(t => t.op ? `<i>${({ '-': '\u2212', '*': '\u00D7', '/': '\u00F7' })[t.op] || esc(t.op)}</i>` : `<span class="c${t.s >= f.s && t.e <= f.e ? ' on' : ''}" data-s="${t.s}" data-e="${t.e}" title="${esc(t.t)}: change it">${esc(t.t.replace(/^(MCX|NSE|NFO):/i, ''))}<button type="button" class="x" tabindex="-1" aria-label="Remove ${esc(t.t)}">\u00D7</button></span>`).join('');
+    sumEl.innerHTML = f.terms.map(t => t.op ? `<i>${({ '-': '\u2212', '*': '\u00D7', '/': '\u00F7' })[t.op] || esc(t.op)}</i>` : `<span class="c${t.s >= f.s && t.e <= f.e ? ' on' : ''}" data-s="${t.s}" data-e="${t.e}" title="${esc(t.t)}: change it">${esc(t.t.replace(/^(MCX|NSE|BSE|NFO):/i, ''))}<button type="button" class="x" tabindex="-1" aria-label="Remove ${esc(t.t)}">\u00D7</button></span>`).join('');
     const on = sumEl.querySelector('.on') || sumEl.lastElementChild; if (on) sumEl.scrollTop = on.offsetTop - sumEl.offsetTop - 40;
   }
   function go(i) {
@@ -473,7 +493,8 @@
   // The word in the header for what there is to know of this chart's data (components.py, note_chip): its text, over the page
   let noteAt = null;
   const noteOff = () => { D.querySelectorAll('.an-note').forEach(x => x.remove()); if (noteAt) noteAt.setAttribute('aria-expanded', 'false'); noteAt = null; };
-  const onNote = (ev) => { const t = ev.target, c = t && t.closest && t.closest('.cb-note');
+  const onNote = (ev) => { const t = ev.target, c = t && t.closest && t.closest('.cb-note'), go_ = t && t.closest && t.closest('.an-note [data-open]');
+    if (go_ && (ev.type === 'click' || ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); ev.stopImmediatePropagation(); noteOff(); busy(); window.AnumaanBridge.ask({ cmd: 'open', symbol: go_.dataset.open }); return; }
     if (ev.type === 'keydown') { if (ev.key === 'Escape' && noteAt) { noteOff(); return; } if (!c || (ev.key !== 'Enter' && ev.key !== ' ')) return; ev.preventDefault(); ev.stopImmediatePropagation(); }
     else if (t && t.closest && t.closest('.an-note')) return;
     const was = noteAt; noteOff();
@@ -588,5 +609,5 @@
       clearInterval(t); u.d.classList.remove('an-gone');
     }, 100);
   }
-  window.AnumaanPalette = { notes, nav: (n) => { if (n && nav.run && n.run !== nav.run) leave(); if (n) nav = n; build(); label(); if (nav.seed) seeded(nav.seed); } };
+  window.AnumaanPalette = { notes, nav: (n) => { if (n && nav.run && n.run !== nav.run) leave(); if (n) nav = n; if (n) renew(n.lists); build(); label(); if (nav.seed) seeded(nav.seed); } };
 })();

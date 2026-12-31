@@ -291,8 +291,15 @@ What it does not know, Yahoo's search finds. A plain name works in a link and in
 | Alt+L, Alt+R, Alt+G | Logarithmic scale, reset the view, go to a date |
 | `?` | Every key, the drawing tools' and the replay's included |
 
-NSE's list is a file here (`ui/static/bridge/symbols.json`); GitHub renews it from NSE every Saturday
-morning (`.github/workflows/symbols.yml`) and commits it when it changed. `python scripts/update_symbols.py` does the same by hand.
+What is listed is asked of the exchanges every day while the terminal runs (`engine/listed.py`), behind the page: NSE's shares, funds, index members and
+futures lots; BSE's shares, funds, numbers and indices from its daily files; and which of BSE's letters are another company's in the United States. The same
+share on both exchanges is known by its ISIN. An exchange that does not answer leaves the last copy. Until the first answer the terminal reads NSE's
+list from a file here (`ui/static/bridge/symbols.json`), which GitHub renews every Saturday morning (`.github/workflows/symbols.yml`);
+`python scripts/update_symbols.py` does the same by hand.
+
+**NSE and BSE.** A plain name is NSE's where NSE lists it; `BSE:TCS`, `TCS.BO` or BSE's number (`500325`) is BSE's. A share on BSE alone (`NSDL`) needs no prefix.
+BSE's indices (`BANKEX`) open where Yahoo has them, or from Kite. Yahoo keeps little daily history for many large shares on BSE: the chart says so and
+offers NSE's. With Kite, BSE's history is whole.
 
 **Memory.** Folded watchlist sections are remembered
 in the browser. A tab that fails to draw says so in its place while the others draw; if the script itself fails on a chart,

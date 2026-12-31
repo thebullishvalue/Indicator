@@ -35,6 +35,9 @@ def chip(label: str, tone: str = "neutral") -> str:
     return f'<span class="chip chip-{H.escape(tone)}">{H.escape(label)}</span>'
 
 
+_NOTE_OPEN = re.compile(r"\[open ([A-Z]+:[A-Z0-9&amp;;_-]+)\]")          # in a note: [open NSE:TCS], a symbol to press
+
+
 def note_chip(items: list[tuple[str, str]] | None) -> str:
     """What the viewer should know of this chart's data, as one word in the header; a click or Enter opens the text (bridge/palette.js, note)."""
     if not items:
@@ -43,8 +46,8 @@ def note_chip(items: list[tuple[str, str]] | None) -> str:
     n = len(items)
     word = f"{len(bad)} warning{'s' if len(bad) > 1 else ''}" if bad else f"{n} note{'s' if n > 1 else ''}"
     text = "".join(f'<div class="notice notice-{k}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
-                   f'stroke-linecap="round" stroke-linejoin="round">{_NOTICE_ICON[k]}</svg><span>{H.escape(t)}</span></div>' for k, t in items)
-    return (f'<span class="chip chip-{"warning" if bad else "info"} cb-note" role="button" tabindex="0" aria-haspopup="true" title="{H.escape(items[0][1])}">{word}</span>'
+                   f'stroke-linecap="round" stroke-linejoin="round">{_NOTICE_ICON[k]}</svg><span>{_NOTE_OPEN.sub(r'<span class="an-open" role="button" tabindex="0" data-open="\1">Open \1</span>', H.escape(t))}</span></div>' for k, t in items)
+    return (f'<span class="chip chip-{"warning" if bad else "info"} cb-note" role="button" tabindex="0" aria-haspopup="true" title="{H.escape(_NOTE_OPEN.sub("", items[0][1]).strip())}">{word}</span>'
             f'<div class="cb-note-text" role="note">{text}</div>')
 
 
@@ -144,6 +147,8 @@ def note(text: str) -> None:
 import streamlit.components.v1 as _components  # noqa: E402
 from pathlib import Path as _Path  # noqa: E402
 
+from engine.listed import FOLDER as _FOLDER  # noqa: E402
+
 _WATCH = _components.declare_component("anumaan_watchlist", path=str(_Path(__file__).parent / "static" / "watchlist"))
 
 
@@ -191,6 +196,7 @@ def table(df, *, fmt: dict | None = None, tone: dict | None = None, mark: int | 
 # ── the bridge: this browser's workspace to the store and back, and the charts' requests to the page ──────────────
 # Not a component of its own: this has Streamlit serve ui/static, so the chart's program is a file the browser keeps (chart.html).
 _components.declare_component("anumaan_chart", path=str(_Path(__file__).parent / "static"))
+_components.declare_component("anumaan_lists", path=str(_FOLDER))          # what the exchanges list, for the search (engine/listed.py)
 _BRIDGE = _components.declare_component("anumaan_bridge", path=str(_Path(__file__).parent / "static" / "bridge"))
 
 

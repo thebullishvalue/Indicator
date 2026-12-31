@@ -52,6 +52,7 @@ for attempt in boot.attempts():
         from engine.palette import palette  # noqa: E402
         from ui import auth, chart as C, components as K, desk as DK, inputs as I, live as LV, panels as PN, say, theme, usage  # noqa: E402
         from engine import board as BD, store as SX  # noqa: E402
+        from engine.listed import LISTS  # noqa: E402
         from logger_config import capture_library_output, console, route_logging  # noqa: E402
 
 # The family console: third-party output (yfinance's HTTP notes, Python warnings) routed into the run as one dimmed
@@ -190,6 +191,7 @@ def _configure_store() -> SX.Store:
 STORE = _configure_store()
 
 # ── Kite: live prices where the terminal runs beside a signed-in Kite CLI (engine/kite.py) ──
+LISTS.keep()                            # what NSE and BSE list today, asked for behind the page once a day (engine/listed.py)
 KITE = KT.on(wait=6.0)                  # looked at beside the page; only the server's first answer is waited for
 if ss.setdefault("kite_was", KITE) != KITE:
     ss.kite_was, ss.kite_moved = KITE, True      # signed in or out since this page was last drawn: its prices are asked for again below
@@ -723,7 +725,7 @@ def search_dialog():
     if kind and kind != "All":
         hits = [h for h in hits if h["kind"] == kind]
     if not hits:
-        K.box(f"Yahoo has nothing for “{q}”" + (f" among {kind.lower()}" if kind and kind != "All" else "") +
+        K.box(f"Nothing is found for “{q}”" + (f" among {kind.lower()}" if kind and kind != "All" else "") +
               ". Try a shorter name, or a Yahoo ticker such as RELIANCE.NS, AAPL or GC=F.")
         return
     with st.container(key="srch_hits"):
@@ -1213,7 +1215,7 @@ def bridge_fragment() -> None:
         _on_bridge(msg)
     mine = [[m["s"], D.resolve(m["s"])[0], m.get("d") or m["s"], "My list"] for m in ss.mylist or []]
     known = {w[1] for w in D.watchlist()}
-    nav = {"run": ss.get("run_n", 0), "tf": ss.tf, "now": _short_way(ss.symbol), "sum": F.is_(D.resolve(ss.symbol)[1]), "most": F.MOST, "seed": ss.get("pal_seed"), "watch": mine + [[r, *known_as(r), "Recent"] for r in ss.recent if r not in known]
+    nav = {"run": ss.get("run_n", 0), "lists": LISTS.version, "tf": ss.tf, "now": _short_way(ss.symbol), "sum": F.is_(D.resolve(ss.symbol)[1]), "most": F.MOST, "seed": ss.get("pal_seed"), "watch": mine + [[r, *known_as(r), "Recent"] for r in ss.recent if r not in known]
            + [[w[0], w[0], w[3], w[4]] for w in D.watchlist()]}
     seen_ = [D.resolve(shown(i)[0])[1] for i in range(n_panes())] + [D.resolve(x)[1] for p_ in ss.panes[:n_panes()] for x in p_.get("c") or []]
     watched = seen_ + [D.resolve(x)[1] for x in ss.compare] + [a["t"] for a in ss.alerts if not a.get("hit")] + [D.resolve(m["s"])[1] for m in ss.mylist or []] + list(known) + ss.recent
@@ -2015,8 +2017,8 @@ if pt and not intraday:
                             + ("; Yahoo has no volume for it yet." if not (df["volume"].iloc[-len(pt["sessions"]):] > 0).any()
                                and (df["volume"] > 0).any() else ".")))
 if meta.get("builtFrom") and not intraday:
-    notices.append(("info", f"Yahoo keeps a single daily bar for {name}: its {say.bars(ss.tf)} are built from its hourly bars, which "
-                            f"start {df.index[0]:%d %b %Y}."))
+    notices.append(("info", f"Yahoo keeps almost no daily bars for {name}: its {say.bars(ss.tf)} are built from its hourly bars, which "
+                            f"start {df.index[0]:%d %b %Y}." + (f" The same share on NSE has its longer history. [open NSE:{D.name_of(twin)[0]}]" if (twin := LISTS.twin(ticker)) else "")))
 if meta.get("filled") and not intraday:
     fl = [f"{pd.Timestamp(d):%d %b}" for d in meta["filled"][-4:]]
     notices.append(("info", f"Yahoo's daily bars for {name} are missing or wrong on {', '.join(fl)}: "

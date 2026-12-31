@@ -8,11 +8,9 @@ back to an even spread over the bar's range, exactly as the script does where in
 from __future__ import annotations
 
 import functools
-import json
 import math
 import re
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -20,6 +18,7 @@ import pandas as pd
 from logger_config import console
 
 from . import formula as F, kite as KT
+from .listed import LISTS
 from .profile import ltf_seconds, session_bars
 
 
@@ -171,18 +170,23 @@ UNAVAILABLE = {
 _NSE_FRONT = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50"}
 
 
+def _on_bse(name: str) -> bool:
+    """Whether BSE alone has futures of this name: one of its indices, or what Kite lists there."""
+    return name not in _NSE_FRONT and (name == "SENSEX" or name in LISTS.indices or f"BFO:{name}" in KT.LINK.fronts and f"NFO:{name}" not in KT.LINK.fronts)
+
+
 def _future(ex: str, tk: str) -> str | None:
     """The ticker of an Indian future or option as the terminal keeps it (MCX:GOLD1!, NFO:NIFTY1!), or None when it is not one."""
     front = re.fullmatch(r"(.+?)([12])!", tk)
     if not ex and (m := re.fullmatch(rf"(.+?)\d\d(?:{'|'.join(KT.MONTHS)})FUT", tk)):         # CRUDEOILM27FEBFUT: its name says whose it is
-        return f"{'MCX' if m[1] in KT.COMMODITY else 'BFO' if m[1] in ('SENSEX', 'BANKEX') else 'NFO'}:{tk}"
+        return f"{'MCX' if m[1] in KT.COMMODITY else 'BFO' if _on_bse(m[1]) else 'NFO'}:{tk}"
     if ex in KT.ONLY:
         return f"{ex}:{tk}" if front or re.search(r"\d\w*FUT$|\d(CE|PE)$", tk) else f"{ex}:{tk}1!"
     if not front:
         return None
     if ex in ("NSE", "BSE", "NSEIX") or not ex and front[1] in _NSE_FRONT:
         return f"{'BFO' if ex == 'BSE' else 'NFO'}:{tk}"
-    return f"MCX:{tk}" if not ex and front[1] in KT.COMMODITY else None
+    return f"MCX:{tk}" if not ex and front[1] in KT.COMMODITY else f"BFO:{tk}" if not ex and _on_bse(front[1]) else None
 
 
 def hint(symbol: str) -> str:
@@ -250,7 +254,12 @@ def resolve(symbol: str) -> tuple[str, str, str, str]:
         for row in WATCHLIST:              # TradingView's prefixed names: NSE:NIFTY, TVC:GOLD, CME_MINI:ES1!
             if tk == row[0]:
                 return row[:4]
+        if ex == "BSE":
+            tk = LISTS.share(tk) or tk                 # BSE:500325 is BSE:RELIANCE
+            return tk, LISTS.index(tk) or _abroad(ex, tk), ex, LISTS.company("BSE", tk) or tk
         return tk, _abroad(ex, tk), ex, tk
+    if code := LISTS.share(tk.removesuffix(".BO")):
+        return code, f"{code}.BO", "BSE", LISTS.company("BSE", code)
     return s.upper(), s.upper(), "", s.upper()
 
 
@@ -1091,7 +1100,9 @@ def name_of(ticker: str) -> tuple[str, str]:
         return F.write(F.replace(t, shown.get), nice=True), formula_name(ticker)
     if ticker.endswith((".NS", ".BO")):
         sym = ticker[:-3]
-        return sym, nse_names().get(sym, (sym, 0))[0]
+        if ix := LISTS.of.get(ticker):
+            return ix, LISTS.indices.get(ix, ix)
+        return sym, LISTS.company("BSE" if ticker.endswith(".BO") else "NSE", sym) or sym
     if KT.only(ticker):
         return ticker.partition(":")[2], KT.describe(ticker)
     return ticker, ticker
@@ -1138,24 +1149,14 @@ KINDS = {"EQUITY": "Stocks", "ETF": "Funds", "MUTUALFUND": "Funds", "INDEX": "In
          "CURRENCY": "Forex", "CRYPTOCURRENCY": "Crypto"}
 
 
-@functools.lru_cache(maxsize=1)
 def nse_names() -> dict[str, tuple[str, int]]:
-    """{symbol: (company or fund, 0 in the Nifty 50, 1 in the Nifty 500, else 2)} from NSE's own lists (scripts/update_symbols.py), which the search in the browser reads too."""
-    try:
-        rows = json.loads((Path(__file__).resolve().parents[1] / "ui" / "static" / "bridge" / "symbols.json").read_text(encoding="utf-8"))
-        return {r[0]: (r[1], r[3]) for r in rows}
-    except (OSError, ValueError):
-        return {}
+    """{symbol: (company or fund, 0 in the Nifty 50, 1 in the Nifty 500, else 2)} from NSE's own lists (engine/listed.py), which the search in the browser reads too."""
+    return LISTS.names
 
 
-@functools.lru_cache(maxsize=1)
 def nse_funds() -> frozenset[str]:
     """NSE's exchange-traded funds, as Yahoo tickers. Yahoo calls every one of them a company."""
-    try:
-        rows = json.loads((Path(__file__).resolve().parents[1] / "ui" / "static" / "bridge" / "symbols.json").read_text(encoding="utf-8"))
-        return frozenset(f"{r[0]}.NS" for r in rows if r[2] == "F")
-    except (OSError, ValueError):
-        return frozenset()
+    return LISTS.funds
 
 
 def typed(text: str, quote_of=None, search_of=None) -> str | None:
@@ -1164,6 +1165,8 @@ def typed(text: str, quote_of=None, search_of=None) -> str | None:
     A watchlist name or anything already exact (NSE:TCS, GC=F, ^NSEI, RELIANCE.NS) is itself. Then, in order: a symbol
     NSE lists (RELIANCE is NSE:RELIANCE), a ticker Yahoo quotes (AAPL), a company whose name begins so on NSE, and the
     first answer of Yahoo's search. NSE comes before the same letters abroad (INFY); NYSE:INFY still opens the other.
+    BSE's own come after NSE's: its number for a share (500325), a share listed there alone, one of its indices. Letters that are
+    another company's in the United States (META) stay that company's, as BSE:META opens the other.
     A formula (engine/formula.py) is each of its symbols found so. One that cannot be read raises FormulaError, which says why."""
     quote_of, search_of = quote_of or (lambda t: quotes((t,)).get(t)), search_of or search
     s = clean_symbol(text)
@@ -1177,10 +1180,15 @@ def typed(text: str, quote_of=None, search_of=None) -> str | None:
     if any(up in (r[0], r[1].upper()) for r in WATCHLIST):
         return up
     if re.search(r"[:=^!]|\.[A-Z]{1,3}$|-USD$", up):
-        return up
+        code = LISTS.share(up.removeprefix("BSE:").removesuffix(".BO"))
+        return f"BSE:{code}" if code else up
     names = nse_names()
     if up in names:
         return f"NSE:{up}"
+    if code := LISTS.share(up):
+        return f"BSE:{code}"
+    if up in LISTS.bse and LISTS.us and up not in LISTS.us or up in LISTS.indices and up not in LISTS.us and (LISTS.index(up) in LISTS.of or KT.serves(f"{up}.BO")):
+        return f"BSE:{up}"
     try:
         if c := KT.contract(s):                            # crude oil mini feb
             return c
@@ -1196,6 +1204,11 @@ def typed(text: str, quote_of=None, search_of=None) -> str | None:
     starts = [k for k, n in names.items() if n[0].upper().startswith(up)] if len(up) >= 3 else []
     if starts:
         return "NSE:" + min(starts, key=lambda k: (names[k][1], len(names[k][0]), k))
+    if up in LISTS.bse:
+        return f"BSE:{up}"
+    alone = [k for k, v in LISTS.bse.items() if not v[3] and v[0].upper().startswith(up)] if len(up) >= 3 else []
+    if alone:
+        return "BSE:" + min(alone, key=lambda k: (len(LISTS.bse[k][0]), k))
     hits = search_of(s)
     if not hits and (t := formula_in(s, loose=True)) is not None:       # AAPL-MSFT: no symbol of that name, so a difference
         return _typed_formula(t, quote_of, search_of)
@@ -1208,6 +1221,25 @@ def _typed_formula(t, quote_of, search_of) -> str | None:
     if lost := [x for x, y in found.items() if not y]:
         raise F.FormulaError(f"nothing is found for {lost[0]}")
     return F.write(F.replace(t, found.get))
+
+
+def _on_bse_lists(q: str, most: int = 8) -> list[dict]:
+    """What BSE's own lists have for a query: Yahoo's search misses most of its smaller shares, and does not know its numbers."""
+    up, out = clean_symbol(q).upper().removeprefix("BSE:").strip(), []
+    if code := LISTS.share(up):
+        out = [(0, code), (1, f"NSE:{code}")] if LISTS.bse[code][3] else [(0, code)]
+    elif len(up) >= 2:
+        for s, (name, _, _, both) in LISTS.bse.items():
+            n = 0 if s == up else 9 if both else 1 if s.startswith(up) else 2 if len(up) > 2 and f" {name.upper()}".find(f" {up}") >= 0 else 9
+            if n < 9:
+                out.append((n, s))
+        out += [(0 if s == up else 3, s) for s, n in LISTS.indices.items() if s in LISTS.yahoo and (s == up or len(up) > 2 and up in n.upper())]
+    made = []
+    for _, s in sorted(out, key=lambda x: (x[0], len(x[1]), x[1]))[:most]:
+        ex, _, k = ("BSE:" + s if not s.startswith("NSE:") else s).partition(":")
+        kind = "Indices" if k not in LISTS.bse else "Funds" if LISTS.bse[k][1] == "F" else "Stocks"
+        made.append(dict(symbol=f"{ex}:{k}", ticker=k, name=LISTS.company(ex, k) or k, exchange=ex, kind=kind))
+    return made
 
 
 def search(query: str, limit: int = 25) -> list[dict]:
@@ -1223,7 +1255,7 @@ def search(query: str, limit: int = 25) -> list[dict]:
             return []
         nm, tk, ex, desc = resolve(sym)
         return [dict(symbol=sym, ticker=nm, name=desc, exchange=ex, kind="Formula")]
-    out = KT.search(q)
+    out = KT.search(q) + _on_bse_lists(q)
     try:
         quotes = yf.Search(q, max_results=limit, news_count=0, lists_count=0).quotes
     except Exception as e:
@@ -1243,7 +1275,9 @@ def search(query: str, limit: int = 25) -> list[dict]:
             if tk.endswith(".NS"):
                 sym = "NSE:" + tk[:-3]
             elif tk.endswith(".BO"):
-                sym = "BSE:" + tk[:-3]
+                sym = "BSE:" + (LISTS.of.get(tk) or tk[:-3])
+        if any(x["symbol"] == sym for x in out):
+            continue
         out.append(dict(symbol=sym, ticker=tk, name=r.get("longname") or r.get("shortname") or tk,
                         exchange=r.get("exchDisp") or r.get("exchange") or "", kind=kind))
     return out
@@ -1418,12 +1452,8 @@ CONTRACTS = {"ES=F": 50, "NQ=F": 20, "YM=F": 5, "RTY=F": 50, "GC=F": 100, "SI=F"
 _NSE_FUTURE = {"^NSEI": "NIFTY", "^NSEBANK": "BANKNIFTY", "NIFTY_FIN_SERVICE.NS": "FINNIFTY"}
 
 
-@functools.lru_cache(maxsize=1)
 def nse_lots() -> dict[str, int]:
-    try:
-        return json.loads((Path(__file__).with_name("lots.json")).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    return LISTS.lots
 
 
 def future_lot(ticker: str) -> int | None:

@@ -43,12 +43,13 @@ def _pair(w: str) -> str | None:
 def known(w: str) -> bool:
     """Whether these letters are a symbol by themselves, without asking anyone."""
     from . import data as D, kite as KT
+    from .listed import LISTS
     if NUMBER.fullmatch(w) or _pair(w) or any(w in (r[0], r[1].upper()) for r in D.WATCHLIST) or w in KT.COMMODITY:
         return True
     ex, _, s = w.rpartition(":")
     if ex:
-        return bool(s) and "/" not in s and (s in D.nse_names() if ex in ("NSE", "BSE") and not s.endswith("!") else "-" not in s)
-    return w in D.nse_names() or bool(re.fullmatch(r"[^-/]+(!|=[FX])|\^[^-/]+|[^-/]+\d\d[A-Z]{3}FUT|[^/]+\.[A-Z]{1,3}|[A-Z0-9]{2,6}-USD|[A-Z]{1,4}-[AB]", w))
+        return bool(s) and "/" not in s and (s in (LISTS.bse if ex == "BSE" else LISTS.names) or s in LISTS.names or s in LISTS.indices if ex in ("NSE", "BSE") and not s.endswith("!") else "-" not in s)
+    return w in LISTS.names or w in LISTS.bse or bool(re.fullmatch(r"[^-/]+(!|=[FX])|\^[^-/]+|[^-/]+\d\d[A-Z]{3}FUT|[^/]+\.[A-Z]{1,3}|[A-Z0-9]{2,6}-USD|[A-Z]{1,4}-[AB]", w))
 
 
 def _word(w: str, loose: bool) -> list[str]:

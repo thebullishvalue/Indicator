@@ -12,6 +12,22 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.35.0] — 2026-12-31
+### Added
+- **BSE's own shares and funds are in the search,** marked BSE: some 2,300 that NSE does not list (NSDL, NSE itself). A share on both exchanges
+  opens on NSE, and its BSE row stands under it. Letters that are another company's in the United States (META) show both.
+- **BSE's numbers work:** 500325 is Reliance, on BSE or NSE.
+- **BSE's indices open without Kite,** Bankex among them, where Yahoo has them. BANKEX1! and SENSEX1! find their futures on Kite.
+- **What the exchanges list is asked for every day while the terminal runs,** from NSE's, BSE's and Nasdaq's own files (engine/listed.py): a new
+  listing, a new name, a new futures lot come by themselves. The page never waits for it, and an exchange that does not answer
+  leaves the last copy. The lists in the repository serve until the first answer.
+
+### Changed
+- **The note on a BSE share with little daily history at Yahoo** says that NSE's has more, and opens it at a press.
+
+### Fixed
+- **A company is told apart by its ISIN.** BSE:KALYANI carried the name of another company, NSE's KALYANI.
+
 ## [Terminal 1.34.1] — 2026-12-31
 ### Fixed
 - **The calendar's empty squares are empty again.** The days before the 1st and after the month's last were each drawn in a

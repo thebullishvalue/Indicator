@@ -29,6 +29,7 @@ import boot
 from logger_config import console
 
 from . import formula as F
+from .listed import LISTS
 
 TZ = "Asia/Kolkata"
 IST = 19800                       # the exchange's clock, in seconds ahead of UTC (India keeps no summer time)
@@ -278,7 +279,7 @@ def instrument(ticker: str) -> dict | None:
     if not LINK.insts:
         return None
     t = ticker.upper()
-    key = INDEX.get(t) or (f"NSE:{t[:-3]}" if t.endswith(".NS") else f"BSE:{t[:-3]}" if t.endswith(".BO") else t)
+    key = INDEX.get(t) or (f"NSE:{t[:-3]}" if t.endswith(".NS") else f"BSE:{LISTS.of.get(t) or t[:-3]}" if t.endswith(".BO") else t)
     ex, _, sym = key.partition(":")
     if ex not in ("NSE", "BSE", *ONLY) or not sym:
         return None
@@ -639,7 +640,6 @@ def bars(ticker: str, tfk: str, fresh: float = 20.0, days: int | None = None, ah
 
 def facts(ticker: str, df: pd.DataFrame, tfk: str = "") -> dict:
     """What a page needs to know of an instrument beside its bars."""
-    from .data import nse_names
     x = instrument(ticker)
     q = LAST.get(x["token"])
     seen = pd.Timestamp(q["at"], unit="s", tz="UTC").tz_convert(TZ) if q and q.get("at") else None
@@ -647,7 +647,7 @@ def facts(ticker: str, df: pd.DataFrame, tfk: str = "") -> dict:
     a, b = session(x, traded)
     index = x["seg"] == "INDICES"
     kind = "INDEX" if index else "FUTURE" if x["kind"] == "FUT" else "OPTION" if x["kind"] in ("CE", "PE") else "EQUITY"
-    nm = nse_names().get(x["sym"], ("", 0))[0] if x["ex"] in ("NSE", "BSE") else describe(ticker)
+    nm = LISTS.company(x["ex"], x["sym"]) if x["ex"] in ("NSE", "BSE") else describe(ticker)
     return dict(source="Kite", priceHint=len(f"{x['tick']:.6f}".rstrip("0").partition(".")[2]) if only(ticker) else 2, tick=x["tick"] if only(ticker) else None, exchangeName=x["ex"], fullExchangeName=EXCHANGE.get(x["ex"], x["ex"]),
                     longName=nm or nice(x["name"]) or x["sym"], currency="INR", exchangeTimezoneName=TZ, instrumentType=kind, lot=x["lot"],
                     regularMarketTime=seen if seen is not None else (df.index[-1] if len(df) and tfk not in ("D", "W", "M") else None),

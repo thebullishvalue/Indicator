@@ -1,4 +1,5 @@
-# The search's list of NSE shares and funds, and NSE's futures lots, renewed from NSE every Saturday morning (IST), while the markets are closed.
+# The repository's copy of NSE's shares, funds and futures lots, renewed every Saturday morning (IST), while the markets are closed. The running terminal
+# asks NSE and BSE itself every day (terminal/engine/listed.py); this copy serves it until the first answer.
 # It commits only when the list changed and the tests pass; a commit makes Streamlit Cloud redeploy the terminal.
 # On any branch but main it is a dry run: everything except the commit.
 name: NSE symbols
@@ -7,7 +8,7 @@ on:
     - cron: "37 2 * * 6"      # 08:07 IST
   workflow_dispatch:
   push:
-    paths: [".github/workflows/symbols.yml", "terminal/scripts/update_symbols.py"]
+    paths: [".github/workflows/symbols.yml", "terminal/scripts/update_symbols.py", "terminal/engine/listed.py"]
 permissions:
   contents: write
 concurrency:

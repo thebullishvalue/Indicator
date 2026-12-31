@@ -167,6 +167,7 @@ html body [data-testid="stToastContainer"] { top: auto !important; bottom: 16px 
 /* ── Notices: the chart's data conditions, behind a word in the header ──── */
 .cb-status { display: flex; align-items: center; gap: 6px; }
 .cb-note { cursor: pointer; } .cb-note:hover, .cb-note[aria-expanded="true"] { border-color: currentColor; }
+.an-note .an-open { color: var(--accent); cursor: pointer; white-space: nowrap; font-weight: 600; } .an-note .an-open:hover, .an-note .an-open:focus-visible { text-decoration: underline; }
 .cb-note-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .an-note { position: fixed; z-index: 999980; width: min(440px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--surface-1);
   border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); }
