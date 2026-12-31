@@ -148,7 +148,7 @@ def test_the_averages_are_the_scripts_and_their_colours_are_theirs_alone():
     assert not any(off["sma50"]["v"]) and not any(off["sma200"]["v"])
 
 
-def test_the_up_down_signal_is_the_scripts_and_starts_off():
+def test_the_stronger_weaker_signal_is_the_scripts_and_starts_off():
     import re
     import numpy as np
     from ui import inputs as I
@@ -168,8 +168,37 @@ def test_the_up_down_signal_is_the_scripts_and_starts_off():
         assert s["dirN"][k] == run
     assert set(e["alerts"]) == set(re.findall(r'alertcondition\(.*?title = "([^"]+)"', pine)) == set(UP_.ALERT_TEXT)
     off = P.run(bars(900, 1400.0), P.Inputs())
-    assert not off["alerts"]["Trend · signal up"].any() and not off["alerts"]["Trend · signal down"].any()
+    assert not off["alerts"]["Trend · stronger"].any() and not off["alerts"]["Trend · weaker"].any()
     on, plain = drawn(1400.0, 2, call=True)[0], drawn(1400.0, 2)[0]
     at = lambda w: [x is not None for x in w["tS"]["v"]]      # noqa: E731  the rail stands for as long as the state does
     assert at(on) == [bool(x) for x in P.run(bars(px=1400.0, dec=2), P.Inputs())["series"]["dirS"]] and any(at(on)) and not any(plain["tS"]["v"])
     assert on["markers"] == plain["markers"]                  # and nothing of it is on the candles
+    k = {n: float(v) for n, v in re.findall(r"const float (\w+)\s*= ([\d.]+)", pine)}
+    assert (k["RAIL_Y"], k["RAIL_H"], k["TAPE_Y"], k["TAPE_H"]) == (C.RAIL_Y, C.RAIL_H, C.TAPE_Y, C.TAPE_H)
+
+
+def plot_counts(pine):
+    """TradingView's count (Pine docs, Limitations, Plot limits): one a call, and one more for every colour that is not a constant."""
+    code = "\n".join(x.split("//")[0] for x in pine.splitlines())
+    n = 0
+    for m in re.finditer(r"^\s*(?:\w+\s*=\s*)?(plot|plotshape|plotchar|plotarrow|plotbar|plotcandle|bgcolor|barcolor|fill|alertcondition)\(", code, re.M):
+        assert m[1] in ("plot", "plotshape", "alertcondition"), "teach plot_counts its rule first"
+        k, depth, quoted, args = m.end(), 0, False, [""]
+        while quoted or depth or code[k] != ")":
+            ch = code[k]
+            quoted ^= ch == '"'
+            depth += 0 if quoted else (ch in "([") - (ch in ")]")
+            if ch == "," and not depth and not quoted:
+                args.append("")
+            else:
+                args[-1] += ch
+            k += 1
+        named = dict(a.strip().split(" = ", 1) for a in args if re.match(r"\s*\w+ = ", a))
+        ink = [] if m[1] == "alertcondition" else [args[2] if m[1] == "plot" else args[4], named.get("textcolor", "#0")]
+        n += 1 + sum(not x.strip().startswith("#") for x in ink)
+    return n
+
+
+@pytest.mark.parametrize("name", ["anumaan.pine", "pragyam.pine"])
+def test_the_script_stays_under_tradingviews_plot_limit(name):
+    assert plot_counts((ROOT.parent / name).read_text(encoding="utf-8")) <= 62      # 64 is the limit: two are kept free

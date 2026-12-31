@@ -173,7 +173,7 @@ surprise crossing **up** with a green tape (no edge in either decade), and the b
 back inside the band from below while the weekly is stretched - which finds bottoms nearly half the time but earns
 nothing after them.
 
-## The up / down signal (v2.10, off by default)
+## The stronger / weaker signal (v2.10, off by default)
 
 The pane's five readings on 2,559 NSE shares, 2007–26 ([protocol](../research/signal/PROTOCOL.md), [results](../research/signal/README.md)):
 which move together, what each and each combination was followed by, and which score of them works on years it was not fitted on.
@@ -183,15 +183,16 @@ which move together, what each and each combination was followed by, and which s
   bumpy, not which way.
 - **Mixing the five did not help.** Weights, products, points, tables and boosted trees: none did better than the trend alone by more than chance.
 
-So the signal is the trend tape as a state: UP from +1.06 until under +0.49, DOWN from −0.55 until above 0.
+So the signal is the trend tape as a state: stronger from +1.06 until under +0.49, weaker from −0.55 until above 0. It is drawn as a thin rail under
+the trend tape for as long as the state lasts, and nothing of it is on the candles, because what held was being in the state, not the bar it starts on.
 
-| 21 sessions, against the equal-weight market | UP | DOWN | A DOWN share itself |
+| 21 sessions, against the equal-weight market | Stronger | Weaker | A weaker share itself |
 |---|---|---|---|
 | 500 most liquid, 2017–26 | +0.6% (t 2.9) | −0.9% (t −5.1) | +0.5% |
 | Ranks 1001–1500, 2017–26 | +0.7% (t 1.3) | −0.9% (t −3.6) | +1.2% |
 
-It missed the bar set before the test (UP on the smaller shares, and too few of those before 2017 to judge), so it is a switch that starts off. What it is not:
-a call that price will rise or fall (DOWN shares still rose on average), an entry (the bar it starts on had no dependable edge), or a reading
+It missed the bar set before the test (stronger, on the smaller shares, and too few of those before 2017 to judge), so it is a switch that starts off. What it is not:
+a call that price will rise or fall (weaker shares still rose on average), an entry (the bar it starts on had no dependable edge), or a reading
 for other markets: on 109 US shares, indices, commodities, currencies, bonds and coins neither side showed anything.
 
 ## What it does not do
@@ -243,10 +244,10 @@ Trend and stretch ladder share green and red and are told apart by height and st
 | Price chart | Dashed lines across the cone (drawn with the cone) | long and short stops at the stated touch probability, each named at the cone's far corner |
 | Price chart | Midline (quiet neutral) | the middle of the landing band; where price stands against H bars ago. A description, not a signal |
 | Price chart | SMA 50 (bright teal), SMA 200 (deep teal, thicker) | the average close of the last 50 and 200 bars of this chart. Context: the cone, tapes and exposure do not read them |
-| Price chart | UP / DOWN and a grey dot (off by default) | where the up / down signal starts and ends: stronger or weaker than the market, not a forecast of price |
 | Price chart | Landing band (faint) | the cone drawn H bars ago; a close outside it is a surprise |
 | Pane | Columns against the landing band | the surprise: the realised move ÷ the forecast made H bars ago. Solid when the close left the band (a miss); green or red when the trend backs the move, neutral when it does not |
 | Pane | Four tapes | trend (deep green / red) with the thin stretch ladder above it; risk (gold) with thin risk momentum below it |
+| Pane | Thin rail under the trend tape (off by default) | the stronger (green) / weaker (red) state while it lasts: against the market, not a forecast of price |
 | Pane · Proof view | Two lines | following exposure against buy and hold on this chart |
 | Table (off by default) | Eight short rows | cone, long stop and size, short stop and size, exposure, this chart's record, risk, trend, Sharpe against buy and hold |
 | Status line | One value | the surprise |
@@ -255,7 +256,7 @@ Gold always means risk, never up or down.
 
 ## Status
 
-- **v2.10** adds the up / down signal (above), off by default; no engine number changed. Only `anumaan.pine` has it. It has not yet been loaded in TradingView.
+- **v2.10** adds the stronger / weaker signal (above), off by default; no engine number changed. Only `anumaan.pine` has it. A first draft passed TradingView's limit of 64 plot counts (74); it is at 62 now, and has not been loaded again since.
 - **v2.9** adds SMA 50 and SMA 200 to the price chart; no engine number changed. Only `anumaan.pine` has them, not `pragyam.pine`. v2.9 has not yet been loaded in TradingView.
 - **v2.8** replaces the proven-state triangles with the pull-back mark (above); no engine number changed. `pragyam.pine` carries the same change and stays identical apart from the name. v2.8 has not yet been loaded in TradingView: the change is one condition, one mark and one alert.
 - **v2.7** renames the script to Anumaan (`pragyam.pine` stays, identical apart from the name), turns the forward cone off by default, and repairs and bounds the volume profile; no engine number changed. Its row search halved with `(lo + hi) / 2`, which Pine v6 makes fractional: rows went in out of order and POC, VAH and VAL stood at an older session's values while the histogram showed this one. For TradingView's execution-time limit, the profile is now built only over the stretch it draws from (two naked-POC ages and three sessions), with about sixteen intrabars per chart bar, read only inside that stretch, and its value area is walked only where it is read. The script now runs on the last 5,000 bars: daily charts load a symbol's whole history (13,000+ bars for DXY, or gold and silver on TVC and ICE), which ran past the time limit.
@@ -275,6 +276,6 @@ python3 direction_null.py > direction_null.txt     # the search that came back e
 python3 study_mid.py > midline.txt                 # the midline observation
 python3 study_obs.py > observations.txt            # stop asymmetry and VWAP
 python3 study_flip.py > flips.txt                  # column-flip signals
-# the up / down signal: see signal/README.md
+# the stronger / weaker signal: see signal/README.md
 python3 preview.py                                 # docs/preview_*.png
 ```

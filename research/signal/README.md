@@ -2,7 +2,7 @@
 
 **Verdict: the signal missed the bar fixed in [PROTOCOL.md](PROTOCOL.md).** The trend tape is the only reading that leads anything. DOWN (weaker than the market)
 held on both later samples, UP only on the 500 most liquid shares. The protocol said nothing would be drawn if it failed; the owner had asked for an
-indication, so it exists as a switch that is **off** until someone turns it on, with these numbers on it.
+indication, so it exists as a switch that is **off** until someone turns it on, with these numbers on it. The script calls UP *stronger* and DOWN *weaker*, which is what was measured, and draws the state as a rail under the trend tape.
 
 2,559 NSE shares, daily, 2006 to 24 Dec 2026, dead ones included. Checks first: the published pull-back result came out again (+1.48% / +0.82% against
 +1.49% / +0.88%), and 99.99% of 1.68 million returns are Vyapti's.

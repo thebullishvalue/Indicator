@@ -39,8 +39,8 @@ ALERT_TEXT = {
     "Midline · close below": "Crossed below the middle of the range forecast for it.",
     "Exposure · changed": "The share of a full position to hold changed.",
     "Trend · pull-back in a strong trend": "A strong trend whose last horizon just turned negative.",
-    "Trend · signal up": "The trend tape reached +1.06: stronger than the market.",
-    "Trend · signal down": "The trend tape reached -0.55: weaker than the market.",
+    "Trend · stronger": "The trend tape reached +1.06: stronger than the market.",
+    "Trend · weaker": "The trend tape reached -0.55: weaker than the market.",
     "Ledger · proven state, positive": "Entered a state this chart's history marks positive.",
     "Ledger · proven state, negative": "Entered a state this chart's history marks negative.",
 }

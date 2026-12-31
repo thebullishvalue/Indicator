@@ -14,12 +14,17 @@ a chart or a number looks.
 
 ## [Terminal 1.37.0 · Script 2.10] — 2026-12-31
 ### Added
-- **An up / down signal, off by default,** in `anumaan.pine` and in the terminal: Settings › Display › Up / down signal. UP or DOWN stands where it
-  starts, a grey dot where it ends, and the trend tape's tag says which is on and for how many bars. Two alerts come with it. No engine number changed.
+- **A stronger / weaker signal, off by default,** in `anumaan.pine` and in the terminal: Settings › Display › Stronger / weaker signal. A thin rail
+  under the trend tape, green or red, stands for as long as the state lasts, and the tape's tag says for how many bars. Nothing of it is on the
+  candles: it is a state, not an entry. Two alerts come with it. No engine number changed.
 - **It is the trend tape as a state,** because that is what the study of all five readings found (`research/signal`): the other four added
-  nothing dependable. It means stronger or weaker than the market, not that price will rise or fall.
-- **It is off because it missed the bar set beforehand.** DOWN held on both later samples; UP held on the NSE's 500 most liquid shares and not on
-  smaller ones. On 109 other markets neither side showed anything.
+  nothing dependable. It is against the market, not a forecast that price will rise or fall.
+- **It is off because it missed the bar set beforehand.** Weaker held on both later samples; stronger held on the NSE's 500 most liquid shares and
+  not on smaller ones. On 109 other markets neither side showed anything.
+
+### Changed
+- **The script uses 62 of TradingView's 64 plot counts.** A changing colour counts as one more on every plot, so 2.9 was at 64 with no room left. The
+  midline's cross marks (off by default) are labels now, the last few hundred of them, and a test keeps the count.
 
 ## [Terminal 1.36.0 · Script 2.9] — 2026-12-31
 ### Added

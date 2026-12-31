@@ -14,14 +14,18 @@
 //  (Developed as Kasauti through v2.3 and as Pragyam through v2.7; the engine
 //  is unchanged.)
 //
-//  v2.10 · AN UP / DOWN SIGNAL, OFF BY DEFAULT. No engine number changed.
+//  v2.10 · A STRONGER / WEAKER SIGNAL, OFF BY DEFAULT. No engine number changed.
 //    · The five readings of the pane were taken apart on 20 years of NSE
 //      shares (research/signal). Only the trend tape led what followed; the
 //      surprise, ladder, risk and risk momentum added nothing dependable.
 //    · So the signal is the trend tape as a state, with a gap between where it
 //      starts and where it ends. It says stronger or weaker than the market,
-//      not up or down in price. DOWN passed its test. UP passed on the 500
-//      most liquid shares and not on smaller ones, so the switch starts off.
+//      not up or down in price. Weaker passed its test. Stronger passed on the
+//      500 most liquid shares, not on smaller ones, so the switch starts off.
+//    · It is a RAIL under the trend tape, there for as long as the state is:
+//      a state, not an entry, so nothing of it is on the candles.
+//    · PLOT COUNTS: 62 of TradingView's 64 (a changing colour counts as one
+//      more). The midline's cross marks became labels to make the room.
 //
 //  v2.9 · TWO MOVING AVERAGES. No engine number changed.
 //    · SMA 50 and SMA 200 of the close, in this chart's bars, on the price
@@ -235,7 +239,7 @@
 // twenty years of daily data: the risk forecast needs 252 to warm up, the risk
 // rank 752, and the learned widths settle within a few hundred.
 indicator("Anumaan · Calibrated Risk, Exposure and Self-Audit", shorttitle = "Anumaan", overlay = false,
-     max_lines_count = 500, max_labels_count = 100, max_boxes_count = 500, calc_bars_count = 5000)
+     max_lines_count = 500, max_labels_count = 500, max_boxes_count = 500, calc_bars_count = 5000)
 
 // ───────────────────────────────────────────────────────────────────────────
 //  INPUTS
@@ -256,7 +260,7 @@ bool   inpTrail = input.bool(false, "Stop history", group = G_D, tooltip = "Wher
 bool   inpTbl   = input.bool(false, "Table", group = G_D, tooltip = "Eight short rows on the price chart: cone, stops and size, exposure, this chart's record, risk, trend, Sharpe against buy and hold.", display = display.none)
 string inpPos   = input.string("Bottom left", "    Corner", options = ["Bottom left", "Top left", "Bottom right", "Top right"], group = G_D, tooltip = "Bottom left is clear of the volume profile.", display = display.none)
 bool   inpMark  = input.bool(true, "Pull-back marks", group = G_D, tooltip = "A faint triangle under a bar where the trend tape is 1 or more and the surprise column crosses below zero: a pull-back in a strong trend.\n\nMeasured on the NSE's 500 most liquid stocks, daily bars: the next 21 sessions beat the equal-weight market by +1.4% (2007-16) and +0.9% (2017-26). About one round trip's cost - context, not a trade.", display = display.none)
-bool   inpCall  = input.bool(false, "Up / down signal", group = G_D, tooltip = "The trend tape as a state. UP starts at +1.06 or more and lasts until it is under +0.49; DOWN starts at -0.55 or less and lasts until it is above 0. A word marks the start, a grey dot the end.\n\nIt means stronger or weaker than the market, not that price will rise or fall. Measured on NSE shares' daily bars, 2017-26, 21 sessions against the equal-weight market: UP +0.6%, DOWN -0.9%. DOWN shares still rose 0.5%. UP did not pass its test on smaller shares, which is why this is off. On 109 other markets it showed nothing.", display = display.none)
+bool   inpCall  = input.bool(false, "Stronger / weaker signal", group = G_D, tooltip = "A thin line under the trend tape while the share is in a stronger (green) or weaker (red) state; none otherwise. Stronger starts at a trend of +1.06 and ends under +0.49; weaker starts at -0.55 and ends above 0. Needs the tapes on.\n\nAgainst the market: not a forecast that price will rise or fall, and not an entry. Measured on NSE shares' daily bars, 2017-26, 21 sessions against the equal-weight market: stronger +0.6%, weaker -0.9%. Weaker shares still rose 0.5%. Stronger did not pass its test on smaller shares, which is why this is off. On 109 other markets it showed nothing.", display = display.none)
 bool   inpSma50 = input.bool(true, "SMA 50", group = G_D, tooltip = "The average close of the last 50 bars of this chart. Bright teal, thin.\n\nContext: the cone, tapes and exposure do not read it.", display = display.none)
 bool   inpSma200 = input.bool(true, "SMA 200", group = G_D, tooltip = "The average close of the last 200 bars of this chart; it starts at the 200th. Deep teal, thicker.\n\nContext: the cone, tapes and exposure do not read it.", display = display.none)
 string inpTheme = input.string("Auto", "Theme", options = ["Auto", "Light", "Dark"], group = G_D, tooltip = "Auto follows the chart background.", display = display.none)
@@ -566,7 +570,7 @@ bool provenDn = barstate.isconfirmed and stEnter and proven == -1
 // column crosses below zero (Sanket v20/v23: measured, not learned on this chart).
 bool pullUp   = barstate.isconfirmed and T >= 1.0 and u < 0.0 and u[1] >= 0.0
 
-// The up / down signal: the trend tape as a state, ended nearer zero than it
+// The stronger / weaker signal: the trend tape as a state, ended nearer zero than it
 // starts, so it does not flicker (research/signal: cut-offs fixed on 2007-16).
 var int dirS = 0
 var int dirN = 0
@@ -576,7 +580,6 @@ dirN := dirNow == dirWas ? dirN + 1 : 1
 dirS := dirNow
 bool dirUp   = barstate.isconfirmed and dirNow == 1 and dirWas != 1
 bool dirDn   = barstate.isconfirmed and dirNow == -1 and dirWas != -1
-bool dirEnd  = barstate.isconfirmed and dirNow == 0 and dirWas != 0
 
 // Calibration over the last 250 settled forecasts - the recent record.
 float covRecent = 1.0 - ta.sma(settled ? (mU or mD ? 1.0 : 0.0) : na, 250)
@@ -1346,6 +1349,8 @@ const float TAPE_Y = 4.3                                    // inner tapes: 3.90
 const float TAPE_H = 0.40
 const float OUT_Y  = 5.15                                   // outer tapes: 4.93 - 5.37
 const float OUT_H  = 0.22
+const float RAIL_Y = 3.58                                   // the signal's rail, a gap below the trend tape: 3.51 - 3.65
+const float RAIL_H = 0.07
 
 // COLUMNS. Two channels, one meaning each:
 //   OPACITY  the measured event - solid when the close left the landing band,
@@ -1403,6 +1408,9 @@ plot(tapesOn ?  TAPE_Y + TAPE_H : na, "Tape · trend",          tapeT, 1, plot.s
 plot(tapesOn ?  OUT_Y  + OUT_H  : na, "Tape · stretch ladder", tapeL, 1, plot.style_columns, histbase =  OUT_Y  - OUT_H,  display = display.pane)
 plot(tapesOn ? -TAPE_Y + TAPE_H : na, "Tape · risk",           tapeR, 1, plot.style_columns, histbase = -TAPE_Y - TAPE_H, display = display.pane)
 plot(tapesOn ? -OUT_Y  + OUT_H  : na, "Tape · risk momentum",  tapeM, 1, plot.style_columns, histbase = -OUT_Y  - OUT_H,  display = display.pane)
+// THE SIGNAL (v2.10, off by default) · a thin rail under the trend tape, in its
+// own deep green or red, for as long as the state lasts; nothing when it is off.
+plot(tapesOn and inpCall and dirS != 0 ? RAIL_Y + RAIL_H : na, "Tape · signal", dirS == 1 ? C_UPD : C_DND, 1, plot.style_columns, histbase = RAIL_Y - RAIL_H, display = display.pane)
 
 // What each tape says, in words - long for tooltips, short for labels and the
 // table. One word for "not ready": warming.
@@ -1432,19 +1440,18 @@ plot(inpLand ? lower[inpH] : na,  "Landing band · lower",   color.new(C_CONE, 8
 plot(inpTrail ? stopL : na,       "Stop history · long",    color.new(C_DN, 50), 1, plot.style_stepline, force_overlay = true, display = display.pane + display.data_window)
 plot(inpTrail ? stopS : na,       "Stop history · short",   color.new(C_UP, 50), 1, plot.style_stepline, force_overlay = true, display = display.pane + display.data_window)
 plot(inpMid ? midL : na,          "Midline",                color.new(C_CONE, 50), 1, force_overlay = true, display = display.pane + display.data_window)
-plotshape(inpMid and inpMidMk and midUp and barstate.isconfirmed, "Midline · close above", shape.circle, location.belowbar, color.new(C_UP, 45), size = size.tiny, force_overlay = true, display = display.pane)
-plotshape(inpMid and inpMidMk and midDn and barstate.isconfirmed, "Midline · close below", shape.circle, location.abovebar, color.new(C_DN, 45), size = size.tiny, force_overlay = true, display = display.pane)
+// Labels, not plots: a script may use 64 plot counts, a changing colour is one
+// more on every plot, and labels are not counted. The last few hundred stay.
+if inpMid and inpMidMk and (midUp or midDn) and barstate.isconfirmed
+    label.new(bar_index, midUp ? low : high, yloc = midUp ? yloc.belowbar : yloc.abovebar, color = color.new(midUp ? C_UP : C_DN, 45), style = label.style_circle, size = size.tiny, force_overlay = true)
 plotshape(inpMark and pullUp,     "Pull-back in a strong trend", shape.triangleup, location.belowbar, color.new(C_UP, 45), size = size.tiny, force_overlay = true, display = display.pane)
-plotshape(inpCall and dirUp,      "Signal · up starts",   shape.labelup,   location.belowbar, color.new(C_UP, 45), text = "UP",   textcolor = C_TEXT, size = size.tiny, force_overlay = true, display = display.pane)
-plotshape(inpCall and dirDn,      "Signal · down starts", shape.labeldown, location.abovebar, color.new(C_DN, 45), text = "DOWN", textcolor = C_TEXT, size = size.tiny, force_overlay = true, display = display.pane)
-plotshape(inpCall and dirEnd,     "Signal · ends",        shape.circle,    location.abovebar, color.new(C_NEUT, 45), size = size.tiny, force_overlay = true, display = display.pane)
 
 // The cone and stops are drawings, and drawings do not move the price scale.
 // Two invisible points on the last bar keep both stops on screen.
 float topY = math.max(stopS, upper)
 float botY = math.min(stopL, lower)
-plot(inpCone and coneOk ? topY : na, "Scale anchor · top",    color.new(C_CONE, 100), 1, show_last = 1, editable = false, force_overlay = true, display = display.pane)
-plot(inpCone and coneOk ? botY : na, "Scale anchor · bottom", color.new(C_CONE, 100), 1, show_last = 1, editable = false, force_overlay = true, display = display.pane)
+plot(inpCone and coneOk ? topY : na, "Scale anchor · top",    #00000000, 1, show_last = 1, editable = false, force_overlay = true, display = display.pane)
+plot(inpCone and coneOk ? botY : na, "Scale anchor · bottom", #00000000, 1, show_last = 1, editable = false, force_overlay = true, display = display.pane)
 
 // ── the forward cone, the stops, and the tapes' names ─────────────────────
 // Present, not focal. The cone is an open outline - no fill, no closing edge
@@ -1483,7 +1490,7 @@ if barstate.islast
         array.push(lbs, f_stopTag(topY, "short stop " + f_px(stopS), C_CONE, true))
         array.push(lbs, f_stopTag(botY, "long stop " + f_px(stopL), C_CONE, false))
     if tapesOn
-        array.push(lbs, f_tapeTag( (TAPE_Y + OUT_Y) / 2.0, "LADDER " + ladShort + "\nTREND " + trWord + (inpCall and dirS != 0 ? "\nSIGNAL " + (dirS == 1 ? "UP" : "DOWN") + " " + str.tostring(dirN) : ""), tInk))
+        array.push(lbs, f_tapeTag( (TAPE_Y + OUT_Y) / 2.0, "LADDER " + ladShort + "\nTREND " + trWord + (inpCall and dirS != 0 ? "\n" + (dirS == 1 ? "STRONGER" : "WEAKER") + " " + str.tostring(dirN) : ""), tInk))
         array.push(lbs, f_tapeTag(-(TAPE_Y + OUT_Y) / 2.0, "RISK " + regTxt + "\nMOMENTUM " + rmWord, regRaw == 2 or rmS == 2 ? C_GOLD : C_NEUT))
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1560,10 +1567,10 @@ alertcondition(E != E[1] and not na(E[1]) and barstate.isconfirmed, title = "Exp
      message = "{{ticker}} {{interval}} · exposure moved one step. See the table's EXPOSURE row.")
 alertcondition(pullUp, title = "Trend · pull-back in a strong trend",
      message = "{{ticker}} {{interval}} · the trend tape is 1 or more and the surprise crossed below zero: a pull-back in a strong trend. Context, not a trade.")
-alertcondition(dirUp, title = "Trend · signal up",
-     message = "{{ticker}} {{interval}} · the up signal started: the trend tape reached +1.06. Stronger than the market, not a forecast that price will rise.")
-alertcondition(dirDn, title = "Trend · signal down",
-     message = "{{ticker}} {{interval}} · the down signal started: the trend tape reached -0.55. Weaker than the market, not a forecast that price will fall.")
+alertcondition(dirUp, title = "Trend · stronger",
+     message = "{{ticker}} {{interval}} · the stronger state started: the trend tape reached +1.06. Against the market; not a forecast that price will rise, not an entry.")
+alertcondition(dirDn, title = "Trend · weaker",
+     message = "{{ticker}} {{interval}} · the weaker state started: the trend tape reached -0.55. Against the market; not a forecast that price will fall.")
 alertcondition(provenUp, title = "Ledger · proven state, positive",
      message = "{{ticker}} {{interval}} · entered a state this chart's history has proven positive. This chart's own record only.")
 alertcondition(provenDn, title = "Ledger · proven state, negative",
