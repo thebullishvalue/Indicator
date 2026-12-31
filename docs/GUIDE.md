@@ -173,7 +173,7 @@ surprise crossing **up** with a green tape (no edge in either decade), and the b
 back inside the band from below while the weekly is stretched - which finds bottoms nearly half the time but earns
 nothing after them.
 
-## The stronger / weaker signal (v2.10, off by default)
+## The stronger / weaker signal (v2.10, v2.11, off by default)
 
 The pane's five readings on 2,559 NSE shares, 2007–26 ([protocol](../research/signal/PROTOCOL.md), [results](../research/signal/README.md)):
 which move together, what each and each combination was followed by, and which score of them works on years it was not fitted on.
@@ -189,11 +189,22 @@ the trend tape for as long as the state lasts, and nothing of it is on the candl
 | 21 sessions, against the equal-weight market | Stronger | Weaker | A weaker share itself |
 |---|---|---|---|
 | 500 most liquid, 2017–26 | +0.6% (t 2.9) | −0.9% (t −5.1) | +0.5% |
+| Ranks 501–1000, 2017–26 | +0.8% (t 3.4) | −1.2% (t −5.8) | |
 | Ranks 1001–1500, 2017–26 | +0.7% (t 1.3) | −0.9% (t −3.6) | +1.2% |
 
 It missed the bar set before the test (stronger, on the smaller shares, and too few of those before 2017 to judge), so it is a switch that starts off. What it is not:
 a call that price will rise or fall (weaker shares still rose on average), an entry (the bar it starts on had no dependable edge), or a reading
 for other markets: on 109 US shares, indices, commodities, currencies, bonds and coins neither side showed anything.
+
+**v2.11: built again from the literature** ([protocol](../research/rail/PROTOCOL.md), [results](../research/rail/README.md)). The rail looked like a trend's
+maturity, not its start. So eight readings, the five above with SMA 50, SMA 200 and VWAP, each got the job the published work gives it, and seven scores
+and an earlier start were tried.
+
+- **No mix beat the trend tape alone,** so the rule stays. SMA 50 over SMA 200 (correlation 0.88) and the close over SMA 200 (0.96) are the trend tape again; VWAP led nothing.
+- **It does come late:** seen afterwards, about three quarters of the move is behind it when it starts. Starting earlier gave a smaller edge in every group.
+- **Late is not finished.** What followed did not get worse with the state's age or with how stretched price was.
+- **Stressed risk is the one warning.** A stronger state on ranks 501–1000 beat its group by 0.3% in 21 sessions with risk stressed and by 1.2% to 1.8% without. So the green
+  goes faint. On the 500 most liquid the difference was small. A weaker state under stressed risk fell further behind, not less.
 
 ## What it does not do
 
@@ -256,6 +267,7 @@ Gold always means risk, never up or down.
 
 ## Status
 
+- **v2.11** rebuilds the signal from the literature: the rule stays, and its green goes faint while risk is stressed; no engine number changed, and still 62 plot counts. Not yet loaded in TradingView.
 - **v2.10** adds the stronger / weaker signal (above), off by default; no engine number changed. Only `anumaan.pine` has it. A first draft passed TradingView's limit of 64 plot counts (74); it is at 62 now, and has not been loaded again since.
 - **v2.9** adds SMA 50 and SMA 200 to the price chart; no engine number changed. Only `anumaan.pine` has them, not `pragyam.pine`. v2.9 has not yet been loaded in TradingView.
 - **v2.8** replaces the proven-state triangles with the pull-back mark (above); no engine number changed. `pragyam.pine` carries the same change and stays identical apart from the name. v2.8 has not yet been loaded in TradingView: the change is one condition, one mark and one alert.
@@ -276,6 +288,6 @@ python3 direction_null.py > direction_null.txt     # the search that came back e
 python3 study_mid.py > midline.txt                 # the midline observation
 python3 study_obs.py > observations.txt            # stop asymmetry and VWAP
 python3 study_flip.py > flips.txt                  # column-flip signals
-# the stronger / weaker signal: see signal/README.md
+# the stronger / weaker signal: see signal/README.md and rail/README.md
 python3 preview.py                                 # docs/preview_*.png
 ```

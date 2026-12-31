@@ -34,9 +34,9 @@ def bars(n=900, px=25000.0, dec=2, freq="5min", seed=3):
     return pd.DataFrame({k: v.round(dec) for k, v in d.items()} | dict(volume=rs.integers(1, 9e5, n).astype(float)), index=ix)
 
 
-def drawn(px, dec, tf="5m", **inputs):
+def drawn(px, dec, tf="5m", seed=3, **inputs):
     """(the payload before it is packed, the text that is sent)."""
-    df = bars(px=px, dec=dec, freq="5min" if tf == "5m" else "D")
+    df = bars(px=px, dec=dec, freq="5min" if tf == "5m" else "D", seed=seed)
     kept = {}
     real, inp = C.pack, {**P.Inputs().as_dict(), **inputs}
     C.pack = lambda p: kept.setdefault("p", p) and real(p)
@@ -173,6 +173,13 @@ def test_the_stronger_weaker_signal_is_the_scripts_and_starts_off():
     at = lambda w: [x is not None for x in w["tS"]["v"]]      # noqa: E731  the rail stands for as long as the state does
     assert at(on) == [bool(x) for x in P.run(bars(px=1400.0, dec=2), P.Inputs())["series"]["dirS"]] and any(at(on)) and not any(plain["tS"]["v"])
     assert on["markers"] == plain["markers"]                  # and nothing of it is on the candles
+    wary = s["dirWary"]                                       # v2.11: the green goes faint, and only it, while risk is stressed
+    assert (wary == ((d == 1) & (s["regRaw"] == 2))).all() and "bool dirWary = dirS == 1 and regRaw == 2" in pine
+    seed, f = next((q, x) for q in range(3, 60) for x in [P.run(bars(px=1400.0, dec=2, seed=q), P.Inputs())["series"]]
+                   if len(set(zip(x["dirS"].tolist(), x["dirWary"].tolist()))) == 4)       # bars with a stronger state under stressed risk
+    c = drawn(1400.0, 2, seed=seed, call=True)[0]["tS"]["c"]
+    look = {(int(q), bool(w)): c[i] for i, (q, w) in enumerate(zip(f["dirS"], f["dirWary"])) if q}
+    assert set(look) == {(1, False), (1, True), (-1, False)} and len(set(look.values())) == 3
     k = {n: float(v) for n, v in re.findall(r"const float (\w+)\s*= ([\d.]+)", pine)}
     assert (k["RAIL_Y"], k["RAIL_H"], k["TAPE_Y"], k["TAPE_H"]) == (C.RAIL_Y, C.RAIL_H, C.TAPE_Y, C.TAPE_H)
 

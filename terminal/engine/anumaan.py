@@ -377,6 +377,7 @@ def run(d: pd.DataFrame, inp: Inputs | None = None) -> dict:
         now = 0 if math.isnan(x) else 1 if x >= 1.06 else -1 if x <= -0.55 else 0 if (was == 1 and x < 0.49) or (was == -1 and x > 0.0) else was
         cnt = cnt + 1 if now == was else 1
         dirS[t], dirN[t], was = now, cnt, now
+    dirWary = (dirS == 1) & (regRaw == 2)                   # v2.11: stronger, with risk stressed: less followed (research/rail)
     prev = np.r_[0, dirS[:-1]][:n]
     dirUp, dirDn = (dirS == 1) & (prev != 1), (dirS == -1) & (prev != -1)
 
@@ -496,7 +497,7 @@ def run(d: pd.DataFrame, inp: Inputs | None = None) -> dict:
         lc=lc, sig=sig, sH=sH, prk=prk, regOk=regOk, regRaw=regRaw, reg=reg, rMom=rMom, rmS=rmS, T=T, trRaw=trRaw, trs=trs,
         u=u, bU=bU, bD=bD, mU=mU, mD=mD, settled=settled_s, qU=QU[1], qD=QD[1], qS=qS, qR=qR, mS=mS, mR=mR,
         ladOk=ladOk, ladUp=ladUp, ladDn=ladDn, ladX=ladX, ladN=ladN, st=st, lNe=lNe, lMu=lMu, lEdge=lEdge, lPost=lPost, lZ=lZ,
-        proven=proven, provenUp=provenUp, provenDn=provenDn, pullUp=pullUp, dirS=dirS, dirN=dirN, dirUp=dirUp, dirDn=dirDn, covRecent=covRecent, upper=upper, lower=lower, stopL=stopL,
+        proven=proven, provenUp=provenUp, provenDn=provenDn, pullUp=pullUp, dirS=dirS, dirN=dirN, dirWary=dirWary, dirUp=dirUp, dirDn=dirDn, covRecent=covRecent, upper=upper, lower=lower, stopL=stopL,
         stopS=stopS, coneOk=coneOk, sigStar=sigStar, dialR=dialR, dialT=dialT, dial=dial, E=E, pF=pF, pH=pH, eqF=eqF, eqH=eqH,
         sma50=_sma_skip_na(c, 50), sma200=_sma_skip_na(c, 200), midL=midL, midSide=midSide, midUp=midUp, midDn=midDn, pM=pM, nF=nF_s, gM=gM_s, yOut=yOut,
     )

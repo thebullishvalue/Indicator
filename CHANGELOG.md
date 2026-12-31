@@ -12,6 +12,17 @@ a chart or a number looks.
 
 ---
 
+## [Terminal 1.38.0 · Script 2.11] — 2026-12-31
+### Added
+- **The stronger state goes faint while risk is stressed,** in `anumaan.pine` and in the terminal. It is the one warning that held:
+  on NSE ranks 501-1000 a stronger state was followed by +0.3% in 21 sessions with risk stressed and by +1.2% to +1.8% without. On the 500 most liquid the difference was small.
+### Studied
+- **The rail, from scratch** (`research/rail`): eight readings, the pane's five with SMA 50, SMA 200 and VWAP, with jobs from the literature. Seven scores and an
+  earlier start; none beat the trend tape alone on shares not used to choose. The rule stays. It starts late, and says so in its tooltip; its age is no warning.
+- No engine number changed. Still 62 of TradingView's 64 plot counts. The switch still starts off.
+
+---
+
 ## [Terminal 1.37.0 · Script 2.10] — 2026-12-31
 ### Added
 - **A stronger / weaker signal, off by default,** in `anumaan.pine` and in the terminal: Settings › Display › Stronger / weaker signal. A thin rail

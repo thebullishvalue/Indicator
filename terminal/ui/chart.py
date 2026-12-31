@@ -93,8 +93,8 @@ def payload(df: pd.DataFrame, e: dict, vp: dict, meta: dict, pal: dict, dark: bo
             hue = UP if (not nan(x) and x >= 0) else DN
             return warm if not ok else rgba(hue, A_SOLID) if k >= 3 else rgba(hue, 72) if k >= 1 else rung[hue](abs(x))
         tT = ([TAPE_Y + TAPE_H] * n, [trend(x) for x in T])
-        if inp.call:                                    # v2.10: the trend tape's state, for as long as it lasts
-            tS = ([RAIL_Y + RAIL_H if d else None for d in s["dirS"]], [None if not d else pal["UPD" if d > 0 else "DND"] for d in s["dirS"]])
+        if inp.call:                                    # v2.10: the trend tape's state, for as long as it lasts; v2.11: faint while its risk is stressed
+            tS = ([RAIL_Y + RAIL_H if d else None for d in s["dirS"]], [None if not d else rgba(pal["UPD"], A_QUIET) if w else pal["UPD" if d > 0 else "DND"] for d, w in zip(s["dirS"], s["dirWary"])])
         tL = ([OUT_Y + OUT_H] * n, [ladder(*x) for x in zip(s["ladOk"], s["ladX"], s["ladN"])])
         tR = ([-TAPE_Y + TAPE_H] * n, [warm if not ok else (hot if r == 2 else mid_ if r == 1 else cool)(k) for ok, r, k in zip(s["regOk"], s["regRaw"], s["prk"])])
         tM = ([-OUT_Y + OUT_H] * n, [warm if nan(x) else rise(abs(x)) if k == 2 else fall(abs(x)) if k == 0 else faint for x, k in zip(s["rMom"], s["rmS"])])

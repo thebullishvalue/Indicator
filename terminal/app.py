@@ -60,7 +60,7 @@ for attempt in boot.attempts():
 capture_library_output()
 route_logging(console, names=("anumaan",))
 console.banner(theme.PRODUCT.upper(), f"v{theme.VERSION}", "Terminal · Calibrated Risk · Exposure · Self-Audit",
-               {"Maintainer": "@thebullishvalue", "Script": "anumaan.pine v2.10, ported bar for bar",
+               {"Maintainer": "@thebullishvalue", "Script": "anumaan.pine v2.11, ported bar for bar",
                 "Data": "Yahoo Finance (delayed)" + ("; Zerodha Kite, live, while Kite CLI is signed in" if KT.program() else "")})
 usage.begin()
 _t0 = time.perf_counter()
